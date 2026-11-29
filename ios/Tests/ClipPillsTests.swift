@@ -177,6 +177,39 @@ import UIKit
         }
     }
 
+    func testSymbolPillViewportTracksControllerResizeAndHistoryRemainsReachable() async throws {
+        try await withSavedPreferences {
+            let (keyboard, _) = await makeKeyboard(width: 452)
+            defer { keyboard.viewWillDisappear(false) }
+            try await openSymbols(keyboard)
+            addFixtures(keyboard, code: true)
+            let strip = try pillStrip(keyboard), scroll = strip.scroll
+            // A manual frame can look right after layout but is absent from the
+            // sizing pass that the remote keyboard host uses before layout.
+            XCTAssertFalse(scroll.translatesAutoresizingMaskIntoConstraints)
+            for (width, height): (CGFloat, CGFloat) in [(452, 224), (655, 291), (655, 255), (452, 267.333)] {
+                keyboard.view.frame.size = CGSize(width: width, height: height)
+                keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
+                strip.layoutIfNeeded()
+                XCTAssertFalse(strip.isHidden)
+                XCTAssertEqual(strip.bounds.size, CGSize(width: width, height: 44))
+                XCTAssertEqual(scroll.frame, strip.bounds)
+                XCTAssertEqual(scroll.contentSize.height, strip.bounds.height)
+                XCTAssertEqual(strip.history.frame.size, CGSize(width: 44, height: 44))
+                XCTAssertEqual(strip.history.capsule.frame, CGRect(x: 0, y: 6, width: 44, height: 32))
+                let end = scroll.contentSize.width - scroll.bounds.width
+                XCTAssertGreaterThan(end, 0)
+                scroll.setContentOffset(CGPoint(x: end, y: 0), animated: false); scroll.layoutIfNeeded()
+                let center = scroll.convert(strip.history.center, to: strip)
+                XCTAssertEqual(center.x, width - 8 - 22, accuracy: 0.01)
+                XCTAssertTrue(strip.hitTest(center, with: nil) === strip.history)
+                XCTAssertNil(scroll.layer.mask)
+                scroll.setContentOffset(.zero, animated: false); scroll.layoutIfNeeded()
+                XCTAssertNotNil(scroll.layer.mask)
+            }
+        }
+    }
+
     func testNativeScrollCancellationPolicyDoesNotActivatePills() {
         let strip = ClipPillStrip(frame: CGRect(x: 0, y: 0, width: 375, height: 44))
         strip.show([ClipPill(clip: "Synthetic clip")])

@@ -477,6 +477,50 @@ import CoreText
         }
     }
 
+    func testDuoPortraitCandidateHeaderAndBottomRowAtNaturalAndHardGrants() async throws {
+        try await withHost { keyboard, _, host in
+            // Illustrative blank composer only; no host app, pasteboard or device capture.
+            let composer = UIView(), title = UILabel()
+            title.text = "New message"; title.font = .preferredFont(forTextStyle: .headline)
+            host.window?.addSubview(composer); composer.addSubview(title); composer.addSubview(host)
+            defer { composer.removeFromSuperview() }
+            layout(keyboard, host: host, width: 452, height: 224, landscape: false)
+            try tap("k", keyboard)
+            try await wait { self.descendants(keyboard.view).contains { $0.accessibilityIdentifier == "candidate.0" } }
+            let panel = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? CandidatePanel }.first)
+            for (width, height, cap, gap, bottom): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) in [
+                (452, 224, 38.25, 8, 0), (452, 267.333, 44.667, 11.667, 6.667),
+                (655, 291, 49.667, 14, 3.333), (655, 255, 41.5, 14, 0)
+            ] {
+                composer.frame.size = CGSize(width: width, height: height + 88)
+                title.frame = CGRect(x: 16, y: 8, width: width - 32, height: 36)
+                layout(keyboard, host: host, width: width, height: height, landscape: false)
+                host.frame.origin.y = 88
+                host.backgroundColor = UIColor(white: 0.83, alpha: 1)
+                composer.overrideUserInterfaceStyle = .light
+                assertContained(keyboard)
+                XCTAssertFalse(panel.isHidden)
+                XCTAssertEqual(frame(panel, keyboard), CGRect(x: 0, y: 1, width: width, height: 44))
+                let candidate = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "candidate.0" })
+                let candidateRect = frame(candidate, keyboard)
+                XCTAssertGreaterThan(candidateRect.width, 0); XCTAssertGreaterThan(candidateRect.height, 0)
+                XCTAssertTrue(frame(panel, keyboard).contains(candidateRect))
+                let rows = try ["q", "a", "z", "space"].map { name in
+                    frame(try XCTUnwrap(keys(keyboard).first { $0.accessibilityIdentifier == "keyboard.key." + name }), keyboard)
+                }
+                let pixel = 1 / max(1, keyboard.view.traitCollection.displayScale)
+                XCTAssertEqual(rows[0].minY, 47, accuracy: pixel)
+                for row in rows { XCTAssertEqual(row.height, cap, accuracy: pixel) }
+                let gaps = zip(rows, rows.dropFirst()).map { $1.minY - $0.maxY }
+                for actual in gaps { XCTAssertEqual(actual, gap, accuracy: pixel) }
+                XCTAssertEqual(height - rows[3].maxY, bottom, accuracy: pixel)
+                print("Duo grant=\(keyboard.view.bounds.size) header=\(panel.frame) candidate=\(candidateRect) tops=\(rows.map(\.minY)) heights=\(rows.map(\.height)) gaps=\(gaps) bottom=\(rows[3].maxY)")
+                try loadExtensionArtwork(keyboard)
+                try capture(keyboard, host: composer, name: "duo-compose-\(Int(width))-\(Int(height))", style: .light)
+            }
+        }
+    }
+
     /// Identical offscreen fixture on baseline and repair. Not system glass or
     /// remote-host occlusion evidence; never changes the requested frame budget.
     func testInnerPortraitGapEvidence() async throws { try await portraitEvidence(width: 655, height: 255) }

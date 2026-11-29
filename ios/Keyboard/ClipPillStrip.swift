@@ -43,7 +43,16 @@ final class ClipPillStrip: UIView {
         trailingFade.endPoint = CGPoint(x: 1, y: 0.5)
         trailingFade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         scroll.onLayout = { [weak self] in self?.updateTrailingFade() }
+        // Pin the viewport during host self-sizing: a frame set in layoutSubviews
+        // arrives too late for keyboard height negotiation after a resize.
+        scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
         for pill in [onePassword, messages, snippet, history] { scroll.addSubview(pill) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -65,7 +74,6 @@ final class ClipPillStrip: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        scroll.frame = bounds
         var x = Self.leadingInset
         for pill in pills {
             let width = pill.intrinsicContentSize.width
