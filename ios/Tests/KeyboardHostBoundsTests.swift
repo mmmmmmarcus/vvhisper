@@ -46,9 +46,14 @@ import CoreText
         var rows: [CGRect] = []
         for rect in rects where rows.last.map({ abs($0.minY - rect.minY) > 0.5 }) ?? true { rows.append(rect) }
         XCTAssertEqual(rows.count, 4, file: file, line: line)
-        for rect in rows { XCTAssertEqual(rect.height, natural.keyHeight, accuracy: 0.01, file: file, line: line) }
+        let pixel = 1 / max(1, keyboard.view.traitCollection.displayScale)
+        if let first = rows.first, let last = rows.last {
+            XCTAssertEqual(last.maxY - first.minY, 4 * natural.keyHeight + 3 * natural.rowGap,
+                           accuracy: pixel, "No accumulated pixel rounding drift", file: file, line: line)
+        }
+        for rect in rows { XCTAssertEqual(rect.height, natural.keyHeight, accuracy: pixel, file: file, line: line) }
         for (upper, lower) in zip(rows, rows.dropFirst()) {
-            XCTAssertEqual(lower.minY - upper.maxY, natural.rowGap, accuracy: 0.01,
+            XCTAssertEqual(lower.minY - upper.maxY, natural.rowGap, accuracy: pixel,
                            "Restore the historical gap, not just four visible rows", file: file, line: line)
         }
     }
@@ -337,11 +342,14 @@ import CoreText
                 print("Portrait policy width=\(width) scale=\(scale) minimumKey=\(minimumKey) minimumRoot=\(minimumHeight)")
             }
         }
-        // Pin the unchanged fitter in every other arrangement, including mini.
+        // Pin the legacy fitter everywhere its budget policy is unchanged, including mini.
         for (width, landscape): (CGFloat, Bool) in [(375, false), (402, false), (440, false), (452, false), (466, false), (655, true), (801, true)] {
             for mini in [false, true] {
                 let metrics = KeyboardMetrics(width: width, landscape: landscape, mini: mini)
                 for height: CGFloat in [216, 240, 255, metrics.contentHeight] {
+                    if metrics.arrangement == .outerPortrait && !mini && height < metrics.candidateHeight + 4 * metrics.keyHeight + 3 * 8 {
+                        continue // Covered by the continuous outer-portrait sweep below.
+                    }
                     var deficit = max(0, metrics.contentHeight - max(0, min(metrics.contentHeight, height)))
                     let bottom = min(metrics.bottomInset, deficit); deficit -= bottom
                     let top = min(metrics.topInset, deficit); deficit -= top
@@ -359,22 +367,82 @@ import CoreText
         }
     }
 
-    func testInnerPortraitHeightOnlyRestorationSafeInsetsAndMini() async throws {
+    func testOuterPortraitGapBudgetIsContinuous() {
+        let m = KeyboardMetrics(width: 452)
+        for scale: CGFloat in [1, 2, 3] {
+            let minimumKey = ceil((m.letterFont.lineHeight + 4) * scale) / scale
+            func fit(_ h: CGFloat) -> KeyboardMetrics.VerticalLayout {
+                KeyboardMetrics.VerticalLayout(metrics: m, availableHeight: h, displayScale: scale)
+            }
+            var previous = fit(-1)
+            for h in stride(from: CGFloat(0), through: 280, by: 0.25) {
+                let f = fit(h)
+                for value in [f.keyHeight, f.rowGap, f.bottomInset, f.topInset] {
+                    XCTAssertTrue(value.isFinite && value >= 0)
+                }
+                let budget = max(0, min(h, m.contentHeight) - 47 - f.bottomInset)
+                XCTAssertEqual(f.rowsHeight, budget, accuracy: 0.001)
+                // Growing the grant must not make either caps or gaps jump or shrink.
+                XCTAssertTrue((-0.001...0.251).contains(4 * (f.keyHeight - previous.keyHeight)))
+                XCTAssertTrue((-0.001...0.251).contains(3 * (f.rowGap - previous.rowGap)))
+                if budget >= 4 * minimumKey + 6 {
+                    XCTAssertGreaterThanOrEqual(f.keyHeight + 0.001, minimumKey)
+                }
+                previous = f
+            }
+            for h: CGFloat in [223, 224, 225] {
+                XCTAssertEqual(fit(h).rowGap, 8, accuracy: 0.001)
+                XCTAssertEqual(fit(h).keyHeight, (h - 47 - 24) / 4, accuracy: 0.001)
+            }
+            let limit = 47 + 4 * minimumKey
+            XCTAssertEqual(fit(limit + 15).rowGap, 5, accuracy: 0.001)
+            XCTAssertEqual(fit(limit + 15).keyHeight, minimumKey, accuracy: 0.001)
+            XCTAssertEqual(fit(limit + 3).rowGap, 2, accuracy: 0.001)
+            XCTAssertLessThan(fit(limit + 3).keyHeight, minimumKey)
+        }
+    }
+
+    func testOuterPortraitMiniStillSpendsInsetsBeforeCompressingItsSingleRow() async throws {
+        try await withHost { keyboard, _, host in
+            let mini = KeyboardMetrics(width: 452, mini: true)
+            layout(keyboard, host: host, width: 452, height: 224, landscape: false)
+            keyboard.setMiniMode(true, animated: false)
+            let pixel = 1 / max(1, keyboard.view.traitCollection.displayScale)
+            for (grant, top, cap, bottom): (CGFloat, CGFloat, CGFloat, CGFloat) in [
+                (mini.contentHeight - 4, 8, mini.keyHeight, 4), (40, 0, 40, 0),
+                (mini.contentHeight, 8, mini.keyHeight, 8)
+            ] {
+                layout(keyboard, host: host, width: 452, height: grant, landscape: false)
+                let controls = keys(keyboard)
+                XCTAssertEqual(controls.count, 4)
+                XCTAssertEqual(keyboard.preferredContentSize.height, mini.contentHeight)
+                XCTAssertEqual(keyboard.view.bounds.height, grant, accuracy: pixel)
+                for control in controls {
+                    let rect = frame(control, keyboard)
+                    XCTAssertEqual(rect.minY, top, accuracy: pixel)
+                    XCTAssertEqual(rect.height, cap, accuracy: pixel)
+                    XCTAssertEqual(keyboard.view.bounds.height - rect.maxY, bottom, accuracy: pixel)
+                }
+            }
+        }
+    }
+
+    func testPortraitHeightOnlyRestorationSafeInsetsAndMini() async throws {
         try await withHost { keyboard, _, host in
             let window = try XCTUnwrap(host.window as? PortraitGapWindow)
-            for width: CGFloat in [655, 669] {
+            for (width, height, cap, gap): (CGFloat, CGFloat, CGFloat, CGFloat) in [(655, 255, 41.5, 14), (669, 255, 41.5, 14), (452, 224, 38.25, 8)] {
                 let natural = KeyboardMetrics(width: width)
                 var reference: [CGRect] = []
                 for safe: CGFloat in [0, 18, 34] {
                     window.testBottomInset = safe
                     keyboard.additionalSafeAreaInsets.bottom = safe
                     window.setNeedsLayout(); window.layoutIfNeeded()
-                    layout(keyboard, host: host, width: width, height: 255, landscape: false)
+                    layout(keyboard, host: host, width: width, height: height, landscape: false)
                     XCTAssertEqual(window.safeAreaInsets.bottom, safe)
                     XCTAssertEqual(keyboard.view.safeAreaInsets.bottom, safe)
                     let actual = keys(keyboard).map { frame($0, keyboard) }
                     if reference.isEmpty { reference = actual } else { XCTAssertEqual(actual, reference) }
-                    XCTAssertEqual(keyboard.view.bounds.height, 255)
+                    XCTAssertEqual(keyboard.view.bounds.height, height)
                     XCTAssertEqual(keyboard.preferredContentSize.height, natural.contentHeight)
                     let rows = descendants(keyboard.view).compactMap { $0 as? UIStackView }
                         .first { $0.axis == .vertical && $0.arrangedSubviews.count == 4 }!
@@ -384,10 +452,10 @@ import CoreText
                     let gaps = zip(rects, rects.dropFirst()).map { $1.minY - $0.maxY }
                     XCTAssertLessThanOrEqual(heights.max()! - heights.min()!, pixel + 0.001)
                     XCTAssertLessThanOrEqual(gaps.max()! - gaps.min()!, pixel + 0.001)
-                    for rect in rects { XCTAssertEqual(rect.height, 41.5, accuracy: pixel) }
-                    for gap in gaps { XCTAssertEqual(gap, 14, accuracy: pixel) }
+                    for rect in rects { XCTAssertEqual(rect.height, cap, accuracy: pixel) }
+                    for actualGap in gaps { XCTAssertEqual(actualGap, gap, accuracy: pixel) }
                     XCTAssertEqual(rects.first!.minY, 47)
-                    XCTAssertEqual(rects.last!.maxY, 255, accuracy: pixel)
+                    XCTAssertEqual(rects.last!.maxY, height, accuracy: pixel)
                     print("Portrait safe width=\(width) requestedSafe=\(safe) rootSafe=\(keyboard.view.safeAreaInsets.bottom) windowSafe=\(window.safeAreaInsets.bottom) rows=\(rects)")
                     // Height-only change must restore all historical values and
                     // leave every horizontal dimension alone.
@@ -402,7 +470,7 @@ import CoreText
                     XCTAssertEqual(keys(keyboard).count, 4)
                     XCTAssertEqual(keyboard.preferredContentSize.height, mini.contentHeight)
                     keyboard.setMiniMode(false, animated: false)
-                    layout(keyboard, host: host, width: width, height: 255, landscape: false)
+                    layout(keyboard, host: host, width: width, height: height, landscape: false)
                     XCTAssertEqual(keys(keyboard).map { frame($0, keyboard) }, reference)
                 }
             }
@@ -411,20 +479,24 @@ import CoreText
 
     /// Identical offscreen fixture on baseline and repair. Not system glass or
     /// remote-host occlusion evidence; never changes the requested frame budget.
-    func testInnerPortraitGapEvidence() async throws {
+    func testInnerPortraitGapEvidence() async throws { try await portraitEvidence(width: 655, height: 255) }
+    func testOuterPortraitGapEvidence() async throws { try await portraitEvidence(width: 452, height: 224) }
+
+    private func portraitEvidence(width: CGFloat, height: CGFloat) async throws {
         try await withHost { keyboard, proxy, host in
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             keyboard.snippetStore = SnippetStore(directory: directory)
             let snippet = try keyboard.snippetStore.save(abbreviation: "reply", content: "Synthetic fixture — 谢谢！")
-            layout(keyboard, host: host, width: 655, height: 255, landscape: false)
-            print("Portrait evidence laid out")
+            if width == 452 { proxy.returnKeyType = .search }
+            layout(keyboard, host: host, width: width, height: height, landscape: false)
+            let size = CGSize(width: width, height: height)
             let original = keys(keyboard).map { frame($0, keyboard) }
-            try portraitShots(keyboard, host: host, original: original, mode: "idle")
+            try portraitShots(keyboard, host: host, size: size, original: original, mode: "idle")
             try tap("k", keyboard)
             try await wait { self.descendants(keyboard.view).contains { $0.accessibilityIdentifier == "candidate.0" } }
             keyboard.view.layoutIfNeeded()
-            try portraitShots(keyboard, host: host, original: original, mode: "candidates")
+            try portraitShots(keyboard, host: host, size: size, original: original, mode: "candidates")
             let panel = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? CandidatePanel }.first)
             panel.setExpanded(true); keyboard.view.layoutIfNeeded()
             let candidateList = try XCTUnwrap(descendants(panel).compactMap { $0 as? UICollectionView }.first)
@@ -434,7 +506,7 @@ import CoreText
                 keyboard.view.layoutIfNeeded(); panel.layoutIfNeeded(); candidateList.layoutIfNeeded()
                 return candidateList.visibleCells.contains { $0.frame.minY >= panel.headerHeight }
             }
-            try portraitShots(keyboard, host: host, original: original, mode: "expanded")
+            try portraitShots(keyboard, host: host, size: size, original: original, mode: "expanded")
             let enter = try XCTUnwrap(keys(keyboard).first { $0.accessibilityIdentifier == "keyboard.key.return" })
             XCTAssertLessThanOrEqual(panel.frame.maxY, frame(enter, keyboard).minY)
             let covered = keys(keyboard).filter { frame($0, keyboard).minY < frame(enter, keyboard).minY }
@@ -456,7 +528,7 @@ import CoreText
                 keyboard.snippetStrip.collection.layoutIfNeeded()
                 return !keyboard.snippetStrip.collection.visibleCells.isEmpty
             }
-            try portraitShots(keyboard, host: host, original: original, mode: "manual-snippets")
+            try portraitShots(keyboard, host: host, size: size, original: original, mode: "manual-snippets")
             keyboard.closeSnippets()
         }
     }
@@ -475,23 +547,24 @@ import CoreText
         }
     }
 
-    private func portraitShots(_ keyboard: KeyboardViewController, host: UIView, original: [CGRect], mode: String) throws {
+    private func portraitShots(_ keyboard: KeyboardViewController, host: UIView, size: CGSize, original: [CGRect], mode: String) throws {
         try loadExtensionArtwork(keyboard)
         let rows = descendants(keyboard.view).compactMap { $0 as? UIStackView }
             .first { $0.axis == .vertical && $0.arrangedSubviews.count == 4 }!
         print("Portrait evidence \(mode) root=\(keyboard.view.bounds) rows=\(rows.arrangedSubviews.map { frame($0, keyboard) })")
         for style: UIUserInterfaceStyle in [.light, .dark] {
             print("Portrait evidence capture \(mode) \(style.rawValue)")
-            try capture(keyboard, host: host, name: "portrait-gap-655-255-\(mode)-\(style == .dark ? "dark" : "light")", style: style)
+            try capture(keyboard, host: host, name: "portrait-gap-\(Int(size.width))-\(Int(size.height))-\(mode)-\(style == .dark ? "dark" : "light")", style: style)
         }
         XCTAssertEqual(keys(keyboard).map { frame($0, keyboard) }, original)
-        XCTAssertEqual(keyboard.view.bounds.height, 255)
+        XCTAssertEqual(keyboard.view.bounds.size, size)
     }
 
     /// Inspect every original legend, including transparent image padding. Raster
     /// alpha bounds are measured on an unclipped canvas, not a 42pt image box.
     private func assertOriginalInk(_ keyboard: KeyboardViewController) throws {
         try loadExtensionArtwork(keyboard)
+        var sawVisibleEmoji = false
         for key in keys(keyboard) {
             key.layoutIfNeeded()
             let id = key.accessibilityIdentifier ?? "key"
@@ -538,8 +611,41 @@ import CoreText
                                    y: (box.height - image.size.height * factor) / 2 + ink.minY * factor,
                                    width: ink.width * factor, height: ink.height * factor)
                 let inKey = imageView.convert(drawn, to: key)
+                if key is KeyboardSwitcherButton && imageView.alpha > 0 && !inKey.isEmpty { sawVisibleEmoji = true }
                 XCTAssertTrue(key.bounds.contains(inKey), "Visible icon ink \(id): \(inKey), container \(imageView.frame)")
                 print("Portrait ink \(Int(keyboard.view.bounds.width)) \(id): visible=\(inKey), container=\(imageView.frame)")
+            }
+        }
+        XCTAssertTrue(sawVisibleEmoji, "Switcher must paint nonempty visible alpha, not just have an image")
+    }
+
+    func testOuterPortraitCapsAndHitOwnershipAt224() async throws {
+        try await withHost { keyboard, proxy, host in
+            proxy.returnKeyType = .search
+            layout(keyboard, host: host, width: 452, height: 224, landscape: false)
+            assertContained(keyboard); try assertOriginalInk(keyboard)
+            let all = keys(keyboard)
+            func key(_ name: String) throws -> UIView {
+                try XCTUnwrap(all.first { $0.accessibilityIdentifier == "keyboard.key." + name })
+            }
+            let enter = try XCTUnwrap(try key("return") as? KeyControl)
+            XCTAssertEqual(enter.label.text, "search")
+            XCTAssertEqual(enter.label.numberOfLines, 1)
+            let searchWidth = ("search" as NSString).size(withAttributes: [.font: enter.label.font!]).width
+            XCTAssertLessThanOrEqual(searchWidth, enter.label.bounds.width + 0.5)
+            // Probe both sides of a row gap, the side inset and the outer edge.
+            func check(_ point: CGPoint, owner: UIView) {
+                XCTAssertTrue(keyboard.view.hitTest(point, with: nil) === owner)
+                XCTAssertEqual(all.filter { $0.point(inside: keyboard.view.convert(point, to: $0), with: nil) }, [owner])
+            }
+            let q = try key("q"), a = try key("a"), qr = frame(q, keyboard), ar = frame(a, keyboard)
+            check(CGPoint(x: 1, y: qr.maxY + 1), owner: q)
+            check(CGPoint(x: 1, y: ar.minY - 1), owner: a)
+            check(CGPoint(x: 1, y: ar.midY), owner: a)
+            check(CGPoint(x: 451.5, y: 223.5), owner: enter)
+            for k in all {
+                let rect = frame(k, keyboard)
+                check(CGPoint(x: rect.midX, y: rect.midY), owner: k)
             }
         }
     }

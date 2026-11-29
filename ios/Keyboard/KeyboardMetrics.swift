@@ -81,7 +81,7 @@ struct KeyboardMetrics {
 
     /// Fit only the granted frame; never feed this result into height negotiation.
     /// Inner portrait preserves its historical gap while the original font fits.
-    /// All other arrangements retain the whitespace-first fitter below.
+    /// Full outer portrait balances its gaps against the original legend height.
     struct VerticalLayout {
         let candidateHeight: CGFloat
         let topInset: CGFloat
@@ -100,7 +100,7 @@ struct KeyboardMetrics {
             let height = max(0, min(metrics.contentHeight, availableHeight))
             let innerPortrait = metrics.arrangement == .innerPortrait && !metrics.mini
             let scale = max(1, displayScale)
-            // KeyControl's original 31pt font and vertical legend offset need
+            // KeyControl's original font and vertical legend offset need
             // lineHeight + 4. Round UP so even the shortest pixel-rounded row fits.
             let minimumKeyHeight = ceil((metrics.letterFont.lineHeight + 4) * scale) / scale
             let minimumHeight = candidateHeight + 4 * minimumKeyHeight + 3 * 9
@@ -121,7 +121,16 @@ struct KeyboardMetrics {
             let topReduction = min(metrics.topInset, deficit)
             topInset = metrics.topInset - topReduction; deficit -= topReduction
             let gaps = max(0, rowCount - 1)
-            let gapReduction = gaps > 0 ? min(max(0, metrics.rowGap - 2), deficit / gaps) : 0
+            var minimumGap: CGFloat = 2
+            if metrics.arrangement == .outerPortrait && !metrics.mini {
+                // Keep up to 8pt between rows while each pixel-rounded cap still
+                // fits its original legend. Below that budget, give space back
+                // to the caps before shrinking them; never spend more than exists.
+                let budget = max(0, height - candidateHeight - topInset - bottomInset)
+                let gapWithFullLegend = (budget - rowCount * minimumKeyHeight) / gaps
+                minimumGap = min(budget / gaps, max(2, min(8, gapWithFullLegend)))
+            }
+            let gapReduction = gaps > 0 ? min(max(0, metrics.rowGap - minimumGap), deficit / gaps) : 0
             rowGap = metrics.rowGap - gapReduction; deficit -= gapReduction * gaps
             keyHeight = max(0, metrics.keyHeight - deficit / rowCount)
         }
