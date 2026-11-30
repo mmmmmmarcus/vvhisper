@@ -99,7 +99,7 @@ final class SnippetStoreTests: XCTestCase {
 }
 
 @MainActor final class SnippetInputTests: XCTestCase {
-    private func proxy(_ text: String = "prefix @@GMAIL") -> TextViewProxy {
+    private func proxy(_ text: String = "prefix @") -> TextViewProxy {
         TextViewProxy(text, selection: NSRange(location: text.utf16.count, length: 0))
     }
     func testExpansionPreservesPrefixAndEntireUnicodeContentForImmediateAndCoalescingHosts() async throws {
@@ -108,9 +108,9 @@ final class SnippetStoreTests: XCTestCase {
             let destination = try XCTUnwrap(SnippetDestination.capture(proxy, composing: false))
             let operation = SnippetExpansion(destination: destination)
             let content = "  第一行\n" + String(repeating: "👨‍👩‍👧‍👦e\u{301}", count: 12_000) + "\r\n尾部 "
-            let result = await operation.run(token: "@@GMAIL", content: content, proxy: proxy, permitted: { true }, composing: { false })
+            let result = await operation.run(token: "@", content: content, proxy: proxy, permitted: { true }, composing: { false })
             proxy.flushTurnOutput()
-            XCTAssertTrue(result); XCTAssertEqual(proxy.backspaces, 7)
+            XCTAssertTrue(result); XCTAssertEqual(proxy.backspaces, 1)
             XCTAssertEqual(proxy.editor.text, "prefix " + content)
         }
     }
@@ -120,34 +120,34 @@ final class SnippetStoreTests: XCTestCase {
             let destination = try XCTUnwrap(SnippetDestination.capture(proxy, composing: false))
             let operation = SnippetExpansion(destination: destination)
             switch invalidation {
-            case 0: proxy.editor.text = "prefix @@gmail"; proxy.editor.selectedRange = NSRange(location: 14, length: 0)
+            case 0: proxy.editor.text = "Prefix @"; proxy.editor.selectedRange = NSRange(location: 8, length: 0)
             case 1: proxy.editor.selectedRange = NSRange(location: 0, length: 2)
             case 2: proxy.documentIdentifier = UUID()
             case 3: proxy.hidesContext = true
             case 4: proxy.editor.selectedRange = NSRange(location: 5, length: 0)
             default: break
             }
-            let result = await operation.run(token: "@@GMAIL", content: "NEVER", proxy: proxy, permitted: { true }, composing: { invalidation == 5 })
+            let result = await operation.run(token: "@", content: "NEVER", proxy: proxy, permitted: { true }, composing: { invalidation == 5 })
             XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 0); XCTAssertFalse(proxy.editor.text.contains("NEVER"))
         }
     }
     func testUnacknowledgedDeletionStopsWithoutBlindDeletesInsertionOrCompensation() async throws {
         let proxy = proxy(); proxy.defersTextEdits = true
         let operation = SnippetExpansion(destination: try XCTUnwrap(SnippetDestination.capture(proxy, composing: false)))
-        let result = await operation.run(token: "@@GMAIL", content: "NEVER", proxy: proxy, permitted: { true }, composing: { false })
+        let result = await operation.run(token: "@", content: "NEVER", proxy: proxy, permitted: { true }, composing: { false })
         XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1)
-        XCTAssertEqual(proxy.editor.text, "prefix @@GMAIL")
-        proxy.flushTextEdits(); XCTAssertEqual(proxy.editor.text, "prefix @@GMAI")
+        XCTAssertEqual(proxy.editor.text, "prefix @")
+        proxy.flushTextEdits(); XCTAssertEqual(proxy.editor.text, "prefix ")
     }
-    func testPermissionRevocationAndCancellationBetweenDeletesStopImmediately() async throws {
+    func testPermissionRevocationAndCancellationBeforeInsertionStopImmediately() async throws {
         for cancel in [true, false] {
             let proxy = proxy()
             let operation = SnippetExpansion(destination: try XCTUnwrap(SnippetDestination.capture(proxy, composing: false)))
-            let result = await operation.run(token: "@@GMAIL", content: "NEVER", proxy: proxy, permitted: {
+            let result = await operation.run(token: "@", content: "NEVER", proxy: proxy, permitted: {
                 if proxy.backspaces == 1 { if cancel { operation.cancel() }; return cancel }
                 return true
             }, composing: { false })
-            XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1); XCTAssertEqual(proxy.editor.text, "prefix @@GMAI")
+            XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1); XCTAssertEqual(proxy.editor.text, "prefix ")
         }
     }
     func testTextWillDidBarrierWaitsForAcknowledgmentEvenWhenContextAlreadyMatches() async throws {
@@ -163,33 +163,30 @@ final class SnippetStoreTests: XCTestCase {
                 operation.changed(SnippetDestination.capture(proxy, composing: false))
             }
         }
-        let result = await operation.run(token: "@@GMAIL", content: "complete", proxy: proxy, permitted: { true }, composing: { false })
+        let result = await operation.run(token: "@", content: "complete", proxy: proxy, permitted: { true }, composing: { false })
         await acknowledgment?.value; proxy.onDelete = nil
-        XCTAssertTrue(result); XCTAssertEqual(proxy.backspaces, 7); XCTAssertEqual(proxy.editor.text, "prefix complete")
+        XCTAssertTrue(result); XCTAssertEqual(proxy.backspaces, 1); XCTAssertEqual(proxy.editor.text, "prefix complete")
     }
     func testSelectionWillAfterAcknowledgmentIsATerminalBarrierWithoutDidCallback() async throws {
         let proxy = proxy()
         let operation = SnippetExpansion(destination: try XCTUnwrap(SnippetDestination.capture(proxy, composing: false)))
         var notified = false
-        let result = await operation.run(token: "@@GMAIL", content: "NEVER", proxy: proxy, permitted: {
+        let result = await operation.run(token: "@", content: "NEVER", proxy: proxy, permitted: {
             if proxy.backspaces == 1, !notified {
                 notified = true; operation.willChange(selection: true)
             }
             return true
         }, composing: { false })
-        XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1); XCTAssertEqual(proxy.editor.text, "prefix @@GMAI")
+        XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1); XCTAssertEqual(proxy.editor.text, "prefix ")
     }
     func testRawInputRequiresOwnedExactSuffixAndResetsOnCursorChange() throws {
         let proxy = proxy("prefix ")
         let raw = SnippetRawInput()
         XCTAssertNil(raw.matchable(at: SnippetDestination.capture(proxy, composing: false)))
-        for character in "@@GMAIL" {
-            let destination = try XCTUnwrap(SnippetDestination.capture(proxy, composing: false))
-            let text = String(character)
-            XCTAssertTrue(raw.wantsLiteral(text, at: destination))
-            raw.inserted(text, from: destination); proxy.insertText(text)
-        }
-        XCTAssertEqual(raw.matchable(at: SnippetDestination.capture(proxy, composing: false)), "@@GMAIL")
+        let destination = try XCTUnwrap(SnippetDestination.capture(proxy, composing: false))
+        XCTAssertTrue(raw.wantsLiteral("@", at: destination))
+        raw.inserted("@", from: destination); proxy.insertText("@")
+        XCTAssertEqual(raw.matchable(at: SnippetDestination.capture(proxy, composing: false)), "@")
         XCTAssertFalse(raw.wantsLiteral(" ", at: SnippetDestination.capture(proxy, composing: false)))
         raw.observe(SnippetDestination.capture(proxy, composing: false))
         proxy.editor.selectedRange = NSRange(location: 2, length: 0)

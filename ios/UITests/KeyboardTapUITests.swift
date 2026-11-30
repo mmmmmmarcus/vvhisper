@@ -245,11 +245,23 @@ final class KeyboardTapUITests: XCTestCase {
         if language.label == "English" { language.tap() }
         XCTAssertFalse(app.descendants(matching: .any)["keyboard.key.。"].exists)
         XCTAssertFalse(app.buttons["keyboard.open-1password"].isHittable)
+        let empty = app.descendants(matching: .any)["keyboard.empty-candidate-stripe"]
+        XCTAssertTrue(empty.isHittable); empty.swipeLeft()
+        let password = app.buttons["keyboard.open-1password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 3)); XCTAssertTrue(password.isHittable)
+        let revealed = XCTAttachment(screenshot: app.screenshot())
+        revealed.name = "Letter-page shortcuts after empty-stripe pull"; revealed.lifetime = .keepAlways; add(revealed)
+        // Both endpoints are relative to the stationary viewport, not to a pill
+        // that can move under the finger during native scrolling.
+        let viewport = app.scrollViews["keyboard.clip-pills"]
+        let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        XCTAssertTrue(empty.waitForExistence(timeout: 3)); XCTAssertFalse(password.isHittable)
         app.descendants(matching: .any)["keyboard.key.123"].tap()
-        for id in ["keyboard.clipboard-history", "keyboard.open-1password", "keyboard.open-messages"] {
+        for id in ["keyboard.snippet", "keyboard.open-1password", "keyboard.open-messages"] {
             XCTAssertTrue(app.buttons[id].isHittable, id)
         }
-        for id in ["keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] { XCTAssertFalse(app.buttons[id].exists) }
+        for id in ["keyboard.clipboard-history", "keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] { XCTAssertFalse(app.buttons[id].exists) }
         XCTAssertTrue(app.descendants(matching: .any)["keyboard.key.。"].exists)
         app.descendants(matching: .any)["keyboard.key.ABC"].tap()
         app.buttons["keyboard-test.clear"].tap()

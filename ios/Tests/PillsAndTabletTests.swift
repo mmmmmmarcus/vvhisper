@@ -71,14 +71,14 @@ import UIKit
             keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
             let helpers = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.input-helpers" })
             XCTAssertTrue(helpers.isHidden)
-            for id in ["keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] {
+            for id in ["keyboard.clipboard-history", "keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] {
                 XCTAssertNil(descendants(keyboard.view).first { $0.accessibilityIdentifier == id })
             }
             XCTAssertFalse(descendants(keyboard.view).contains { $0 is GesturePill })
             let symbol = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "123" })
             _ = symbol.accessibilityActivate(); keyboard.view.layoutIfNeeded()
             XCTAssertFalse(helpers.isHidden)
-            for id in ["keyboard.clipboard-history", "keyboard.open-1password", "keyboard.open-messages"] {
+            for id in ["keyboard.open-1password", "keyboard.open-messages", "keyboard.snippet"] {
                 let button = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == id })
                 XCTAssertFalse(button.isHidden); XCTAssertEqual(button.bounds.width, 44)
                 XCTAssertLessThanOrEqual(button.convert(button.bounds, to: keyboard.view).maxX, width)

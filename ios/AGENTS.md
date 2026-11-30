@@ -370,16 +370,16 @@ Chinese punctuation pages and language-aware double-Space periods stay available
 
 Clipboard pills (designer spec 2026-11-27, `.airbuild/specs/clip-pills.md`;
 supersedes the plain icon row and the separate Paste Code button): on symbol
-pages only, when no candidates/voice status take precedence, the 42pt strip
+pages, or after revealing the empty letter-page header, the existing strip
 (no fill) scrolls one row: 1Password (#0572EC) and Messages (#34C759) filled
-44x32 capsules with white 20pt glyphs → a fresh copied code as a `number` pill
-showing its digits (codeOnly paste) → up to five history clips newest first →
-the clock pill opening the existing Clipboard History menu. 8pt leading, 6pt
+44x32 capsules with white 20pt glyphs → Snippet → a fresh copied code as a `number` pill
+showing its digits (codeOnly paste) → up to five history clips newest first.
+No trailing History button; long-press Snippet for the existing recovery menu. 8pt leading, 6pt
 spacing, 24pt trailing alpha fade, no divider. Clip pills: type icon (link,
 envelope, phone, number, text.alignleft, first match in that order), collapsed
 whitespace, >20 Characters → 19 + "…"; a tap pastes the full original with tap
 feedback and never reorders history or consumes the code pill. No Full Access or
-no history → only the two shortcuts + clock. Concealed/transient pasteboard
+no history → only the three shortcuts. Concealed/transient pasteboard
 copies (org.nspasteboard.ConcealedType etc.) are never shown or recorded; a
 concealed code still gets a pill reading "Code" without digits. The code digits
 live in memory only. `ClipPill` (Shared) is the pure model, `ClipPillStrip` the view.
@@ -622,19 +622,30 @@ analytics or logging. Preserve original content; no product count/length caps.
 Only previews use the first 20 extended graphemes. Main app CRUD is independent
 of keyboard Full Access and uses native dirty-cancel/delete confirmations.
 
+On letter pages, only an empty, idle header may reveal the shortcut row (left pull
+≥24pt, horizontal >1.5× vertical). Native scrolling owns the visible row; only a
+right drag starting at its leading edge dismisses a revealed row. Symbol pages
+keep their usual row. VoiceOver activates the empty “Show shortcuts” element;
+“Hide shortcuts” is an action on the first revealed shortcut. No visible hint,
+new row, key-frame or height changes. For an independent EN suggestion view, set
+`KeyboardViewController.englishSuggestionsVisible` to its actual visibility (not
+language or preference); do not draw it over `snippetStrip` when `@` owns the header.
+Suggestions rendered through `visibleCandidates` already participate in this gate.
+
 The new neutral helper follows Messages before all existing clip pills. Replace
 only the existing header, never keys or keyboard height. Back stays outside the
 virtualized scroller. Manual insertion never deletes a prefix and stays open.
-`SnippetRawInput` owns literal @@ input outside Rime/English correction. Matching
-is case-insensitive but tap validation is exact-case/exact-context, same session,
+A freshly typed single `@` offers all snippets in saved order without an abbreviation
+lookup or debounce. `SnippetRawInput` keeps continued email/mention typing literal;
+only tapping a pill may replace the still-owned single `@`. Require exact context, same session,
 selection revision, id/revision, permission and no composing/selected text. Fresh
 reads at activation/tap; clear previews and ownership on permission/lifecycle/
 host changes. Never route snippet insertion through completePaste or AI paths.
-`SnippetExpansion` acknowledges one ASCII delete at a time, stopping on ambiguity;
+`SnippetExpansion` acknowledges exactly one trigger deletion before insertion;
 never compensate, retry or use pasteboard. UIKit cannot provide an atomic prefix
 transaction or insertion receipt. Pre-existing/unowned tokens do not qualify.
 Unresolved text will/did changes block further writes; selection-will cancels
-expansion immediately, before stale proxy context can authorize another delete.
+expansion immediately, before stale proxy context can authorize insertion.
 A pending candidate read must capture/check context revision; cursor notifications
 invalidate raw ownership even before publication. Keep scheduled reads distinct
 from evaluated raw generations so late owned acknowledgments can retry. Tap busy

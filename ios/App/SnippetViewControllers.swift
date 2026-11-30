@@ -68,7 +68,7 @@ final class SnippetListViewController: UITableViewController {
         configuration.directionalLayoutMargins.top = 17; configuration.directionalLayoutMargins.bottom = 17
         cell.accessoryType = .none
         if let record = records.indices.contains(indexPath.row) ? records[indexPath.row] : nil {
-            configuration.text = "@@" + record.abbreviation; configuration.secondaryText = record.preview
+            configuration.text = record.abbreviation; configuration.secondaryText = record.preview
             cell.accessoryType = .disclosureIndicator
             cell.accessibilityLabel = "编辑 Snippet，缩写" + record.abbreviation
         } else {
@@ -146,9 +146,7 @@ final class SnippetEditorViewController: UIViewController, UITextViewDelegate, U
         abbreviation.font = .preferredFont(forTextStyle: .body); abbreviation.adjustsFontForContentSizeCategory = true
         abbreviation.accessibilityLabel = "缩写"; abbreviation.accessibilityIdentifier = "snippets.abbreviation"
         abbreviation.addTarget(self, action: #selector(changed), for: .editingChanged)
-        let marker = label("@@", style: .body); marker.textColor = .secondaryLabel; marker.setContentHuggingPriority(.required, for: .horizontal)
-        let abbreviationRow = UIStackView(arrangedSubviews: [marker, abbreviation]); abbreviationRow.spacing = 6
-        abbreviationRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        abbreviation.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         content.text = original?.content ?? ""; content.delegate = self
         content.font = .preferredFont(forTextStyle: .body); content.adjustsFontForContentSizeCategory = true
         content.backgroundColor = .clear; content.isScrollEnabled = false; content.textContainerInset = .zero
@@ -162,7 +160,7 @@ final class SnippetEditorViewController: UIViewController, UITextViewDelegate, U
         NSLayoutConstraint.activate([placeholder.leadingAnchor.constraint(equalTo: content.leadingAnchor), placeholder.trailingAnchor.constraint(equalTo: content.trailingAnchor), placeholder.topAnchor.constraint(equalTo: content.topAnchor)])
         let separator = UIView(); separator.backgroundColor = .separator
         separator.heightAnchor.constraint(equalToConstant: 1 / max(1, traitCollection.displayScale)).isActive = true
-        let fields = UIStackView(arrangedSubviews: [label("缩写", style: .subheadline), abbreviationRow, separator, label("内容", style: .subheadline), content])
+        let fields = UIStackView(arrangedSubviews: [label("缩写", style: .subheadline), abbreviation, separator, label("内容", style: .subheadline), content])
         fields.axis = .vertical; fields.spacing = 8; fields.isLayoutMarginsRelativeArrangement = true
         fields.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
         fields.backgroundColor = .secondarySystemGroupedBackground; fields.layer.cornerRadius = 12
@@ -170,10 +168,10 @@ final class SnippetEditorViewController: UIViewController, UITextViewDelegate, U
         errorLabel.font = .preferredFont(forTextStyle: .body); errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textColor = .systemRed; errorLabel.numberOfLines = 0; errorLabel.isHidden = true
         errorLabel.accessibilityIdentifier = "snippets.error"; stack.addArrangedSubview(errorLabel)
-        stack.addArrangedSubview(label("只用英文字母、数字或下划线，不区分大小写。这里只填缩写，不加 @@。", style: .footnote))
+        stack.addArrangedSubview(label("只用英文字母、数字或下划线，不区分大小写。这里只填缩写，不加 @。", style: .footnote))
         stack.addArrangedSubview(label("可以保存邮箱、地址或常用回复等纯文本。", style: .footnote))
-        if let original {
-            stack.addArrangedSubview(label("输入 @@\(original.abbreviation) 后，点选候选内容才会展开；不点选就保留原样。", style: .footnote))
+        stack.addArrangedSubview(label("输入 @ 后，点选 Snippet 才会替换这个 @；不点选就保留原样。", style: .footnote))
+        if original != nil {
             let delete = UIButton(type: .system); delete.setTitle("删除 Snippet", for: .normal); delete.tintColor = .systemRed
             delete.backgroundColor = .secondarySystemGroupedBackground; delete.layer.cornerRadius = 12
             delete.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true

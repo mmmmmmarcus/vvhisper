@@ -64,25 +64,14 @@ pills. It replaces only the existing header with a fixed Back button and a
 virtualized horizontal strip. Manual taps insert the entire original once, never
 delete an abbreviation, and leave the strip open. Key geometry/modes are unchanged.
 
-An owned `@@` segment bypasses Pinyin/English correction. Exact case-insensitive
-lookup offers a candidate; only its explicit tap expands. Every tap rereads the
-store and validates id/revision, permission, document/session, original-case token,
-context, selection revision and composing state. Only tokens typed in the current
-verifiable keyboard session qualify; pre-existing/pasted tokens and ambiguous
-hosts fail closed. Destructive expansion acknowledges each single ASCII deletion
-before issuing another; there is no blind batch deletion, compensation, retry or
-pasteboard fallback. Unresolved text-will/did notifications are a write barrier;
-selection-will notifications cancel expansion immediately, even if the proxy still
-reports the last acknowledged context. Hosts that emit indistinguishable selection
-changes for owned edits may therefore stop after one delete rather than risk a
-second. Candidate reads capture the context revision and lose raw ownership on
-selection changes even before publication. Scheduled reads do not count as evaluated
-until the owned raw suffix is acknowledged; delayed acknowledgments can retry.
-Tap locks belong to operation IDs so canceled old reads cannot lock out or unlock
-newer taps. UIKit provides neither an atomic cross-process replace nor a
-success receipt: an interrupted host can leave a partially removed prefix, and
-physical-host validation remains necessary. Full original content is inserted
-once, without fabricated success/failure receipts.
+Type `@` to see saved snippets in their existing order. Until a pill is tapped,
+`@` and any continued email/mention remain literal; there is no abbreviation
+expansion. A tap replaces just the verified `@` at the caret with the full body.
+The manual shortcut inserts without deleting anything. Every tap rereads the
+store and checks ID/revision, permission, document, selection, composing state
+and exact context. Unowned/pasted triggers do not qualify. If the host cannot
+acknowledge the one trigger deletion, the keyboard stops without inserting,
+retrying or using the pasteboard. UIKit offers no atomic replacement receipt.
 
 Builder verification: `runtest <project-id> --script app` includes the real-Rime
 integration, fake/coalescing/deferred proxy guards, native editor failures,
@@ -199,8 +188,8 @@ runner error 74, so this is not a physical gesture verification.
 
 Chinese letters give the old period key's width to Space; periods remain in the
 symbol palette and double-Space shortcut. The shortcut pill/menu and gesture pill
-are removed. Symbol pages show Clipboard History, newly copied Code when available,
-1Password and Messages directly in the candidate strip. Phone and standalone Paste
+are removed. Symbol pages show the shortcut and clipboard pills directly in the
+candidate strip (see Clipboard pills below). Phone and standalone Paste
 are removed. Holding Enter inserts a line break without invoking Send/Search.
 
 Full ↔ mini pinch motion follows finger separation continuously, including reversal,
@@ -252,7 +241,7 @@ The ready microphone now uses normal audio mode with mixing and Bluetooth stereo
 output. Measurement mode was lowering other apps' playback levels; no system volume
 is changed and no ducking is requested. Empty recognition finishes without a notice.
 
-The left shortcut pill expands to Paste, newly copied Code, 1Password, Messages and
+In this superseded layout, the left shortcut pill expanded to Paste, newly copied Code, 1Password, Messages and
 Phone, and Clipboard History. Phone and Messages only open an app;
 they never populate a recipient or make a call. iOS may reject the empty Phone URL,
 in which case the shortcut asks you to open Phone manually.
@@ -1397,20 +1386,22 @@ of this update remain pending: CoreDevice reports the Duo unavailable.
 
 ## Clipboard pills — 2026-11-27
 
-Symbol pages (with no Pinyin candidates) show one scrolling row in the candidate
-strip: 1Password and Messages as filled brand-colour pills, a newly copied code
-as a pill with its digits, up to five recent clips (newest first, each with a
-link/email/phone/number/text icon and a 20-character title), then the Clipboard
-History clock. Tapping a clip pastes its full original text without reordering;
-the code pill replaces the old Paste Code button. Without Full Access or history
-only the two shortcuts and the clock appear. Copies marked concealed (for example
+On letter pages, swipe left across the empty candidate strip for shortcuts. Swipe
+right from the beginning of the row to dismiss it. VoiceOver: activate “Show
+shortcuts”; use the “Hide shortcuts” action on the first shortcut to return.
+Candidates, snippet choices and dictation take priority. Symbol pages show the
+same scrolling row without a gesture: 1Password, Messages, Snippet, a newly copied
+code and up to five recent clips (newest first). Tapping a clip pastes its full
+original text without reordering it. Long-press Snippet for Clipboard History and
+Recent Dictation recovery. Without Full Access or history only the shortcuts appear.
+Copies marked concealed (for example
 1Password passwords) are never shown or recorded. Offscreen light/dark renders at
 375/402/440/466 are written by `ClipPillsTests` to `.airbuild/artifacts/phone-layout/`;
 contrast over the real keyboard glass still needs a physical-device check.
 
 ## Local clipboard history — 2026-11-20
 
-Shortcuts → Clipboard History shows up to five unique text clips, newest first.
+The Clipboard History menu shows up to five unique text clips, newest first.
 Repeated copies move an item to the top. Text is retained when the visible keyboard
 observes a new clipboard version, or after explicit Paste through vvhisper. The
 system may request paste permission. Copies made while vvhisper cannot observe the

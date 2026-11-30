@@ -137,7 +137,7 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let record = records[indexPath.item]
-        let text = "@@" + String(record.abbreviation.prefix(80)) + "  " + record.preview
+        let text = String(record.abbreviation.prefix(80)) + "  " + record.preview
         let width = (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold)]).width + 24
         return CGSize(width: min(max(44, ceil(width)), max(44, collection.bounds.width - 8)), height: bounds.height)
     }
@@ -167,11 +167,11 @@ private final class SnippetCell: UICollectionViewCell {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func show(_ record: Snippet, matching: Bool) {
-        let text = NSMutableAttributedString(string: "@@" + record.abbreviation, attributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: UIColor.label])
+        let text = NSMutableAttributedString(string: record.abbreviation, attributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: UIColor.label])
         text.append(NSAttributedString(string: "  " + record.preview, attributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.secondaryLabel]))
         label.attributedText = text
-        accessibilityLabel = (matching ? "展开缩写" : "填入 Snippet，缩写") + record.abbreviation
-        accessibilityHint = matching ? "用保存的完整内容替换光标前的缩写。" : "将完整内容插入当前输入框。"
+        accessibilityLabel = "填入 Snippet，缩写" + record.abbreviation
+        accessibilityHint = matching ? "用保存的完整内容替换刚输入的 @。" : "将完整内容插入当前输入框。"
         accessibilityValue = nil
     }
     override func layoutSubviews() {

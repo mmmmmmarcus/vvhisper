@@ -39,8 +39,8 @@ import UIKit
         let key = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == value && !$0.isHidden }, value)
         XCTAssertTrue(key.accessibilityActivate()); keyboard.view.layoutIfNeeded()
     }
-    private func typePrefix(_ keyboard: KeyboardViewController, suffix: String = "gmail") throws {
-        for _ in 0..<2 { try tap("123", keyboard); try tap("@", keyboard) }
+    private func typePrefix(_ keyboard: KeyboardViewController, suffix: String = "") throws {
+        try tap("123", keyboard); try tap("@", keyboard)
         for character in suffix { try tap(String(character), keyboard) }
     }
     func testUnchangedSnippetRefreshPreservesScrollingButResizeAndPrivacyStillUpdate() {
@@ -87,32 +87,82 @@ import UIKit
             try await withKeyboard(coalesced: coalesced) { keyboard, proxy, _, record in
                 try typePrefix(keyboard)
                 try await wait { keyboard.snippetStrip.records.first?.id == record.id }
-                XCTAssertEqual(proxy.editor.text, "@@gmail"); XCTAssertNil(proxy.editor.markedTextRange)
+                XCTAssertEqual(proxy.editor.text, "@"); XCTAssertNil(proxy.editor.markedTextRange)
                 XCTAssertEqual(proxy.writes, 0, "Raw segment never goes through Rime marked text")
                 XCTAssertFalse(keyboard.snippetStrip.isHidden)
                 keyboard.selectSnippet(record)
                 try await wait { proxy.editor.text == record.content }
-                XCTAssertEqual(proxy.backspaces, 7); XCTAssertTrue(keyboard.snippetStrip.isHidden)
+                XCTAssertEqual(proxy.backspaces, 1); XCTAssertTrue(keyboard.snippetStrip.isHidden)
                 XCTAssertTrue(keyboard.clipboardHistory.items.isEmpty)
                 XCTAssertTrue(keyboard.dictationRecents.items.isEmpty)
             }
         }
     }
+    func testExplicitNonfirstChoiceReplacesOnlyTriggerMidDocumentInBothLanguages() async throws {
+        for english in [false, true] {
+            try await withKeyboard { keyboard, proxy, store, _ in
+                if english { try tap("language", keyboard) }
+                proxy.editor.text = "前🙂后"; proxy.editor.selectedRange = NSRange(location: 3, length: 0)
+                let records = try store.load()
+                try typePrefix(keyboard)
+                XCTAssertFalse(keyboard.snippetStrip.isHidden)
+                try await wait { keyboard.snippetStrip.records == records }
+                XCTAssertEqual(proxy.editor.text, "前🙂@后")
+                keyboard.selectSnippet(records[1]); try await wait { !keyboard.testingSnippetBusy }
+                XCTAssertEqual(proxy.editor.text, "前🙂" + records[1].content + "后")
+                XCTAssertEqual(proxy.editor.selectedRange.location, 3 + records[1].content.utf16.count)
+                XCTAssertEqual(proxy.backspaces, 1)
+            }
+        }
+    }
+    func testEmailMentionDoubleAtDeleteAndEmptyStorageStayLiteral() async throws {
+        for english in [false, true] {
+            try await withKeyboard { keyboard, proxy, store, _ in
+                if english { try tap("language", keyboard) }
+                // Email field still permits the EN punctuation palette in Chinese.
+                proxy.keyboardType = .emailAddress
+                for item in try store.load() { try store.delete(item) }
+                proxy.editor.text = "a"; proxy.editor.selectedRange = NSRange(location: 1, length: 0)
+                try typePrefix(keyboard); try await wait { keyboard.snippetStrip.state == .empty }
+                try tap("b", keyboard); try tap("123", keyboard); try tap(".", keyboard)
+                for char in "com" { try tap(String(char), keyboard) }
+                try tap("space", keyboard); try typePrefix(keyboard, suffix: "mention")
+                try tap("space", keyboard); try typePrefix(keyboard); try typePrefix(keyboard, suffix: "gmail")
+                XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertNil(proxy.editor.markedTextRange)
+                XCTAssertEqual(proxy.editor.text, "a@b.com @mention @@gmail")
+                try tap("space", keyboard); try typePrefix(keyboard); try tap("delete", keyboard)
+                XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertEqual(proxy.editor.text, "a@b.com @mention @@gmail ")
+            }
+        }
+    }
+    func testRestrictedFieldsHideBothManualAndTriggerPreviews() async throws {
+        try await withKeyboard { keyboard, proxy, _, record in
+            proxy.textContentType = .oneTimeCode
+            try typePrefix(keyboard)
+            XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertEqual(proxy.editor.text, "@")
+            keyboard.openSnippets(); XCTAssertTrue(keyboard.snippetStrip.records.isEmpty)
+            keyboard.selectSnippet(record); XCTAssertEqual(proxy.backspaces, 0)
+            keyboard.closeSnippets(); proxy.textContentType = nil
+            keyboard.openSnippets(); try await wait { keyboard.snippetStrip.records.count == 2 }
+            proxy.hidesContext = true; keyboard.textDidChange(nil)
+            XCTAssertTrue(keyboard.snippetStrip.records.isEmpty)
+        }
+    }
     func testManualInsertionPreservesPrefixFullContentAndStripAndDebounces() async throws {
         try await withKeyboard { keyboard, proxy, _, record in
             try typePrefix(keyboard)
-            try await wait { proxy.editor.text == "@@gmail" }
+            try await wait { proxy.editor.text == "@" }
             keyboard.openSnippets(); try await wait { keyboard.snippetStrip.records.count == 2 }
             keyboard.selectSnippet(record); keyboard.selectSnippet(record)
-            try await wait { proxy.editor.text == "@@gmail" + record.content }
+            try await wait { proxy.editor.text == "@" + record.content }
             XCTAssertEqual(proxy.backspaces, 0); XCTAssertTrue(keyboard.snippetsOpen)
             XCTAssertFalse(keyboard.snippetStrip.isHidden); XCTAssertTrue(keyboard.clipboardHistory.items.isEmpty)
         }
     }
     func testNoMatchForLongerTokenOrBoundaryAndNormalPinyinStillWorks() async throws {
         try await withKeyboard { keyboard, proxy, _, _ in
-            try typePrefix(keyboard, suffix: "gmailx")
-            try await wait { proxy.editor.text == "@@gmailx" }
+            try typePrefix(keyboard, suffix: "x")
+            try await wait { proxy.editor.text == "@x" }
             try await Task.sleep(for: .milliseconds(150))
             XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertNil(proxy.editor.markedTextRange)
             try tap("space", keyboard)
@@ -128,11 +178,11 @@ import UIKit
             try typePrefix(keyboard)
             try await wait { keyboard.snippetStrip.records.first?.id == record.id }
             keyboard.closeSnippets(); try await Task.sleep(for: .milliseconds(100))
-            XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertEqual(proxy.editor.text, "@@gmail")
-            try tap("x", keyboard); XCTAssertEqual(proxy.editor.text, "@@gmailx"); XCTAssertNil(proxy.editor.markedTextRange)
+            XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertEqual(proxy.editor.text, "@")
+            try tap("x", keyboard); XCTAssertEqual(proxy.editor.text, "@x"); XCTAssertNil(proxy.editor.markedTextRange)
             try tap("delete", keyboard)
             try await wait { !keyboard.snippetStrip.isHidden }
-            XCTAssertEqual(proxy.editor.text, "@@gmail")
+            XCTAssertEqual(proxy.editor.text, "@")
         }
     }
     func testRevisionAndDeletedRecordInvalidationNeverDeletePrefix() async throws {
@@ -143,7 +193,7 @@ import UIKit
                 else { try store.save(abbreviation: "gmail", content: "changed", replacing: record) }
                 keyboard.selectSnippet(record)
                 try await wait { keyboard.snippetStrip.state == .notice(SnippetError.stale.message) }
-                XCTAssertEqual(proxy.editor.text, "@@gmail"); XCTAssertEqual(proxy.backspaces, 0)
+                XCTAssertEqual(proxy.editor.text, "@"); XCTAssertEqual(proxy.backspaces, 0)
             }
         }
     }
@@ -152,8 +202,8 @@ import UIKit
             try await withKeyboard { keyboard, proxy, _, record in
                 try typePrefix(keyboard); try await wait { keyboard.snippetStrip.records.first?.id == record.id }
                 switch invalidation {
-                case 0: proxy.editor.selectedRange = NSRange(location: 0, length: 2)
-                case 1: proxy.editor.selectedRange = NSRange(location: 1, length: 0)
+                case 0: proxy.editor.selectedRange = NSRange(location: 0, length: 1)
+                case 1: proxy.editor.selectedRange = NSRange(location: 0, length: 0)
                 case 2: proxy.hidesContext = true
                 case 3: proxy.documentIdentifier = UUID()
                 case 4: keyboard.testingFullAccess = false
@@ -228,7 +278,7 @@ import UIKit
                 keyboard.selectSnippet(record)
                 try await wait { !keyboard.testingSnippetBusy }
                 XCTAssertEqual(proxy.backspaces, 1, "An unresolved will-change must prevent the next delete")
-                XCTAssertEqual(proxy.editor.text, "lead @@gmai", "Unrelated host prefix must survive")
+                XCTAssertEqual(proxy.editor.text, "lead ", "Unrelated host prefix must survive")
                 XCTAssertEqual(keyboard.snippetStrip.state, .notice(SnippetCopy.unsafe))
                 proxy.contextOverride = nil
                 if selection { keyboard.selectionDidChange(nil) } else { keyboard.textDidChange(nil) }
@@ -247,8 +297,12 @@ import UIKit
                 XCTAssertTrue(keyboard.testingSnippetBusy)
                 if cursorChange {
                     keyboard.selectionWillChange(nil); keyboard.selectionDidChange(nil)
+                    // Re-open after the notice: a stale, no-longer-visible button cannot insert.
+                    keyboard.testingSnippetRead = nil; keyboard.openSnippets()
+                    try await wait { keyboard.snippetStrip.records.count == 2 }
+                    keyboard.testingSnippetRead = { await gate.load() }
                 } else {
-                    try tap("123", keyboard); try tap("@", keyboard)
+                    try tap("123", keyboard); try tap("1", keyboard)
                 }
                 XCTAssertFalse(keyboard.testingSnippetBusy)
                 keyboard.selectSnippet(record); try await wait { gate.calls == 2 }
@@ -258,7 +312,7 @@ import UIKit
                 keyboard.selectSnippet(record); XCTAssertEqual(gate.calls, 2)
                 gate.finish(2, records)
                 try await wait { !keyboard.testingSnippetBusy }
-                XCTAssertEqual(proxy.editor.text, (cursorChange ? "" : "@") + record.content)
+                XCTAssertEqual(proxy.editor.text, (cursorChange ? "" : "1") + record.content)
                 XCTAssertEqual(proxy.backspaces, 0)
             }
         }
@@ -273,18 +327,19 @@ import UIKit
                 if duringRead { try await wait { gate.calls == 1 } }
                 keyboard.selectionWillChange(nil); proxy.editor.selectedRange = NSRange(location: 0, length: 0)
                 keyboard.selectionDidChange(nil)
-                keyboard.selectionWillChange(nil); proxy.editor.selectedRange = NSRange(location: 7, length: 0)
+                keyboard.selectionWillChange(nil); proxy.editor.selectedRange = NSRange(location: 1, length: 0)
                 keyboard.selectionDidChange(nil)
                 gate.finishAll(records)
                 try await Task.sleep(for: .milliseconds(200))
                 XCTAssertEqual(gate.calls, duringRead ? 1 : 0)
                 XCTAssertTrue(keyboard.snippetStrip.isHidden); XCTAssertTrue(keyboard.snippetStrip.records.isEmpty)
                 keyboard.selectSnippet(record)
-                XCTAssertEqual(proxy.editor.text, "@@gmail"); XCTAssertEqual(proxy.backspaces, 0)
+                XCTAssertEqual(proxy.editor.text, "@"); XCTAssertEqual(proxy.backspaces, 0)
                 keyboard.testingSnippetRead = nil
+                try tap("space", keyboard)
                 try typePrefix(keyboard)
                 try await wait { keyboard.snippetStrip.records.first?.id == record.id }
-                XCTAssertEqual(proxy.editor.text, "@@gmail@@gmail", "New owned input may establish a fresh candidate")
+                XCTAssertEqual(proxy.editor.text, "@ @", "New owned input may establish a fresh candidate")
             }
         }
     }
@@ -310,7 +365,7 @@ import UIKit
                     try await Task.sleep(for: .milliseconds(150))
                     XCTAssertTrue(keyboard.snippetStrip.records.isEmpty)
                 }
-                XCTAssertEqual(proxy.editor.text, "@@gmail"); XCTAssertEqual(proxy.backspaces, 0)
+                XCTAssertEqual(proxy.editor.text, "@"); XCTAssertEqual(proxy.backspaces, 0)
                 XCTAssertNil(proxy.editor.markedTextRange)
             }
         }

@@ -3,10 +3,32 @@ import UIKit
 @testable import vvhisper
 #endif
 
-/// Symbol-page strip (designer spec 2026-11-27): 1Password → Messages → copied
-/// Snippet → copied code → up to five clips → Clipboard History, one horizontally scrolling row
-/// with no fill of its own and a 24pt trailing alpha fade.
-final class ClipPillStrip: UIView {
+/// Hit target only in a vacant letter-page header. No recognizer on keys or candidates.
+final class EmptyCandidateStripe: UIView {
+    var onPull: ((CGFloat, Bool, Bool) -> Void)? // distance, finished, commit
+    var onReveal: (() -> Bool)?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor.label.withAlphaComponent(0.001)
+        isAccessibilityElement = true; accessibilityTraits = .button
+        accessibilityIdentifier = "keyboard.empty-candidate-stripe"; accessibilityLabel = "Show shortcuts"
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pulled(_:)))
+        pan.maximumNumberOfTouches = 1; addGestureRecognizer(pan)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func accessibilityActivate() -> Bool { onReveal?() ?? false }
+    static func qualifies(_ distance: CGFloat, _ vertical: CGFloat) -> Bool {
+        distance >= 24 && distance > abs(vertical) * 1.5
+    }
+    @objc private func pulled(_ pan: UIPanGestureRecognizer) {
+        let delta = pan.translation(in: self), left = -delta.x
+        let ended = pan.state != .began && pan.state != .changed
+        onPull?(left > abs(delta.y) * 1.5 ? left : 0, ended, pan.state == .ended && Self.qualifies(left, delta.y))
+    }
+}
+
+/// Existing shortcut and clip order, whether shown by a symbol page or a pull.
+final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
     static let stripHeight: CGFloat = 44
     static let pillHeight: CGFloat = 32
     static let leadingInset: CGFloat = 8
@@ -18,14 +40,48 @@ final class ClipPillStrip: UIView {
     let onePassword = ClipPillButton(shortcutFill: UIColor(red: 0x05 / 255.0, green: 0x72 / 255.0, blue: 0xEC / 255.0, alpha: 1))
     let messages = ClipPillButton(shortcutFill: UIColor(red: 0x34 / 255.0, green: 0xC7 / 255.0, blue: 0x59 / 255.0, alpha: 1))
     let snippet = ClipPillButton(shortcutFill: .systemGray5)
-    let history = ClipPillButton(historyIcon: ())
     private(set) var clips: [ClipPill] = []
     private(set) var clipButtons: [ClipPillButton] = []
     private let trailingFade = CAGradientLayer()
     var onSelect: ((ClipPill) -> Void)?
 
+    var onDismiss: (() -> Void)?
+    var dismissible = false {
+        didSet {
+            guard dismissible != oldValue else { return }
+            dismissPan.isEnabled = dismissible
+            onePassword.accessibilityCustomActions = dismissible ? [UIAccessibilityCustomAction(name: "Hide shortcuts") { [weak self] _ in
+                self?.onDismiss?(); return true
+            }] : nil
+        }
+    }
+    private lazy var dismissPan: UIPanGestureRecognizer = {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(draggedRight(_:)))
+        pan.delegate = self; pan.maximumNumberOfTouches = 1; pan.isEnabled = false
+        return pan
+    }()
+    // Latch eligibility at touch-down, before scrolling changes the offset. Use
+    // a separate simultaneous pan: UIScrollView can reset its own translation
+    // or decline tracking altogether for a row that fits the viewport.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        dismissible && scroll.contentOffset.x <= 0.5
+    }
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === dismissPan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
+        let velocity = dismissPan.velocity(in: self)
+        return velocity.x > abs(velocity.y) * 1.5
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other === scroll.panGestureRecognizer
+    }
+    @objc private func draggedRight(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .ended, dismissible else { return }
+        let delta = pan.translation(in: self)
+        if EmptyCandidateStripe.qualifies(delta.x, delta.y) { onDismiss?() }
+    }
+
     /// Every pill in visual order.
-    var pills: [ClipPillButton] { [onePassword, messages, snippet] + clipButtons + [history] }
+    var pills: [ClipPillButton] { [onePassword, messages, snippet] + clipButtons }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -42,6 +98,7 @@ final class ClipPillStrip: UIView {
         trailingFade.startPoint = CGPoint(x: 0, y: 0.5)
         trailingFade.endPoint = CGPoint(x: 1, y: 0.5)
         trailingFade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+        addGestureRecognizer(dismissPan)
         scroll.onLayout = { [weak self] in self?.updateTrailingFade() }
         // Pin the viewport during host self-sizing: a frame set in layoutSubviews
         // arrives too late for keyboard height negotiation after a resize.
@@ -53,7 +110,7 @@ final class ClipPillStrip: UIView {
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-        for pill in [onePassword, messages, snippet, history] { scroll.addSubview(pill) }
+        for pill in [onePassword, messages, snippet] { scroll.addSubview(pill) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -66,7 +123,7 @@ final class ClipPillStrip: UIView {
             let button = ClipPillButton(clip: clip)
             button.accessibilityIdentifier = clip.isCode ? "keyboard.paste-code" : "keyboard.clip.\(index - (newClips.first?.isCode == true ? 1 : 0))"
             button.addAction(UIAction { [weak self] _ in self?.onSelect?(clip) }, for: .touchUpInside)
-            scroll.insertSubview(button, belowSubview: history)
+            scroll.addSubview(button)
             return button
         }
         setNeedsLayout()
@@ -111,7 +168,7 @@ final class ClipPillScrollView: UIScrollView {
 
 /// A 32pt capsule, vertically centred in a full-height (44pt) tap target.
 final class ClipPillButton: UIButton {
-    enum Style { case shortcut, clip, history }
+    enum Style { case shortcut, clip }
     let style: Style
     let capsule = UIView()
     /// Shortcut pills: black 15% over the brand colour while pressed.
@@ -148,12 +205,6 @@ final class ClipPillButton: UIButton {
         capsule.backgroundColor = shortcutFill
         iconView.tintColor = .white
     }
-    convenience init(historyIcon: Void) {
-        self.init(style: .history)
-        capsule.backgroundColor = Self.restingFill
-        iconView.tintColor = .secondaryLabel
-        iconView.image = Self.fitted(UIImage(systemName: "clock.arrow.circlepath"))
-    }
     convenience init(clip: ClipPill) {
         self.init(style: .clip)
         self.clip = clip
@@ -189,7 +240,7 @@ final class ClipPillButton: UIButton {
     private func updatePressed() {
         switch style {
         case .shortcut: pressOverlay.isHidden = !isHighlighted
-        case .clip, .history: capsule.backgroundColor = isHighlighted ? Self.pressedFill : Self.restingFill
+        case .clip: capsule.backgroundColor = isHighlighted ? Self.pressedFill : Self.restingFill
         }
     }
 

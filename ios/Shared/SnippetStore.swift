@@ -19,7 +19,7 @@ enum SnippetError: Error, Equatable {
     var message: String {
         switch self {
         case .abbreviationRequired: return "请输入缩写。"
-        case .callMarker: return "这里只填缩写，不加 @@。"
+        case .callMarker: return "这里只填缩写，不加 @。"
         case .invalidAbbreviation: return "缩写只能包含英文字母、数字和下划线。"
         case .duplicate: return "这个缩写已被使用，请换一个。"
         case .contentRequired: return "请输入要填入的内容。"
@@ -46,7 +46,7 @@ struct SnippetStore: Sendable {
     }
     static func validateAbbreviation(_ value: String) throws {
         if value.isEmpty { throw SnippetError.abbreviationRequired }
-        if value.contains("@@") { throw SnippetError.callMarker }
+        if value.contains("@") { throw SnippetError.callMarker }
         if !value.allSatisfy(validCharacter) { throw SnippetError.invalidAbbreviation }
     }
     static func validateContent(_ value: String) throws {
@@ -135,10 +135,10 @@ struct SnippetStore: Sendable {
 }
 
 enum SnippetCopy {
-    static let introduction = "保存常用内容，用缩写调用，或在键盘里点选填入。"
+    static let introduction = "保存常用内容，在键盘输入 @ 后点选填入。"
     static let privacy = "这些 Snippet 保存在本机，不加入应用内同步、导出、剪贴板历史或 AI 请求。你选择填入后，内容会交给当前 App，由该 App 处理。你可以随时在这里修改或删除。"
     static let permission = "键盘需要「允许完全访问」，才能读取这里保存的 Snippet。这项权限也允许键盘联网，但本功能不会把保存的 Snippet 发送给 AI。"
     static let permissionDetail = "请在系统设置的键盘选项中，为 vvhisper 开启「允许完全访问」。" + permission
-    static let unsafe = "无法确认缩写位置，请重新输入后选择。"
+    static let unsafe = "无法确认 @ 的位置，请重新输入后选择。"
     static let insertionFailure = "未能填入，请点选输入框后重试。"
 }

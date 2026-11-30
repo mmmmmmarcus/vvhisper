@@ -60,6 +60,9 @@ final class KeyboardViewController: UIInputViewController {
     private let doubleSpace = DoubleSpacePeriod()
     private var endCursor: CursorDragSession?
     private var endCursorSteps = 0
+    private let emptyStripe = EmptyCandidateStripe()
+    private var shortcutsRevealed = false
+    private var pullingShortcuts = false
     private let helperScroll = ClipPillStrip()
     private struct ClipInputs: Equatable {
         let history: [String]
@@ -77,7 +80,7 @@ final class KeyboardViewController: UIInputViewController {
     var snippetStore = SnippetStore.shared
     private(set) var snippetsOpen = false
     private let snippetRaw = SnippetRawInput()
-    private var snippetMatch: (record: Snippet, token: String, destination: SnippetDestination, generation: Int)?
+    private var snippetMatch: (token: String, destination: SnippetDestination, generation: Int)?
     private var snippetTask: Task<Void, Never>?
     private var snippetExpansion: SnippetExpansion?
     private var snippetEpoch = UUID()
@@ -269,7 +272,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         rows.axis = .vertical
         touchSurface.addSubview(rows)
-        for item in [helperScroll, touchSurface, candidatePanel, snippetStrip, status] { view.addSubview(item) }
+        for item in [helperScroll, emptyStripe, touchSurface, candidatePanel, snippetStrip, status] { view.addSubview(item) }
         emojiPanel.isHidden = true; view.addSubview(emojiPanel)
         emojiPanel.onClose = { [weak self] in self?.playTapFeedback(); self?.setEmojiVisible(false) }
         emojiPanel.onPress = { [weak self] in
@@ -283,10 +286,22 @@ final class KeyboardViewController: UIInputViewController {
             self.insertingTypedText = true; self.textDocumentProxy.insertText(text); self.insertingTypedText = false
             self.playTapFeedback()
         }
+        emptyStripe.onPull = { [weak self] distance, finished, commit in
+            self?.pullShortcuts(distance: distance, finished: finished, commit: commit)
+        }
+        emptyStripe.onReveal = { [weak self] in
+            guard let self, !self.emptyStripe.isHidden else { return false }
+            self.setShortcutsRevealed(true); return true
+        }
+        helperScroll.onDismiss = { [weak self] in self?.setShortcutsRevealed(false) }
         configureInputHelpers()
         snippetStrip.isHidden = true
         snippetStrip.onBack = { [weak self] in self?.closeSnippets() }
-        snippetStrip.onRetry = { [weak self] in self?.openSnippets() }
+        snippetStrip.onRetry = { [weak self] in
+            guard let self else { return }
+            if self.snippetsOpen { self.openSnippets() }
+            else { self.snippetReadGeneration = -1; self.refreshSnippetMatch() }
+        }
         snippetStrip.onSelect = { [weak self] record in self?.selectSnippet(record) }
         NotificationCenter.default.addObserver(self, selector: #selector(clearSnippetSession), name: .NSExtensionHostWillResignActive, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCopiedCodes), name: UIPasteboard.changedNotification, object: nil)
@@ -484,6 +499,7 @@ final class KeyboardViewController: UIInputViewController {
         let panelHeight = expanded ? vertical.candidateHeight + 3 * (vertical.keyHeight + vertical.rowGap) - vertical.rowGap / 2 - 1 : headerHeight
         candidatePanel.frame = CGRect(x: 0, y: 1, width: width, height: panelHeight)
         snippetStrip.frame = CGRect(x: 0, y: 1, width: width, height: headerHeight)
+        emptyStripe.frame = snippetStrip.frame
         helperScroll.frame = CGRect(x: 0, y: 1, width: width, height: min(ClipPillStrip.stripHeight, headerHeight))
         for (index, row) in rows.arrangedSubviews.enumerated() {
             row.alpha = expanded && index < 3 ? 0 : 1
@@ -563,7 +579,7 @@ final class KeyboardViewController: UIInputViewController {
             playTapFeedback()
         } else { applyMode(enabled); (enabled ? KeyboardLayoutMode.mini : .full).save() }
     }
-    private var modeContentViews: [UIView] { [touchSurface, candidatePanel, helperScroll, snippetStrip, status] }
+    private var modeContentViews: [UIView] { [touchSurface, candidatePanel, helperScroll, emptyStripe, snippetStrip, status] }
     private func applyMode(_ mini: Bool, page targetPage: Int = 0, resizeHost: Bool = true) {
         pasteGeneration += 1; clearText = nil; deleteDestination = nil
         isMiniMode = mini; page = targetPage
@@ -942,6 +958,28 @@ final class KeyboardViewController: UIInputViewController {
         return key
     }
 
+    private func setShortcutsRevealed(_ show: Bool) {
+        if show { helperScroll.scroll.setContentOffset(.zero, animated: false) }
+        shortcutsRevealed = show; pullingShortcuts = false
+        updateHeader()
+        UIAccessibility.post(notification: .layoutChanged, argument: show ? helperScroll.onePassword as UIView : emptyStripe)
+    }
+
+    private func pullShortcuts(distance: CGFloat, finished: Bool, commit: Bool) {
+        guard !emptyStripe.isHidden else { return }
+        let width = emptyStripe.bounds.width
+        if !finished {
+            if !pullingShortcuts { helperScroll.scroll.contentOffset = .zero; pullingShortcuts = true; updateHeader() }
+            helperScroll.transform = CGAffineTransform(translationX: UIAccessibility.isReduceMotionEnabled ? width : max(0, width - distance), y: 0)
+            return
+        }
+        guard pullingShortcuts else { return }
+        let end = { self.helperScroll.transform = commit ? .identity : CGAffineTransform(translationX: width, y: 0) }
+        let finish = { if self.pullingShortcuts { self.setShortcutsRevealed(commit) } }
+        if UIAccessibility.isReduceMotionEnabled { end(); finish() }
+        else { UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .beginFromCurrentState], animations: end) { _ in finish() } }
+    }
+
     private func updateHeader() {
         // Hidden modes discard English ownership. Returning to letters cannot
         // resurrect an old candidate or a pending tap from the prior header.
@@ -961,7 +999,19 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.isHidden = showSnippets || showingEmoji || isMiniMode || voiceVisible || visibleCandidates.isEmpty
         if candidatePanel.isHidden { candidatePanel.setExpanded(false) }
         let hidePills = showingEmoji || isMiniMode || cursorKey != nil || voiceVisible || candidatePanel.isExpanded
-        helperScroll.isHidden = showSnippets || hidePills || page == 0 || !candidatePanel.isHidden
+        let emptyLetters = page == 0 && !hidePills && !showSnippets && candidatePanel.isHidden
+            && pinyin.input.isEmpty && !typingPending
+        if !emptyLetters {
+            // Back from the manual browser restores a deliberately revealed row.
+            if !snippetsOpen || hidePills || page != 0 { shortcutsRevealed = false }
+            pullingShortcuts = false
+        }
+        if !pullingShortcuts, helperScroll.transform != .identity { helperScroll.transform = .identity }
+        emptyStripe.isHidden = !emptyLetters || shortcutsRevealed
+        helperScroll.dismissible = shortcutsRevealed
+        helperScroll.accessibilityElementsHidden = pullingShortcuts
+        helperScroll.isHidden = showSnippets || hidePills || !candidatePanel.isHidden
+            || (page == 0 && !shortcutsRevealed && !pullingShortcuts)
         refreshCopiedCodeIndicator()
         if oldGeometry != [snippetStrip.isHidden, candidatePanel.isHidden, candidatePanel.isExpanded, helperScroll.isHidden] {
             view.setNeedsLayout()
@@ -1467,6 +1517,7 @@ final class KeyboardViewController: UIInputViewController {
         if value != "shift" { lastShift = .distantPast }
         if handleSnippetLiteral(value) { return }
         if !["123", "#+=", "ABC", "shift"].contains(value) {
+            if snippetMatch != nil { invalidateSnippetContext() }
             snippetRaw.clear(); snippetMatch = nil; snippetReadGeneration = -1
         }
         if let editing {
@@ -1756,6 +1807,7 @@ final class KeyboardViewController: UIInputViewController {
         return SnippetDestination.capture(textDocumentProxy, composing: snippetIsComposing)
     }
     @objc func clearSnippetSession() {
+        shortcutsRevealed = false; pullingShortcuts = false
         snippetEpoch = UUID(); cancelSnippetTask(); snippetTask = nil
         snippetExpansion?.cancel(); snippetExpansion = nil; snippetOperation = nil
         snippetRaw.clear(); snippetMatch = nil; snippetReadGeneration = -1
@@ -1763,6 +1815,10 @@ final class KeyboardViewController: UIInputViewController {
         snippetStrip.show(.loading); snippetStrip.isHidden = true
     }
     private func checkSnippetPermission() {
+        if !snippetStrip.records.isEmpty, snippetExpansion == nil, snippetDestination == nil {
+            if snippetsOpen { snippetNotice(SnippetCopy.insertionFailure) }
+            else { invalidateSnippetContext() }
+        }
         if !documentDetached {
             let document = KeyboardDocumentIdentity.read(textDocumentProxy)
             if let previous = snippetDocumentID, previous != document {
@@ -1785,6 +1841,7 @@ final class KeyboardViewController: UIInputViewController {
         let restored = snippetAccess == false
         snippetAccess = true
         if restored, snippetsOpen { openSnippets() }
+        else if restored { refreshSnippetMatch() }
     }
     private func cancelSnippetTask() {
         snippetTask?.cancel(); snippetTask = nil
@@ -1822,11 +1879,11 @@ final class KeyboardViewController: UIInputViewController {
         guard !insertingTypedText else { return }
         snippetContextRevision &+= 1
         if let expansion = snippetExpansion { expansion.changed(snippetDestination, selection: selection); return }
-        if selection || snippetMatch != nil || snippetBusy {
+        if selection || snippetBusy || (snippetMatch != nil && snippetDestination != snippetMatch?.destination) {
             invalidateSnippetContext(); return
         }
         // A bare text acknowledgment may complete owned raw output after the
-        // debounce. Restart its pending read with this revision, never a stale one.
+        // proxy write. Restart its pending read with this revision, never a stale one.
         if snippetMatchRead != nil { cancelSnippetTask() }
         snippetRaw.observe(snippetDestination)
         refreshSnippetMatch()
@@ -1835,6 +1892,7 @@ final class KeyboardViewController: UIInputViewController {
         guard !snippetIsComposing, let destination = snippetDestination else { return false }
         if value == "delete", snippetRaw.canDelete(at: destination) {
             snippetMatch = nil; cancelSnippetTask(); snippetReadGeneration = -1
+            if !snippetsOpen { snippetStrip.show(.loading) }
             snippetRaw.deleted(from: destination)
             insertingTypedText = true; textDocumentProxy.deleteBackward(); insertingTypedText = false
             renderCandidates(); refreshSnippetMatch(); return true
@@ -1843,33 +1901,40 @@ final class KeyboardViewController: UIInputViewController {
         guard value.count == 1, snippetRaw.wantsLiteral(text, at: destination) else { return false }
         snippetMatch = nil; cancelSnippetTask(); snippetReadGeneration = -1
         typingAssistance.clear(); wordEdits.clear()
+        if text == "@" { snippetsOpen = false }
+        if !snippetsOpen { snippetStrip.show(.loading) }
         snippetRaw.inserted(text, from: destination)
         insertingTypedText = true; textDocumentProxy.insertText(text); insertingTypedText = false
-        if page > 0, value == "@" { page = 0; buildKeys() }
+        if page > 0, text.unicodeScalars.allSatisfy(CharacterSet.punctuationCharacters.contains) { page = 0; buildKeys() }
         if language == .chinese && shifted && !capsLock { shifted = false; updateKeyLegends() }
         refreshEnglishShift(afterLetter: isAlphabetKey(value))
         renderCandidates(); refreshSnippetMatch()
         return true
     }
     private func refreshSnippetMatch() {
-        guard !snippetsOpen, !snippetBusy, clipPillsAllowed, snippetMatchRead == nil,
-              snippetRaw.token.hasPrefix("@@"), snippetRaw.token.count > 2,
+        guard !snippetsOpen, !snippetBusy, snippetMatchRead == nil, snippetRaw.token == "@",
               snippetReadGeneration != snippetRaw.generation else { return }
         let generation = snippetRaw.generation, epoch = snippetEpoch, store = snippetStore, read = UUID()
         cancelSnippetTask(); snippetMatchRead = read
+        if let destination = snippetDestination, let token = snippetRaw.matchable(at: destination) {
+            snippetMatch = (token, destination, generation)
+            snippetStrip.matching = true; snippetStrip.show(clipPillsAllowed ? .loading : .permission); updateHeader()
+        }
         snippetTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.snippetMatchRead == read { self.snippetMatchRead = nil } }
-            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             let deadline = ContinuousClock.now.advanced(by: .milliseconds(600))
             // Scheduled is not evaluated: delayed proxies can acknowledge after
-            // the debounce. Only an exact owned acknowledgment permits lookup.
+            // insertion. Only an exact owned acknowledgment permits lookup.
             while true {
                 guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetMatchRead == read,
-                      self.snippetRaw.generation == generation, !self.snippetsOpen, self.clipPillsAllowed,
+                      self.snippetRaw.generation == generation, !self.snippetsOpen,
                       let destination = self.snippetDestination else { return }
                 if let token = self.snippetRaw.matchable(at: destination) {
                     self.snippetRaw.observe(destination)
+                    self.snippetMatch = (token, destination, generation)
+                    self.snippetStrip.matching = true; self.updateHeader()
+                    guard self.clipPillsAllowed else { self.snippetStrip.show(.permission); self.updateHeader(); return }
                     let revision = self.snippetContextRevision
                     let result = await self.readSnippets(store)
                     guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetMatchRead == read,
@@ -1877,10 +1942,11 @@ final class KeyboardViewController: UIInputViewController {
                           !self.snippetsOpen, self.snippetRaw.generation == generation,
                           self.snippetDestination == destination else { return }
                     self.snippetReadGeneration = generation
-                    guard case .success(let records) = result,
-                          let record = records.first(where: { $0.key == token.dropFirst(2).lowercased() }) else { return }
-                    self.snippetMatch = (record, token, destination, generation)
-                    self.snippetStrip.matching = true; self.snippetStrip.show(.data([record])); self.updateHeader()
+                    switch result {
+                    case .success(let records): self.snippetStrip.show(records.isEmpty ? .empty : .data(records))
+                    case .failure: self.snippetStrip.show(.failure)
+                    }
+                    self.updateHeader()
                     return
                 }
                 self.snippetRaw.observe(destination)
@@ -1897,6 +1963,7 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.setExpanded(false)
         snippetEpoch = UUID()
         guard clipPillsAllowed else { snippetStrip.show(.permission); updateHeader(); return }
+        guard snippetDestination != nil else { snippetNotice(SnippetCopy.insertionFailure); return }
         snippetStrip.show(.loading); updateHeader()
         let epoch = snippetEpoch, store = snippetStore
         snippetTask = Task { [weak self] in
@@ -1904,6 +1971,7 @@ final class KeyboardViewController: UIInputViewController {
             let result = await self.readSnippets(store)
             guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetsOpen else { return }
             guard self.clipPillsAllowed else { self.checkSnippetPermission(); return }
+            guard self.snippetDestination != nil else { self.snippetNotice(SnippetCopy.insertionFailure); return }
             switch result {
             case .success(let records): self.snippetStrip.show(records.isEmpty ? .empty : .data(records))
             case .failure: self.snippetStrip.show(.failure)
@@ -1917,16 +1985,16 @@ final class KeyboardViewController: UIInputViewController {
         // Keep the raw segment literal, but suppress this generation's match.
         snippetReadGeneration = snippetRaw.generation
         snippetStrip.show(.loading); updateHeader()
-        UIAccessibility.post(notification: .layoutChanged, argument: helperScroll.snippet)
+        UIAccessibility.post(notification: .layoutChanged, argument: helperScroll.isHidden ? emptyStripe as UIView : helperScroll.snippet)
     }
     func selectSnippet(_ displayed: Snippet) {
-        guard !snippetBusy, Date().timeIntervalSince(snippetLastTap) >= 0.4 else { return }
+        guard !snippetStrip.isHidden, snippetStrip.records.contains(displayed), !snippetBusy, Date().timeIntervalSince(snippetLastTap) >= 0.4 else { return }
         guard clipPillsAllowed else { checkSnippetPermission(); return }
         let match = snippetsOpen ? nil : snippetMatch
         guard snippetsOpen || match != nil else { return }
         guard let destination = snippetDestination else { snippetNotice(match == nil ? SnippetCopy.insertionFailure : SnippetCopy.unsafe); return }
         if let match {
-            guard match.record.id == displayed.id, match.destination == destination,
+            guard match.destination == destination,
                   match.generation == snippetRaw.generation,
                   snippetRaw.matchable(at: destination) == match.token else { snippetNotice(SnippetCopy.unsafe); return }
         }
@@ -1937,19 +2005,15 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             defer { if self.snippetOperation == operation { self.snippetOperation = nil } }
             let result = await self.readSnippets(store)
-            guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetOperation == operation else { return }
+            guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetOperation == operation, !self.snippetStrip.isHidden else { return }
             guard self.clipPillsAllowed else { self.checkSnippetPermission(); return }
             guard case .success(let records) = result else {
-                self.snippetMatch = nil; self.snippetStrip.show(.failure); self.snippetsOpen = true; self.updateHeader(); return
+                self.snippetStrip.show(.failure); return
             }
             guard let record = records.first(where: { $0.id == displayed.id }), record.revision == displayed.revision else {
-                self.snippetNotice(SnippetError.stale.message)
-                self.snippetTask = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                    guard let self, self.snippetEpoch == epoch, self.snippetsOpen else { return }
-                    self.openSnippets() // Fresh again; refresh never inserts automatically.
-                }
-                return
+                // Drop outdated previews. Retry reads fresh data in the same mode;
+                // it neither inserts nor changes a trigger tap into manual paste.
+                self.snippetStrip.show(.notice(SnippetError.stale.message)); return
             }
             guard self.snippetContextRevision == contextRevision, self.snippetDestination == destination else { self.snippetNotice(match == nil ? SnippetCopy.insertionFailure : SnippetCopy.unsafe); return }
             self.typingAssistance.clear(); self.wordEdits.clear(); self.doubleSpace.reset(); self.pasteGeneration += 1
@@ -1959,11 +2023,11 @@ final class KeyboardViewController: UIInputViewController {
                 let expansion = SnippetExpansion(destination: destination)
                 self.snippetExpansion = expansion
                 let completed = await expansion.run(token: match.token, content: record.content, proxy: self.textDocumentProxy,
-                    permitted: { [weak self] in self?.clipPillsAllowed == true && self?.snippetEpoch == epoch && self?.documentDetached == false },
+                    permitted: { [weak self] in self?.clipPillsAllowed == true && self?.snippetEpoch == epoch && self?.documentDetached == false && self?.snippetStrip.isHidden == false },
                     composing: { [weak self] in self?.snippetIsComposing != false })
                 guard self.snippetEpoch == epoch else { return }
                 self.snippetExpansion = nil; self.snippetMatch = nil; self.snippetRaw.clear(); self.snippetReadGeneration = -1
-                if completed { self.playTapFeedback(); self.updateHeader() }
+                if completed { self.snippetStrip.show(.loading); self.playTapFeedback(); self.updateHeader() }
                 else { self.snippetNotice(SnippetCopy.unsafe) }
             } else {
                 // Intentionally NOT completePaste: no code extraction, history,
@@ -2007,10 +2071,10 @@ final class KeyboardViewController: UIInputViewController {
         strip.snippet.accessibilityIdentifier = "keyboard.snippet"
         strip.snippet.accessibilityLabel = "Snippet"
         strip.snippet.addAction(UIAction { [weak self] _ in self?.openSnippets() }, for: .touchUpInside)
-        strip.history.accessibilityIdentifier = "keyboard.clipboard-history"
-        strip.history.accessibilityLabel = "Clipboard History"
-        strip.history.showsMenuAsPrimaryAction = true
-        strip.history.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        // Preserve recovery (including Recent Dictation) without a trailing button.
+        // Tap still opens Snippets; long press provides the existing history menu.
+        strip.snippet.accessibilityHint = "Touch and hold for Clipboard History."
+        strip.snippet.menu = UIMenu(title: "Clipboard History", children: [UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { completion([]); return }
             completion(self.clipboardHistoryMenu())
         }])
@@ -2073,8 +2137,7 @@ final class KeyboardViewController: UIInputViewController {
         copiedCodes.refresh()
         refreshCopiedCodeIndicator()
     }
-    /// Without Full Access (or with no history) the strip keeps only the two
-    /// shortcuts and the clock pill.
+    /// Without Full Access the strip keeps only the shortcut buttons.
     private var clipPillsAllowed: Bool {
         #if KEYBOARD_TESTING
         if testingDocumentProxy != nil { return testingFullAccess ?? true }

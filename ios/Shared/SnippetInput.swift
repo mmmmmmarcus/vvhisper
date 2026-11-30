@@ -7,6 +7,7 @@ struct SnippetDestination: Equatable {
     let before: String
     let after: String
     @MainActor static func capture(_ proxy: UITextDocumentProxy, composing: Bool) -> Self? {
+        if let type = proxy.textContentType, [UITextContentType.password, .newPassword, .oneTimeCode].contains(type) { return nil }
         guard !composing, proxy.isSecureTextEntry != true, proxy.selectedText?.isEmpty != false,
               let id = KeyboardDocumentIdentity.read(proxy),
               let before = proxy.documentContextBeforeInput ?? (!proxy.hasText ? "" : nil) else { return nil }
@@ -16,10 +17,8 @@ struct SnippetDestination: Equatable {
     func deletingASCII() -> Self { Self(document: document, before: String(before.dropLast()), after: after) }
 }
 
-/// Serial, single-use prefix transaction. UIKit has no atomic replace-prefix or
-/// success receipt. Issue exactly ONE delete, await its exact acknowledgment,
-/// then revalidate before any next operation. Never recover/compensate/retry a
-/// write. A timeout can leave a partial prefix; it can never justify blind edits.
+/// UIKit has no atomic replace-trigger operation. Delete the owned @ once,
+/// wait for acknowledgment, then revalidate before inserting. Never retry a write.
 @MainActor
 final class SnippetExpansion {
     private(set) var cancelled = false
@@ -45,23 +44,20 @@ final class SnippetExpansion {
     }
     func run(token: String, content: String, proxy: UITextDocumentProxy,
              permitted: () -> Bool, composing: () -> Bool) async -> Bool {
-        guard token.hasPrefix("@@"), token.count > 2,
-              token.dropFirst(2).allSatisfy(SnippetStore.validCharacter), expected.before.hasSuffix(token) else { return false }
-        for _ in token.utf8 {
-            guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
-            preceding = expected; expected = expected.deletingASCII(); awaiting = true
-            proxy.deleteBackward()
-            let deadline = ContinuousClock.now.advanced(by: .milliseconds(600))
-            while !cancelled, permitted(), pendingTextChanges != 0 || SnippetDestination.capture(proxy, composing: composing()) != expected {
-                guard let current = SnippetDestination.capture(proxy, composing: composing()), current == preceding || current == expected,
-                      ContinuousClock.now < deadline else { cancel(); return false }
-                do { try await Task.sleep(for: .milliseconds(10)) } catch { cancel(); return false }
-            }
-            awaiting = false; preceding = nil
-            guard !cancelled, permitted() else { return false }
-            // Yield between deletes so document/selection/lifecycle callbacks run.
-            await Task.yield()
+        guard token == "@", expected.before.hasSuffix(token) else { return false }
+
+        guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
+        preceding = expected; expected = expected.deletingASCII(); awaiting = true
+        proxy.deleteBackward()
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(600))
+        while !cancelled, permitted(), pendingTextChanges != 0 || SnippetDestination.capture(proxy, composing: composing()) != expected {
+            guard let current = SnippetDestination.capture(proxy, composing: composing()), current == preceding || current == expected,
+                  ContinuousClock.now < deadline else { cancel(); return false }
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { cancel(); return false }
         }
+        awaiting = false; preceding = nil
+        guard !cancelled, permitted() else { return false }
+        await Task.yield() // Let host change notifications run before insertion.
         guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
         proxy.insertText(content) // Once, unchanged; there is no general success receipt.
         return true
@@ -69,7 +65,7 @@ final class SnippetExpansion {
 }
 
 /// An owned raw segment bypasses Pinyin and English correction. Merely finding
-/// someone else's @@ in a truncated context is NOT sufficient proof of position.
+/// someone else's @ in a truncated context is NOT sufficient proof of position.
 @MainActor
 final class SnippetRawInput {
     private(set) var token = ""
@@ -85,14 +81,12 @@ final class SnippetRawInput {
         guard let destination else { clear(); return false }
         if expected != nil, destination != expected, destination != anchor { clear() }
         if text == "@" { return true }
-        return token.hasPrefix("@@") && !text.isEmpty && text.allSatisfy(SnippetStore.validCharacter)
+        return !token.isEmpty && text.count == 1 && (text.allSatisfy(SnippetStore.validCharacter) || [".", "-", "+"].contains(text))
     }
     func inserted(_ text: String, from destination: SnippetDestination) {
         if expected == nil { expected = destination }
         if anchor == nil { anchor = destination }
-        if text == "@" {
-            token = token == "@" ? "@@" : "@"
-        } else { token += text }
+        token += text
         expected = expected?.appending(text); generation &+= 1
     }
     func canDelete(at destination: SnippetDestination?) -> Bool {
@@ -103,8 +97,8 @@ final class SnippetRawInput {
         token = String(token.dropLast()); generation &+= 1
     }
     func matchable(at destination: SnippetDestination?) -> String? {
-        guard token.hasPrefix("@@"), token.count > 2, token.dropFirst(2).allSatisfy(SnippetStore.validCharacter),
-              destination == expected, destination?.before.hasSuffix(token) == true else { return nil }
+        guard token == "@", destination == expected, destination?.before.hasSuffix(token) == true,
+              destination?.before.hasSuffix("@@") == false else { return nil }
         return token
     }
 }
