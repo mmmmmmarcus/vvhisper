@@ -58,25 +58,39 @@ struct SnippetStore: Sendable {
     @discardableResult
     func save(abbreviation: String, content: String, replacing original: Snippet? = nil) throws -> Snippet {
         try Self.validateAbbreviation(abbreviation)
-        return try locked {
-            var records = try read()
-            if records.contains(where: { $0.id != original?.id && $0.key == abbreviation.lowercased() }) { throw SnippetError.duplicate }
+        return try update { records in
+            let key = abbreviation.lowercased()
+            if records.contains(where: { $0.id != original?.id && $0.key == key }) { throw SnippetError.duplicate }
             try Self.validateContent(content)
             let item = Snippet(id: original?.id ?? UUID(), revision: UUID(), abbreviation: abbreviation, content: content)
             if let original {
-                guard let index = records.firstIndex(where: { $0.id == original.id }), records[index].revision == original.revision else { throw SnippetError.stale }
+                let index = try Self.currentIndex(of: original, in: records)
                 records[index] = item
             } else { records.append(item) }
-            try write(records)
             return item
         }
     }
     func delete(_ original: Snippet) throws {
+        try update { records in
+            let index = try Self.currentIndex(of: original, in: records)
+            records.remove(at: index)
+        }
+    }
+
+    private static func currentIndex(of original: Snippet, in records: [Snippet]) throws -> Int {
+        guard let index = records.firstIndex(where: { $0.id == original.id }),
+              records[index].revision == original.revision else { throw SnippetError.stale }
+        return index
+    }
+
+    // Validate against the on-disk snapshot and commit only a successful mutation,
+    // all while holding the same cross-process lock.
+    private func update<T>(_ mutate: (inout [Snippet]) throws -> T) throws -> T {
         try locked {
             var records = try read()
-            guard let index = records.firstIndex(where: { $0.id == original.id }), records[index].revision == original.revision else { throw SnippetError.stale }
-            records.remove(at: index)
+            let result = try mutate(&records)
             try write(records)
+            return result
         }
     }
 
