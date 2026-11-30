@@ -1956,6 +1956,8 @@ enum CaretBubbleStyle: Equatable, CaseIterable {
 /// What the dictation bubble says while it is up. Drawn live by the canvas rather than
 /// baked into the cached artwork, because both change every frame.
 enum CaretGlyph: Equatable {
+    /// Cursor appears immediately; the microphone replaces this spinner on first valid audio.
+    case starting
     /// Recording: a mic outline that fills from the bottom with the live input level, so
     /// silence (bridge stopped, wrong device) is visibly different from speech.
     case listening
@@ -2098,7 +2100,7 @@ final class CaretOverlay {
                 fill.draw(in: filled, from: .zero, operation: .sourceOver,
                           fraction: opacity, respectFlipped: false, hints: nil)
                 context.restoreGState()
-            case .recognizing:
+            case .starting, .recognizing:
                 // An opacity gradient along the arc (2026-11-13, user's request): opaque at the
                 // head, which leads the clockwise turn, fading to clear over 300°, so it reads as
                 // spinning rather than as a ring with a gap. Short butt-capped segments, each a
@@ -2171,7 +2173,7 @@ final class CaretOverlay {
         guard let canvas, let glyph = canvas.glyph, targetOpacity > 0 else { return false }
         canvas.level = DictationLevelMeter.eased(canvas.level, toward: glyph == .listening ? targetLevel : 0,
                                                  elapsed: elapsed)
-        if glyph == .recognizing {
+        if glyph == .starting || glyph == .recognizing {
             // One turn every 0.9 s, clockwise like the system spinner.
             canvas.spinnerAngle = (canvas.spinnerAngle - CGFloat(elapsed) * 2 * .pi / 0.9)
                 .truncatingRemainder(dividingBy: 2 * .pi)

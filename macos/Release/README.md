@@ -1,5 +1,18 @@
 # vvhisper updates
 
+## Current private builds
+
+Current builds embed personal provider credentials. Keep binaries local; do not
+run the public Sparkle/GitHub publication workflow below. See
+[PrivateBuilds.md](../Design/PrivateBuilds.md).
+
+For the private macOS 0.3.10 (build 19) release, run `./install.sh` from `macos/`.
+It builds with the personal Developer ID, verifies signing continuity, and
+atomically installs and launches `/Applications/vvhisper.app`. This local path
+does not notarize or publish the app. Release notes are in `notes/0.3.10.md`.
+
+## Historical public update workflow
+
 Sparkle 2.10.1 is pinned in SwiftPM. The app uses its standard download, signature
 verification, installation and relaunch UI. Automatic checks are always enabled and run daily; downloads
 and installation require the user's choice. Check for Updates is also available

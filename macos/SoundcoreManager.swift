@@ -67,9 +67,14 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
     private var baseline = SoundcoreProtocol.CaptureBaseline()
     private var transport = SoundcoreProtocol.LiveTransport()
     private var preparingAudio = false
+    private var devicePaused = false
+    private var preparedCapture = SoundcoreProtocol.PreparedCapture()
+    private var idleBaseline: SoundcoreProtocol.CaptureBaseline?
+    private var idleBaselineRevision: UInt64 = 0
     private var stopping = false
     private var lastAudio = Date.distantPast
     private var captureStarted = Date.distantPast
+    private var captureStartedUptime: TimeInterval = 0
     private var recoveringAudio = false
     private var audioRecoveryTask: Task<Void, Never>?
     private var session = UUID()
@@ -314,6 +319,10 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         parser = SoundcoreProtocol.Parser()
         crypto = SoundcoreProtocol.Crypto()
         transport.finish()
+        preparingAudio = false
+        devicePaused = false
+        preparedCapture.invalidate()
+        idleBaseline = nil
         writes = []
         writing = false
         ready = false
@@ -500,17 +509,31 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         case (1, 1):
             guard packet.succeeded, let parsed = SoundcoreProtocol.DeviceInfo(p) else { throw SoundcoreProtocol.Failure.invalidHead }
             info = parsed
+            if parsed.recording == true {
+                devicePaused = false
+                preparedCapture.invalidate()
+            } else if parsed.recording == false, capture == nil {
+                devicePaused = true
+            }
             rmDebug("🎤 Soundcore info firmware=\(parsed.firmware) battery=\(parsed.battery ?? -1)")
             updateReady()
-        case (1, 3): refresh()
+        case (1, 3):
+            preparedCapture.invalidate()
+            devicePaused = false
+            refresh()
         case (0x2E, 1):
             guard packet.succeeded else { throw SoundcoreProtocol.Failure.handshake }
             try crypto.handshake(p)
             updateReady()
         case (0x1A, 6):
+            preparedCapture.invalidate()
+            devicePaused = false
             guard capture != nil, !preparingAudio, !stopping, p.count >= 4 else { return }
             requestAudio(SoundcoreProtocol.u32(p, 0))
         case (0x18, 0x82):
+            preparedCapture.invalidate()
+            devicePaused = packet.succeeded && (p.first == 0 || p.first == 2)
+            if capture == nil { prepareIdleCapture() }
             if recoveringAudio, p.first == 0 || p.first == 2 {
                 completeAudioRecovery()
                 return
@@ -521,6 +544,38 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
             else if state == 0 || state == 2 { endDictation(cancel: false) }
             else if state == 255 { throw SoundcoreProtocol.Failure.invalidHead }
         case (0x1B, 0x0E), (0x1A, 0x0E):
+            if var idle = idleBaseline {
+                guard packet.succeeded else {
+                    idleBaseline = nil
+                    if preparingAudio { send(0x1B, 0x0E, [0, 0]) }
+                    return
+                }
+                // A press may arrive while idle preparation is still in flight.
+                // Consume that reply before issuing another indistinguishable query.
+                if idleBaselineRevision != preparedCapture.revision {
+                    idleBaseline = nil
+                    if preparingAudio { send(0x1B, 0x0E, [0, 0]) }
+                    return
+                }
+                do {
+                    if let current = try idle.append(p, withEndTime: packet.type == 0x1B) {
+                        idleBaseline = nil
+                        preparedCapture.store(idle, current: current, revision: idleBaselineRevision)
+                        if capture != nil, preparingAudio, !stopping, let snapshot = preparedCapture.take() {
+                            baseline = snapshot.baseline
+                            startPreparedCapture(current: snapshot.current)
+                        }
+                    } else {
+                        idleBaseline = idle
+                        send(0x1B, 0x0E, [UInt8(truncatingIfNeeded: idle.page), UInt8(truncatingIfNeeded: idle.page >> 8)])
+                    }
+                } catch {
+                    idleBaseline = nil
+                    if preparingAudio { throw error }
+                    preparedCapture.invalidate()
+                }
+                return
+            }
             guard capture != nil, !stopping, audioID == nil, p.count >= 2 else { return }
             let count = Int(p[0]) | Int(p[1]) << 8
             let end = 2 + count * (packet.type == 0x1B ? 12 : 8)
@@ -535,17 +590,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
                     send(0x1B, 0x0E, [UInt8(truncatingIfNeeded: page), UInt8(truncatingIfNeeded: page >> 8)])
                     return
                 }
-                // The firmware keeps the transfer open when its microphone is
-                // paused. Reattach BEFORE resuming, so the first packets of the
-                // next sentence are accepted without a second file-head request.
-                if current != 0, transport.canResume(current) {
-                    audioID = current
-                    liveWindow = SoundcoreProtocol.LiveWindow(discardBefore: baseline.frames[current] ?? 0)
-                    headReady = true
-                    rmDebug("🎤 Soundcore resuming verified transfer boundary=\(liveWindow.discardBefore)")
-                }
-                preparingAudio = false
-                send(0x18, 0x82, [1])
+                startPreparedCapture(current: current)
             } else {
                 // Only the current live ID, never a historical entry.
                 requestAudio(SoundcoreProtocol.u32(p, end))
@@ -560,6 +605,12 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
             transport.confirm(expectedID)
             if audioID == expectedID, capture != nil { headReady = true }
         case (0x1A, 8), (0x1A, 0x12), (0x1B, 8), (0x1B, 0x12):
+            if capture == nil || preparingAudio {
+                // Even a late tail packet makes an idle snapshot suspect. A hold
+                // waiting for metadata must not adopt a reply from before that tail.
+                preparedCapture.invalidate()
+                if capture == nil { return }
+            }
             guard let capture, headReady else { return }
             for slice in try SoundcoreProtocol.Slice.parse(p) {
                 if !liveWindow.started || slice.sequence > liveWindow.next {
@@ -568,10 +619,15 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
                 guard try liveWindow.accepts(slice.sequence) else { continue }
                 lastAudio = Date()
                 level = try capture.append(crypto.decrypt(slice))
+                if frameCount == 0 {
+                    rmDebug(String(format: "🎤 Soundcore startup firstFrameMilliseconds=%.0f",
+                                   (ProcessInfo.processInfo.systemUptime - captureStartedUptime) * 1000))
+                }
                 frameCount += 1
                 if !stopping { status = releaseCountdown.token == nil ? (handsFree ? "Listening · hands-free" : "Listening") : "Recording release buffer…" }
             }
         case (0x1A, 0x0A), (0x1B, 0x0A):
+            preparedCapture.invalidate()
             transport.finish()
             headReady = false
             if stopping { finishAudio() }
@@ -592,6 +648,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         connecting = false
         connectionTimeout?.cancel()
         status = "Connected"
+        prepareIdleCapture()
         rmDebug("🎤 Soundcore microphone connection ready")
     }
 
@@ -615,9 +672,20 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         status = "Starting microphone…"
         lastAudio = Date()
         captureStarted = lastAudio
+        captureStartedUptime = ProcessInfo.processInfo.systemUptime
         preparingAudio = true
         baseline = SoundcoreProtocol.CaptureBaseline()
-        send(0x1B, 0x0E, [0, 0])
+        if devicePaused, idleBaseline == nil, let snapshot = preparedCapture.take(resuming: transport) {
+            rmDebug("🎤 Soundcore startup preparation=idle")
+            baseline = snapshot.baseline
+            startPreparedCapture(current: snapshot.current)
+        } else if idleBaseline == nil {
+            rmDebug("🎤 Soundcore startup preparation=on-demand")
+            preparedCapture.invalidate()
+            send(0x1B, 0x0E, [0, 0])
+        } else {
+            rmDebug("🎤 Soundcore startup preparation=pending")
+        }
         let token = session
         audioTimeout = Task { [weak self] in
             let start = Date()
@@ -634,6 +702,29 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         }
         rmDebug("🎤 Soundcore microphone requested")
         return source
+    }
+
+    /// Prepare metadata while the microphone is confirmed off, never by starting capture.
+    private func prepareIdleCapture() {
+        guard ready, devicePaused, transport.confirmed, capture == nil,
+              idleBaseline == nil, !recoveringAudio else { return }
+        idleBaseline = SoundcoreProtocol.CaptureBaseline()
+        idleBaselineRevision = preparedCapture.revision
+        send(0x1B, 0x0E, [0, 0])
+    }
+
+    private func startPreparedCapture(current: UInt32) {
+        guard capture != nil, preparingAudio, !stopping else { return }
+        // Reattach before resume; reopening an active transfer can lose its first packets.
+        if current != 0, transport.canResume(current) {
+            audioID = current
+            liveWindow = SoundcoreProtocol.LiveWindow(discardBefore: baseline.frames[current] ?? 0)
+            headReady = true
+        }
+        preparedCapture.invalidate()
+        devicePaused = false
+        preparingAudio = false
+        send(0x18, 0x82, [1])
     }
 
     private func requestAudio(_ id: UInt32) {
@@ -707,7 +798,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         guard capture != nil, !stopping, releaseCountdown.token != nil else { return false }
         cancelReleaseBuffer()
         DictationController.shared.resumePhysicalHold()
-        status = "Microphone on"
+        status = frameCount > 0 ? "Listening" : "Starting microphone…"
         rmDebug("🎤 Soundcore release buffer resumed")
         return true
     }
@@ -773,6 +864,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         stopping = false
         session = UUID()
         status = ready ? "Connected" : "Not connected"
+        prepareIdleCapture()
     }
     private func failAudio(_ message: String) {
         if !ready { failConnection(message); return }

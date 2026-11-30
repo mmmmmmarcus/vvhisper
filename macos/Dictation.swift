@@ -646,10 +646,10 @@ final class DictationIndicator {
 
     /// Also used by an aluminum re-press that arrives while the previous hold is still being
     /// transcribed: the bubble is already up, so it only turns back into a listening mic.
-    func listen() {
-        glyph = .listening
+    func listen(starting: Bool = false) {
+        glyph = starting ? .starting : .listening
         if shown {
-            overlay.setGlyph(.listening)
+            overlay.setGlyph(glyph)
             overlay.setLevel(0)
             return
         }
@@ -676,6 +676,11 @@ final class DictationIndicator {
     }
 
     func hear(rms: Float) {
+        guard active else { return }
+        if glyph == .starting {
+            glyph = .listening
+            if shown { overlay.setGlyph(.listening) }
+        }
         guard shown else { return }
         overlay.setLevel(DictationLevelMeter.normalized(rms: rms))
     }
@@ -896,11 +901,19 @@ final class DictationController: ObservableObject {
         let refinement = settings.provider == .seedASR ? DictationRefinementStream.make() : nil
         let refinementSession = refinement?.session
         let onSamples: @Sendable ([Float]) -> Void = { [weak self] samples in
+            guard !samples.isEmpty else { return }
             session?.append(samples)
             refinementSession?.append(samples)
             let rms = DictationLevelMeter.rms(samples)
             let capturedAt = ProcessInfo.processInfo.systemUptime
-            Task { @MainActor in latency.firstAudio(capturedAt); self?.indicator.hear(rms: rms) }
+            Task { @MainActor in
+                latency.firstAudio(capturedAt)
+                // Audio delivery hops actors: an old hold must not light a new cursor,
+                // or replace the finishing spinner after release/cancellation.
+                guard let self, self.latency === latency, self.recorder != nil,
+                      self.phase == .recording else { return }
+                self.indicator.hear(rms: rms)
+            }
         }
         let capture: any DictationAudioSource
         if source == .soundcore {
@@ -961,7 +974,7 @@ final class DictationController: ObservableObject {
         monitor.start()
         phase = .recording
         // The bar shows the words itself; the orange cursor is for the editor they type into.
-        if target.kind != .computerUse { indicator.listen() }
+        if target.kind != .computerUse { indicator.listen(starting: source == .soundcore) }
         if target.kind == .pending {
             let hold = holdCount
             AutoComputerUse.probeFocusedTextInput { [weak self, weak live] textInput in

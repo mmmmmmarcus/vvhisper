@@ -151,6 +151,30 @@ enum SoundcoreProtocol {
         }
     }
 
+    /// An idle metadata snapshot is usable only until device activity invalidates it.
+    /// In-flight replies carry the same revision so an old reply cannot rearm it.
+    struct PreparedCapture {
+        struct Snapshot {
+            let baseline: CaptureBaseline
+            let current: UInt32
+        }
+        private(set) var revision: UInt64 = 0
+        private var snapshot: Snapshot?
+        mutating func invalidate() { revision &+= 1; snapshot = nil }
+        mutating func store(_ baseline: CaptureBaseline, current: UInt32, revision: UInt64) {
+            guard revision == self.revision else { return }
+            snapshot = Snapshot(baseline: baseline, current: current)
+        }
+        mutating func take() -> Snapshot? {
+            defer { invalidate() }
+            return snapshot
+        }
+        mutating func take(resuming transport: LiveTransport) -> Snapshot? {
+            guard let snapshot = take(), transport.canResume(snapshot.current) else { return nil }
+            return snapshot
+        }
+    }
+
     struct LiveWindow {
         private(set) var next: UInt32 = 0
         private(set) var started = false

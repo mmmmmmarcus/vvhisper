@@ -171,6 +171,51 @@ final class SoundcoreTests: XCTestCase {
         XCTAssertThrowsError(try switched.append(page([11], current: 12), withEndTime: true))
     }
 
+    func testIdlePreparationPreservesBoundaryAndIsConsumedOnce() throws {
+        let payload = [UInt8(1), 0] + SoundcoreProtocol.littleEndian(42)
+            + SoundcoreProtocol.littleEndian(0) + SoundcoreProtocol.littleEndian(2400)
+            + SoundcoreProtocol.littleEndian(42) + SoundcoreProtocol.littleEndian(0)
+        var baseline = SoundcoreProtocol.CaptureBaseline()
+        let current = try XCTUnwrap(baseline.append(payload, withEndTime: true))
+        var preparation = SoundcoreProtocol.PreparedCapture()
+        preparation.store(baseline, current: current, revision: preparation.revision)
+        let snapshot = try XCTUnwrap(preparation.take())
+        XCTAssertEqual(snapshot.current, 42)
+        var hold = SoundcoreProtocol.LiveWindow(discardBefore: try XCTUnwrap(snapshot.baseline.frames[42]))
+        XCTAssertFalse(try hold.accepts(119), "previous sentence cannot leak into the new hold")
+        XCTAssertTrue(try hold.accepts(120), "first new frame must be retained")
+        XCTAssertNil(preparation.take(), "each hold requires a new paused snapshot")
+    }
+
+    func testPreparedFastPathRequiresSameVerifiedTransfer() {
+        var preparation = SoundcoreProtocol.PreparedCapture()
+        var transport = SoundcoreProtocol.LiveTransport()
+        preparation.store(.init(), current: 42, revision: preparation.revision)
+        XCTAssertNil(preparation.take(resuming: transport), "fresh connections must query on demand")
+        transport.request(42)
+        preparation.store(.init(), current: 42, revision: preparation.revision)
+        XCTAssertNil(preparation.take(resuming: transport), "an unverified header is not enough")
+        transport.confirm(42)
+        preparation.store(.init(), current: 42, revision: preparation.revision)
+        XCTAssertEqual(preparation.take(resuming: transport)?.current, 42)
+        preparation.store(.init(), current: 43, revision: preparation.revision)
+        XCTAssertNil(preparation.take(resuming: transport), "a changed recording cannot reuse the snapshot")
+        preparation.store(.init(), current: 42, revision: preparation.revision)
+        transport.finish()
+        XCTAssertNil(preparation.take(resuming: transport))
+    }
+
+    func testDeviceActivityInvalidatesCachedAndInflightPreparation() {
+        var preparation = SoundcoreProtocol.PreparedCapture()
+        let revision = preparation.revision
+        preparation.store(.init(), current: 0, revision: revision)
+        preparation.invalidate() // start, file change, audio, disconnect or recovery
+        preparation.store(.init(), current: 0, revision: revision) // delayed old reply
+        XCTAssertNil(preparation.take())
+        preparation.store(.init(), current: 0, revision: preparation.revision)
+        XCTAssertEqual(preparation.take()?.current, 0, "fresh preparation works after invalidation")
+    }
+
     func testLiveTransportSurvivesHoldBoundariesButNotFileOrLinkChanges() throws {
         var transport = SoundcoreProtocol.LiveTransport()
         XCTAssertFalse(transport.canResume(10))

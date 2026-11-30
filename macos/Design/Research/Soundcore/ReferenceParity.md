@@ -89,3 +89,39 @@ lifetime/duplicate-request and page-zero-only defects are directly established b
 source and controlled hardware observations. Post-fix stress results are recorded
 in Microphone.md. Do not describe a complete sentence guarantee for power loss or
 unrecoverable Bluetooth loss based on these tests.
+
+## Startup preparation and readiness (2026-11-30)
+
+The Mac now queries the pre-hold recording boundary while connected, confirmed
+paused and retaining a verified live transfer, after a completed hold has drained.
+Fresh connections retain on-demand preparation: a reconnect can restart the device's
+packet numbering, so an idle snapshot alone does not establish transfer continuity. This does not enable the microphone. A subsequent press consumes
+that snapshot once and sends resume immediately, attaching the verified transfer
+first. If no usable snapshot exists, the original paginated query remains the
+fallback. A press during an idle query adopts its result instead of duplicating it.
+
+Device activity, a new recording ID, idle audio, transfer completion and connection
+reset invalidate the snapshot. Revision checks also reject an in-flight snapshot
+invalidated before its reply. Existing buffered offset-zero requests and per-hold
+sequence filtering remain unchanged. Command write pacing remains unchanged pending
+hardware evidence that shortening it is safe.
+
+The caret bubble appears immediately with the existing loading spinner. It changes
+to the microphone/level meter only on decoded audio from the current Soundcore hold,
+including silence; it does not wait for speech or an ASR response. Late samples after
+cancel, completion or a new hold cannot turn the spinner into a listening mic. The
+existing micLive timing measures request-to-first-audio; startup logs identify idle,
+pending or on-demand preparation without recording speech or credentials.
+
+Validation on the installed personal-signed build: 457 tests passed (one skipped),
+strict-concurrency build and script/entitlement checks passed. Three memory-only
+hardware holds passed, including release-buffer continuation and cancellation. First
+frames arrived in 1135 ms on the fresh connection and 944/894 ms on rapid re-presses
+while preparation was still pending. Each first accepted sequence matched its boundary.
+A separate eight-second Diagnostics capture after idle preparation reached its first
+accepted frame in 470 ms; pre-boundary tail frames were discarded, and the UI changed
+from Starting microphone… to Listening. The preceding 20 regular Soundcore holds had
+a 1238 ms median request-to-first-audio time; these are observational measurements,
+not a controlled latency benchmark. No audio playback or test transcription was used.
+Actual first-word recognition accuracy still needs a spoken dictation check. The cursor
+makes the remaining hardware startup time visible rather than promising zero delay.

@@ -1029,9 +1029,16 @@ final class CaretNavigationTests: XCTestCase {
         let angle = canvas.spinnerAngle
         XCTAssertTrue(overlay.advanceGlyph(elapsed: 0.1))
         XCTAssertNotEqual(canvas.spinnerAngle, angle)
+        overlay.setGlyph(.starting)
+        let startingAngle = canvas.spinnerAngle
+        XCTAssertTrue(overlay.advanceGlyph(elapsed: 0.1))
+        XCTAssertNotEqual(canvas.spinnerAngle, startingAngle, "startup animates until audio is ready")
+        XCTAssertEqual(canvas.level, 0)
         overlay.setGlyph(.listening)
+        let readyAngle = canvas.spinnerAngle
         overlay.setLevel(1)
         overlay.advanceGlyph(elapsed: 0.05)
+        XCTAssertEqual(canvas.spinnerAngle, readyAngle, "valid audio replaces the loading spinner")
         XCTAssertGreaterThan(canvas.level, 0.7)
         overlay.hide()
         XCTAssertFalse(overlay.advanceGlyph(elapsed: 0.05), "a hidden bubble stops its glyph clock")
