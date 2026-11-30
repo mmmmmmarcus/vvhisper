@@ -538,7 +538,7 @@ extension SnippetKeyboardTests {
             keyboard.applyKeyboardPreferences(KeyboardPreferences())
             let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
             let shortcuts = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? ClipPillStrip }.first)
-            func candidate(_ slot: Int) throws -> UIControl {
+            @MainActor func candidate(_ slot: Int) throws -> UIControl {
                 try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "candidate.typing.\(slot)" } as? UIControl)
             }
             // A pull started on an empty strip cannot finish over a new word.
