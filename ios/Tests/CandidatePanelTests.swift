@@ -27,6 +27,74 @@ final class CandidatePanelTests: XCTestCase {
         XCTAssertFalse(button.isEnabled)
     }
 
+    func testOnlyCollapsedInkMovesAndOldTargetEdgesStillActivate() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.overrideUserInterfaceStyle = .light
+        let panel = CandidatePanel(frame: CGRect(x: 0, y: 10, width: 320, height: 44))
+        window.addSubview(panel)
+        panel.headerHeight = 44
+        let words = ["k", "看"]
+        panel.show(words.enumerated().map { .init(text: $0.element, identifier: "candidate.\($0.offset)", action: .choose($0.offset)) }, hasMore: false)
+        var selections: [String] = []
+        panel.onSelect = { selections.append($0.text) }
+
+        // Compare actual composited pixels, not layout frames or the transform
+        // used to implement the lift. Reference controls use stock centering.
+        func raster(_ view: UIView, rect: CGRect, shift: CGFloat = 0) -> Data {
+            let format = UIGraphicsImageRendererFormat(); format.scale = 2; format.opaque = true
+            return UIGraphicsImageRenderer(size: rect.size, format: format).pngData { context in
+                UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: rect.size))
+                context.cgContext.translateBy(x: -rect.minX, y: shift - rect.minY)
+                view.layer.render(in: context.cgContext)
+            }
+        }
+        // Give the references the same trait environment and solid backdrop.
+        panel.backgroundColor = .white
+        func check(_ control: UIControl, at rect: CGRect, against reference: UIControl, shift: CGFloat) {
+            reference.frame = panel.convert(rect, to: window)
+            window.addSubview(reference); reference.layoutIfNeeded()
+            defer { reference.removeFromSuperview() }
+            XCTAssertEqual(control.convert(control.bounds, to: panel), rect)
+            // UIKit supplies the AX frame for these controls. Compare with an
+            // unmodified peer, including on test hosts without an AX client.
+            XCTAssertEqual(control.accessibilityFrame, reference.accessibilityFrame)
+            XCTAssertEqual(control.isAccessibilityElement, reference.isAccessibilityElement)
+            for y in [rect.minY + 0.5, rect.maxY - 0.5] {
+                XCTAssertTrue(panel.hitTest(CGPoint(x: rect.midX, y: y), with: nil) === control)
+            }
+            XCTAssertTrue(raster(panel, rect: rect) == raster(reference, rect: reference.bounds, shift: shift),
+                          "Unexpected ink for \(control.accessibilityIdentifier ?? "control") at offset \(shift)")
+        }
+        for expanded in [false, true, false] {
+            panel.frame.size.height = expanded ? 132 : 44
+            panel.setExpanded(expanded); panel.layoutIfNeeded()
+            let shift: CGFloat = expanded ? 0 : -2
+            var x: CGFloat = 2
+            for (index, word) in words.enumerated() {
+                let id = "candidate.\(index)"
+                let control = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == id } as? CandidateButton)
+                let reference = CandidateButton(title: word, identifier: id, isDefault: index == 0)
+                let rect = CGRect(x: x, y: 0, width: reference.intrinsicContentSize.width, height: 44)
+                check(control, at: rect, against: reference, shift: shift)
+                XCTAssertEqual(control.accessibilityTraits.contains(.selected), index == 0)
+                let hit = try XCTUnwrap(panel.hitTest(CGPoint(x: rect.midX, y: 43.5), with: nil) as? UIControl)
+                if index == 0 { hit.sendActions(for: .touchUpInside) }
+                else { XCTAssertTrue(control.accessibilityActivate()) }
+                x = rect.maxX + 6
+            }
+            let arrow = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "candidate.expand" } as? UIButton)
+            let reference = UIButton(type: .system); reference.tintColor = .label
+            reference.setImage(UIImage(systemName: expanded ? "chevron.up" : "chevron.down",
+                                       withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)), for: .normal)
+            check(arrow, at: CGRect(x: 264, y: 0, width: 56, height: 44), against: reference, shift: shift)
+        }
+        XCTAssertEqual(selections, words + words + words)
+    }
+
     private func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
     private func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(5)

@@ -179,7 +179,14 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         if gesture.state == .began { setExpanded(true, animated: true) }
     }
 
+    // Move only the ink inside each control. Its layer, collection cell and
+    // accessibility element keep the full, unshifted hit rectangle.
+    private var artworkTransform: CATransform3D {
+        isExpanded ? CATransform3DIdentity : CATransform3DMakeTranslation(0, -2, 0)
+    }
+
     private func updateExpansionControl() {
+        expand.layer.sublayerTransform = artworkTransform
         expand.setImage(UIImage(systemName: isExpanded ? "chevron.up" : "chevron.down",
                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)), for: .normal)
         expand.accessibilityLabel = isExpanded ? "Collapse candidates" : "Show all candidates"
@@ -223,7 +230,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! CandidateCell
         let candidate = candidates[indexPath.item]
         let generation = generation
-        cell.configure(candidate, isDefault: indexPath.item == 0, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
+        cell.configure(candidate, isDefault: indexPath.item == 0, artwork: artworkTransform, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
             guard let self, !self.pending, generation == self.generation,
                   self.candidates.contains(where: { $0.identifier == candidate.identifier && $0.text == candidate.text }) else { return }
             self.onSelect?(candidate)
@@ -260,9 +267,11 @@ private final class CandidateCell: UICollectionViewCell {
     private var button: CandidateButton?
     func clear() { button?.removeFromSuperview(); button = nil }
     override func prepareForReuse() { super.prepareForReuse(); clear() }
-    func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, onPress: @escaping () -> Void, select: @escaping () -> Void) {
+    func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, artwork: CATransform3D,
+                   onPress: @escaping () -> Void, select: @escaping () -> Void) {
         button?.removeFromSuperview()
         let button = CandidateButton(title: candidate.text, identifier: candidate.identifier, isDefault: isDefault)
+        button.layer.sublayerTransform = artwork
         button.addAction(UIAction { _ in onPress() }, for: .touchDown)
         button.addAction(UIAction { _ in select() }, for: .touchUpInside)
         contentView.addSubview(button); self.button = button
