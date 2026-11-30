@@ -35,6 +35,30 @@ import XCTest
         XCTAssertTrue(stored.mixedTypingEnabled); XCTAssertEqual(stored.hapticStrength, 0)
     }
 
+    func testOpenHapticsPageKeepsIndependentChangesWhenSteppingStrength() throws {
+        var stored = KeyboardPreferences(hapticStrength: 0.45, hapticSharpness: 0.70, mixedTypingEnabled: false)
+        let page = MainSettingsViewController(page: .haptics, loadPreferences: { stored }, savePreferences: { stored = $0 })
+        let stepper = try XCTUnwrap(descendants(cell(page, .strength)).compactMap { $0 as? UIStepper }.first)
+        stored.mixedTypingEnabled = true
+        stored.hapticSharpness = 0.62
+        stepper.value = 46; stepper.sendActions(for: .valueChanged)
+        XCTAssertEqual(stored.hapticStrength, 0.46); XCTAssertTrue(stored.mixedTypingEnabled)
+        XCTAssertEqual(stored.hapticSharpness, 0.62)
+        XCTAssertEqual(try descendants(cell(page, .sharpness)).compactMap { $0 as? UIStepper }.first?.value, 62)
+    }
+
+    func testLockedReadFallbackDoesNotReplaceLastDisplayedValuesOnSaveFailure() throws {
+        let stored = KeyboardPreferences(hapticStrength: 0.33, hapticSharpness: 0.82, mixedTypingEnabled: true)
+        var locked = false, writes = 0
+        let page = MainSettingsViewController(page: .haptics, loadPreferences: { locked ? .init() : stored },
+            savePreferences: { _ in writes += 1; throw CocoaError(.fileWriteNoPermission) })
+        let stepper = try XCTUnwrap(descendants(cell(page, .strength)).compactMap { $0 as? UIStepper }.first)
+        let slider = try XCTUnwrap(descendants(cell(page, .sharpness)).compactMap { $0 as? UISlider }.first)
+        locked = true
+        stepper.value = 45; stepper.sendActions(for: .valueChanged)
+        XCTAssertEqual(writes, 1); XCTAssertEqual(stepper.value, 33); XCTAssertEqual(slider.value, 0.82)
+    }
+
     func testTypingPreferencesRoundTripIndependentlyAndRestoreOnFailure() throws {
         var stored = KeyboardPreferences(hapticStrength: 0.38, mixedTypingEnabled: true)
         var fail = false

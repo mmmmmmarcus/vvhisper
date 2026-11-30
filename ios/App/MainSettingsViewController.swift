@@ -183,20 +183,27 @@ final class MainSettingsViewController: SettingsTableViewController {
         DictationOutputSettings(sentencePunctuation: sentencePunctuationSwitch.isOn).save(outputDefaults)
     }
     @discardableResult func setHaptics(strength: Double? = nil, sharpness: Double? = nil) -> Bool {
-        let previous = preferences
-        if let strength { preferences.hapticStrength = KeyboardPreferences.normalizedStrength(strength) }
-        if let sharpness { preferences.hapticSharpness = KeyboardPreferences.normalizedSharpness(sharpness) }
-        guard previous != preferences else { return true }
-        do { try savePreferences(preferences) }
+        // Other pages/processes can change independent settings while this page is open.
+        let current = loadPreferences()
+        var updated = current
+        if let strength { updated.hapticStrength = KeyboardPreferences.normalizedStrength(strength) }
+        if let sharpness { updated.hapticSharpness = KeyboardPreferences.normalizedSharpness(sharpness) }
+        // A locked store may read as defaults. For a visible adjustment, attempt
+        // the write even if the requested value happens to match that fallback.
+        let changedOnScreen = (strength != nil && updated.hapticStrength != preferences.hapticStrength)
+            || (sharpness != nil && updated.hapticSharpness != preferences.hapticSharpness)
+        guard changedOnScreen || updated != current else {
+            preferences = current; updateHaptics(); return true
+        }
+        do { try savePreferences(updated) }
         catch {
-            preferences = previous; hapticCell.update(previous.hapticStrength); sharpnessCell.update(previous.hapticSharpness)
+            updateHaptics() // Restore both controls from the last displayed, confirmed values.
             let alert = UIAlertController(title: "Couldn’t Save Setting", message: "Please try again.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             present(alert, animated: true)
             return false
         }
-        hapticCell.update(preferences.hapticStrength); sharpnessCell.update(preferences.hapticSharpness)
-        feedback.configure(preferences)
+        preferences = updated; updateHaptics()
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastHapticPreview >= 0.07 { feedback.tap(); lastHapticPreview = now }
         feedback.prepare()
