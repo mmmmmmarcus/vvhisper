@@ -528,3 +528,65 @@ import UIKit
     func finish(_ call: Int, _ records: [Snippet]) { pending.removeValue(forKey: call)?.resume(returning: .success(records)) }
     func finishAll(_ records: [Snippet]) { for call in Array(pending.keys) { finish(call, records) } }
 }
+
+// Cross-feature acceptance uses the real key, gesture and candidate callbacks;
+// only the document proxy and on-disk snippet collection are test fixtures.
+extension SnippetKeyboardTests {
+    func testEnglishCandidatesInterruptShortcutPullAndYieldToOwnedAtSign() async throws {
+        try await withKeyboard { keyboard, proxy, _, record in
+            try tap("language", keyboard)
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+            let shortcuts = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? ClipPillStrip }.first)
+            func candidate(_ slot: Int) throws -> UIControl {
+                try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "candidate.typing.\(slot)" } as? UIControl)
+            }
+            // A pull started on an empty strip cannot finish over a new word.
+            empty.onPull?(30, false, false)
+            for c in "teh" { try tap(String(c), keyboard) }
+            let stale = try candidate(1)
+            XCTAssertEqual(stale.accessibilityLabel, "the")
+            empty.onPull?(80, true, true)
+            XCTAssertTrue(keyboard.hasDisplayableEnglishWords); XCTAssertTrue(shortcuts.isHidden)
+            XCTAssertFalse(empty.accessibilityActivate()); XCTAssertTrue(keyboard.snippetStrip.isHidden)
+
+            try typePrefix(keyboard)
+            try await wait { keyboard.snippetStrip.records.contains(record) }
+            XCTAssertFalse(keyboard.hasDisplayableEnglishWords); XCTAssertFalse(keyboard.snippetStrip.isHidden)
+            XCTAssertFalse(empty.accessibilityActivate()); XCTAssertTrue(shortcuts.isHidden)
+            stale.sendActions(for: .touchUpInside); XCTAssertEqual(proxy.editor.text, "teh@")
+            keyboard.selectSnippet(record)
+            try await wait { proxy.editor.text == "teh" + record.content && !keyboard.testingSnippetBusy }
+            XCTAssertEqual(proxy.backspaces, 1); XCTAssertTrue(keyboard.snippetStrip.isHidden)
+            XCTAssertTrue(empty.accessibilityActivate()); XCTAssertFalse(shortcuts.isHidden)
+            // New owned input replaces the revealed shortcuts without losing the letter.
+            for c in "teh" { try tap(String(c), keyboard) }
+            XCTAssertTrue(shortcuts.isHidden); XCTAssertTrue(empty.isHidden)
+            stale.sendActions(for: .touchUpInside)
+            XCTAssertEqual(proxy.editor.text, "teh" + record.content + "teh")
+            try candidate(1).sendActions(for: .touchUpInside)
+            XCTAssertEqual(proxy.editor.text, "teh" + record.content + "the ")
+        }
+    }
+
+    func testPairedKeyAndSentenceShiftAgreeWithEnglishStripAfterChineseCommit() async throws {
+        try await withKeyboard { keyboard, proxy, _, _ in
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            let language = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "language" })
+            for c in "nihao" { try tap(String(c), keyboard) }
+            try await wait { self.descendants(keyboard.view).contains { $0.accessibilityLabel == "你好" } }
+            try tap("space", keyboard); try await wait { proxy.editor.text == "你好" && proxy.editor.markedTextRange == nil }
+            proxy.insertText("。 "); proxy.autocapitalizationType = .sentences
+            keyboard.textDidChange(nil); try tap("language", keyboard)
+            XCTAssertEqual(language.languageLegend?.language, .english)
+            let h = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "h" })
+            XCTAssertEqual(h.label.text, "H")
+            for c in "hel" { try tap(String(c), keyboard) }
+            XCTAssertEqual(proxy.editor.text, "你好。 Hel"); XCTAssertEqual(h.label.text, "h")
+            XCTAssertTrue(keyboard.hasDisplayableEnglishWords)
+            XCTAssertTrue(descendants(keyboard.view).contains { $0.accessibilityIdentifier == "candidate.typing.0" && $0.accessibilityLabel == "Hel" })
+            try tap("language", keyboard); XCTAssertEqual(language.languageLegend?.language, .chinese)
+            XCTAssertFalse(keyboard.hasDisplayableEnglishWords); XCTAssertNil(proxy.editor.markedTextRange)
+        }
+    }
+}

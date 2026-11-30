@@ -627,10 +627,9 @@ On letter pages, only an empty, idle header may reveal the shortcut row (left pu
 right drag starting at its leading edge dismisses a revealed row. Symbol pages
 keep their usual row. VoiceOver activates the empty “Show shortcuts” element;
 “Hide shortcuts” is an action on the first revealed shortcut. No visible hint,
-new row, key-frame or height changes. For an independent EN suggestion view, set
-`KeyboardViewController.englishSuggestionsVisible` to its actual visibility (not
-language or preference); do not draw it over `snippetStrip` when `@` owns the header.
-Suggestions rendered through `visibleCandidates` already participate in this gate.
+new row, key-frame or height changes. English uses the same candidate panel as
+Chinese. Its actual choices, not a separate visibility flag, exclude shortcut
+pulls. The single-`@` snippet strip takes precedence over either language.
 
 The new neutral helper follows Messages before all existing clip pills. Replace
 only the existing header, never keys or keyboard height. Back stays outside the
