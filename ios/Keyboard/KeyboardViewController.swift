@@ -53,10 +53,7 @@ final class KeyboardViewController: UIInputViewController {
     private let emojiPanel = EmojiPanel()
     private(set) var showingEmoji = false
     private var emojiPressDestination: KeyboardTextDestination?
-    private var candidateListGeneration = 0
-    private var candidateFetchPending = false
-    private var nextCandidateOffset = 0
-    private var hasMoreCandidates = false
+    private let candidateList = TypingCandidateList()
     private let doubleSpace = DoubleSpacePeriod()
     private var endCursor: CursorDragSession?
     private var endCursorSteps = 0
@@ -141,7 +138,6 @@ final class KeyboardViewController: UIInputViewController {
         let codeOnly: Bool
     }
     private lazy var bilingualProvider = BilingualCandidates()
-    private var visibleCandidates: [PinyinCandidates.Candidate] = []
     private var language = KeyboardLanguage.load()
     // UIKit owns long-press recognition and the enabled-keyboard menu. Its
     // short-tap advance is replaced by our existing Chinese/English action.
@@ -161,7 +157,7 @@ final class KeyboardViewController: UIInputViewController {
     // Empty-header integration: consult after updateHeader, not pinyin.input or
     // the raw token. A hidden/snippet-owned strip never reserves swipe space.
     var hasDisplayableEnglishWords: Bool {
-        language == .english && !candidatePanel.isHidden && !visibleCandidates.isEmpty
+        language == .english && !candidatePanel.isHidden && !candidateList.choices.isEmpty
     }
     private var englishTextChanging = false
     private var englishSelectionChanging = false
@@ -567,7 +563,7 @@ final class KeyboardViewController: UIInputViewController {
         if typingPending || !deferredTaps.isEmpty { pendingMiniMode = enabled; return }
         if enabled, !pinyin.input.isEmpty {
             pendingMiniMode = enabled
-            sendTyping(visibleCandidates.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
+            sendTyping(candidateList.choices.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
             return
         }
         pendingMiniMode = nil
@@ -987,8 +983,8 @@ final class KeyboardViewController: UIInputViewController {
             if page > 0 && englishHeaderAvailable {
                 typingAssistance.dismissWordsForSymbols()
             } else { typingAssistance.clear() }
-            if !visibleCandidates.isEmpty {
-                visibleCandidates = []; candidatePanel.show([], hasMore: false, english: true)
+            if !candidateList.choices.isEmpty {
+                candidateList.dismissWords(); candidatePanel.show([], hasMore: false, english: true)
             }
         }
         let oldGeometry = [snippetStrip.isHidden, candidatePanel.isHidden, candidatePanel.isExpanded, helperScroll.isHidden]
@@ -996,7 +992,7 @@ final class KeyboardViewController: UIInputViewController {
         setRecordingAppearance(command?.phase == .recording, voiceVisible: voiceVisible)
         let showSnippets = (snippetsOpen || snippetMatch != nil) && !showingEmoji && !isMiniMode && !voiceVisible && cursorKey == nil
         snippetStrip.isHidden = !showSnippets
-        candidatePanel.isHidden = showSnippets || showingEmoji || isMiniMode || voiceVisible || visibleCandidates.isEmpty
+        candidatePanel.isHidden = showSnippets || showingEmoji || isMiniMode || voiceVisible || candidateList.choices.isEmpty
         if candidatePanel.isHidden { candidatePanel.setExpanded(false) }
         let hidePills = showingEmoji || isMiniMode || cursorKey != nil || voiceVisible || candidatePanel.isExpanded
         let emptyLetters = page == 0 && !hidePills && !showSnippets && candidatePanel.isHidden
@@ -1308,7 +1304,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let key = cursorKey, key.isPressed, cursorDrag == nil else { return }
         guard !typingPending, deferredTaps.isEmpty else { return }
         if !pinyin.input.isEmpty {
-            sendTyping(visibleCandidates.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
+            sendTyping(candidateList.choices.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
             return
         }
         cursorDrag = CursorDragSession(proxy: textDocumentProxy, point: key.pressPoint)
@@ -1524,7 +1520,7 @@ final class KeyboardViewController: UIInputViewController {
             typingAssistance.clear()
             if !pinyin.input.isEmpty {
                 deferredTaps.insert(value, at: 0)
-                sendTyping(visibleCandidates.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
+                sendTyping(candidateList.choices.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
                 return
             }
             insertingTypedText = true
@@ -1555,7 +1551,7 @@ final class KeyboardViewController: UIInputViewController {
         case "kaomoji", "emoji":
             if !pinyin.input.isEmpty {
                 deferredTaps.insert(value, at: 0)
-                sendTyping(visibleCandidates.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
+                sendTyping(candidateList.choices.first?.action ?? .english(compositionCase.apply(to: pinyin.input)))
                 return
             }
             typingAssistance.clear(); setEmojiVisible(true)
@@ -1596,7 +1592,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         case "space":
             if !pinyin.input.isEmpty {
-                if let first = visibleCandidates.first { sendTyping(first.spaceAction) }
+                if let first = candidateList.choices.first { sendTyping(first.spaceAction) }
                 else { commitSpelling() }
             }
             else {
@@ -1746,59 +1742,35 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func renderCandidates() {
-        var emojis: [String] = []
+        let page: TypingCandidateList.FirstPage
         if language == .english {
-            visibleCandidates = []
             if englishStripAllowed, !englishTextChanging, !englishSelectionChanging {
                 typingAssistance.observe(textDocumentProxy)
-                emojis = EmojiCatalog.suggestions(for: [typingAssistance.word])
-                let choices = typingAssistance.displayWords(in: textDocumentProxy, nextCase: englishNextCase, hasEmoji: !emojis.isEmpty)
-                visibleCandidates = choices.enumerated().map {
-                    .init(text: $0.element, identifier: "candidate.typing.\($0.offset)", action: .english($0.element))
-                }
-                if choices.isEmpty { emojis = [] }
-            }
+                let emojis = EmojiCatalog.suggestions(for: [typingAssistance.word])
+                let words = typingAssistance.displayWords(in: textDocumentProxy, nextCase: englishNextCase, hasEmoji: !emojis.isEmpty)
+                page = .english(words: words, emoji: emojis)
+            } else { page = .english(words: [], emoji: []) }
         } else {
-            visibleCandidates = bilingualProvider.choices(for: pinyin, letterCase: compositionCase,
+            let choices = bilingualProvider.choices(for: pinyin, letterCase: compositionCase,
                 policy: compositionUsesMixedTyping ? .experimental : .conservative, correctEnglish: compositionAutoCorrection)
-            if !pinyin.input.isEmpty { emojis = EmojiCatalog.suggestions(for: [pinyin.input] + Array(visibleCandidates.prefix(5).map(\.text))) }
+            let emojis = pinyin.input.isEmpty ? [] : EmojiCatalog.suggestions(for: [pinyin.input] + choices.prefix(5).map(\.text))
+            page = .pinyin(choices: choices, emoji: emojis)
         }
-        if !emojis.isEmpty {
-            // Reserve a slot for the best spelling/completion as well as emoji.
-            if language == .english { emojis = Array(emojis.prefix(visibleCandidates.count > 1 ? 1 : 2)) }
-            let choices = emojis.enumerated().map { index, glyph in
-                PinyinCandidates.Candidate(text: glyph, identifier: "candidate.emoji.\(index)", action: .english(glyph))
-            }
-            visibleCandidates.insert(contentsOf: choices, at: min(1, visibleCandidates.count))
-            if language == .english { visibleCandidates = Array(visibleCandidates.prefix(3)) }
-        }
-        candidateListGeneration &+= 1; candidateFetchPending = false
-        nextCandidateOffset = pinyin.candidateOffset + pinyin.candidates.count
-        hasMoreCandidates = !pinyin.isLastPage && !pinyin.input.isEmpty
+        candidateList.replace(with: page, snapshot: pinyin)
         candidatePanel.setPending(typingPending)
         updateHeader()
-        candidatePanel.show(visibleCandidates, hasMore: hasMoreCandidates, english: language == .english)
+        candidatePanel.show(candidateList.choices, hasMore: candidateList.hasMore, english: language == .english)
     }
 
     private func loadMoreCandidates() {
-        guard !typingPending, !candidateFetchPending, hasMoreCandidates, !candidatePanel.isHidden else { return }
-        candidateFetchPending = true
-        let generation = candidateListGeneration
-        let revision = pinyin.revision
-        PinyinEngine.shared.candidates(after: nextCandidateOffset, revision: revision) { [weak self] batch in
-            guard let self, generation == self.candidateListGeneration else { return }
-            self.candidateFetchPending = false
-            guard !self.typingPending, self.sameTypingDestination, let batch else { return }
-            self.visibleCandidates += batch.texts.enumerated().map { index, text in
-                let absoluteIndex = batch.offset + index
-                return PinyinCandidates.Candidate(text: text, identifier: "candidate.absolute.\(absoluteIndex)", action: .chooseAbsolute(absoluteIndex))
-            }
-            self.nextCandidateOffset = batch.offset + batch.texts.count
-            self.hasMoreCandidates = batch.hasMore && !batch.texts.isEmpty
-            self.candidatePanel.show(self.visibleCandidates, hasMore: self.hasMoreCandidates, appending: true)
+        guard !typingPending, !candidatePanel.isHidden, let request = candidateList.requestMore(revision: pinyin.revision) else { return }
+        PinyinEngine.shared.candidates(after: request.offset, revision: request.revision) { [weak self] batch in
+            guard let self, self.candidateList.append(batch, for: request, ifCurrentDestination: {
+                !self.typingPending && self.sameTypingDestination
+            }) else { return }
+            self.candidatePanel.show(self.candidateList.choices, hasMore: self.candidateList.hasMore, appending: true)
         }
     }
-
 
     // MARK: Local-only Snippets
     private var snippetIsComposing: Bool { snippetComposing || typingPending || !pinyin.input.isEmpty || command != nil || dictationText != nil }
