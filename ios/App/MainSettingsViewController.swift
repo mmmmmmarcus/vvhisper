@@ -1,19 +1,20 @@
 import UIKit
 
 /// Standard grouped settings keep status, setup and preferences separate from typing.
-final class MainSettingsViewController: SettingsTableViewController {
+final class MainSettingsViewController: UITableViewController {
     private var preferences: KeyboardPreferences
     private let loadPreferences: () -> KeyboardPreferences
     private let savePreferences: (KeyboardPreferences) throws -> Void
+    private let mixedTypingSwitch = UISwitch()
     private let sentencePunctuationSwitch = UISwitch()
     private let outputDefaults: UserDefaults
-    private lazy var hapticCell = HapticParameterCell(title: "Strength", identifier: SettingsRow.strength.rawValue, allowsOff: true)
-    private lazy var sharpnessCell = HapticParameterCell(title: "Sharpness", identifier: SettingsRow.sharpness.rawValue, allowsOff: false)
-    private lazy var feedback = KeyboardHaptics()
+    private let hapticCell = HapticParameterCell(title: "Strength", identifier: "keyboard.haptic-strength", allowsOff: true)
+    private let sharpnessCell = HapticParameterCell(title: "Sharpness", identifier: "keyboard.haptic-sharpness", allowsOff: false)
+    private let feedback = KeyboardHaptics()
     private var lastHapticPreview: TimeInterval = 0
     private let timings: DictationTimingStore
 
-    init(page: SettingsPage = .home, loadPreferences: @escaping () -> KeyboardPreferences = { .load() },
+    init(loadPreferences: @escaping () -> KeyboardPreferences = { .load() },
          savePreferences: @escaping (KeyboardPreferences) throws -> Void = { try $0.save() },
          outputDefaults: UserDefaults = VoiceConfiguration.defaults,
          timings: DictationTimingStore = .shared) {
@@ -21,106 +22,125 @@ final class MainSettingsViewController: SettingsTableViewController {
         self.timings = timings
         self.outputDefaults = outputDefaults
         preferences = loadPreferences()
-        super.init(page: page)
+        super.init(style: .insetGrouped)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if page == .haptics {
-            hapticCell.onPrepare = { [weak self] in self?.feedback.prepare() }
-            hapticCell.onChange = { [weak self] strength in self?.setHaptics(strength: strength) }
-            sharpnessCell.onPrepare = { [weak self] in self?.feedback.prepare() }
-            sharpnessCell.onChange = { [weak self] sharpness in self?.setHaptics(sharpness: sharpness) }
-            updateHaptics()
-        }
-        guard page == .dictation else { return }
+        title = "vvhisper"
+        navigationItem.largeTitleDisplayMode = .always
+        navigationItem.backButtonDisplayMode = .minimal
+        tableView.accessibilityIdentifier = "settings"
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 60
+        hapticCell.update(preferences.hapticStrength)
+        sharpnessCell.update(preferences.hapticSharpness)
+        feedback.configure(preferences)
+        hapticCell.onPrepare = { [weak self] in self?.feedback.prepare() }
+        hapticCell.onChange = { [weak self] strength in self?.setHaptics(strength: strength) }
+        sharpnessCell.onPrepare = { [weak self] in self?.feedback.prepare() }
+        sharpnessCell.onChange = { [weak self] sharpness in self?.setHaptics(sharpness: sharpness) }
+        mixedTypingSwitch.isOn = preferences.mixedTypingEnabled
+        mixedTypingSwitch.accessibilityLabel = "More English Suggestions"
+        mixedTypingSwitch.accessibilityIdentifier = "keyboard.mixed-typing"
+        mixedTypingSwitch.addTarget(self, action: #selector(setMixedTyping), for: .valueChanged)
         sentencePunctuationSwitch.isOn = DictationOutputSettings.load(outputDefaults).sentencePunctuation
-        sentencePunctuationSwitch.accessibilityLabel = "Short-Sentence End Punctuation"
+        sentencePunctuationSwitch.accessibilityLabel = "Sentence Punctuation"
         sentencePunctuationSwitch.accessibilityIdentifier = "dictation.sentence-punctuation"
         sentencePunctuationSwitch.addTarget(self, action: #selector(setSentencePunctuation), for: .valueChanged)
+        VoiceHost.shared.onChange = { [weak self] in self?.refreshVoiceStatus() }
     }
 
-    private func updateHaptics() {
-        hapticCell.update(preferences.hapticStrength); sharpnessCell.update(preferences.hapticSharpness)
-        feedback.configure(preferences)
-    }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if page == .haptics { preferences = loadPreferences(); updateHaptics(); feedback.prepare() }
-        if page == .dictation {
-            sentencePunctuationSwitch.isOn = DictationOutputSettings.load(outputDefaults).sentencePunctuation
-        }
-        if page == .home || page == .dictation {
-            VoiceHost.shared.onChange = { [weak self] in self?.refreshVoiceStatus() }
-        }
+        preferences = loadPreferences()
+        hapticCell.update(preferences.hapticStrength)
+        sharpnessCell.update(preferences.hapticSharpness)
+        feedback.configure(preferences); feedback.prepare()
+        mixedTypingSwitch.isOn = preferences.mixedTypingEnabled
+        sentencePunctuationSwitch.isOn = DictationOutputSettings.load(outputDefaults).sentencePunctuation
         tableView.reloadData()
     }
     override func viewWillDisappear(_ animated: Bool) {
-        if page == .haptics { feedback.stop() }
-        super.viewWillDisappear(animated)
+        feedback.stop(); super.viewWillDisappear(animated)
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { 5 }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        section == 0 ? 4 : section == 1 ? 5 : section == 2 ? 3 : section == 3 ? 1 : section == 4 ? 2 : 3
+    }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        ["Voice Input", "Keyboard", "Haptics", "Experimental", "Dictation Timing"][section]
+    }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        switch section {
+        case 0: return "The microphone starts when you hold a letter key or Dictate, and stops when you release. Dictation works directly in the keyboard."
+        case 1: return "Add vvhisper in Settings → General → Keyboard, then allow Full Access for dictation. Use the language key to switch typing languages."
+        case 2: return "Strength controls force. Sharpness changes the tap from soft to crisp. Use − and + for 1% adjustments. Set Strength to Off for no haptics."
+        case 4: return "Durations and outcomes of your last \(DictationTimingStore.limit) dictations, stored only on this device. No dictated text or keys are recorded."
+        default: return "Chinese mode already suggests recognizable English words. Turn this on to also favor capitalized words and unfinished English spelling."
+        }
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let row = row(at: indexPath)
+        if indexPath.section == 2, indexPath.row < 2 { return indexPath.row == 0 ? hapticCell : sharpnessCell }
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-        var content = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-            ? UIListContentConfiguration.subtitleCell() : UIListContentConfiguration.valueCell()
-        content.imageProperties.maximumSize = CGSize(width: 22, height: 22)
+        var content = UIListContentConfiguration.valueCell()
+        content.imageProperties.maximumSize = CGSize(width: 24, height: 24)
         content.imageProperties.tintColor = .systemBlue
         cell.accessoryType = .disclosureIndicator
-        switch row {
-        case .dictation:
-            content.text = SettingsPage.dictation.rawValue
-            let host = VoiceHost.shared
-            content.secondaryText = host.enabled ? "Ready" : host.enabling || host.status == "Preparing voice input." ? "Preparing…" : "Unavailable"
-            content.image = UIImage(systemName: "waveform")
-        case .setup:
-            content.text = SettingsPage.setup.rawValue; content.image = UIImage(systemName: "keyboard")
-        case .diagnostics:
-            content.text = SettingsPage.diagnostics.rawValue; content.image = UIImage(systemName: "stethoscope")
-        case .haptics:
-            content.text = SettingsPage.haptics.rawValue; content.image = UIImage(systemName: "hand.tap")
-        case .voiceStatus:
+        switch (indexPath.section, indexPath.row) {
+        case (0, 0):
             content = .subtitleCell()
-            content.text = "Status"
-            content.secondaryText = VoiceHost.shared.enabled ? "Ready to dictate" : VoiceHost.shared.enabling ? "Getting ready…" : VoiceHost.shared.status
+            content.text = VoiceHost.shared.enabled ? "Ready to dictate" : VoiceHost.shared.enabling ? "Getting ready…" : "Voice Input"
+            content.secondaryText = VoiceHost.shared.enabled ? "Hold a letter key to speak. Release to finish." : VoiceHost.shared.status
             content.secondaryTextProperties.numberOfLines = 0
             content.secondaryTextProperties.color = .secondaryLabel
             content.image = UIImage(systemName: VoiceHost.shared.enabled ? "waveform.circle.fill" : "waveform.circle")
-            content.imageProperties.tintColor = .systemBlue
-            content.imageProperties.maximumSize = CGSize(width: 22, height: 22)
+            content.imageProperties.tintColor = VoiceHost.shared.enabled ? .systemGreen : .systemBlue
+            content.imageProperties.maximumSize = CGSize(width: 32, height: 32)
             cell.accessoryType = .none
             cell.selectionStyle = .none
-        case .polishing:
+            cell.accessibilityIdentifier = "voice-status"
+        case (0, 1):
             content.text = "Polish Dictation"
             content.secondaryText = DictationPolishSettings.load().enabled ? "On" : "Off"
             content.image = UIImage(systemName: "text.badge.checkmark")
-        case .sentencePunctuation:
+            cell.accessibilityIdentifier = "settings.polishing"
+        case (0, 2):
             content = .subtitleCell()
-            content.text = "Short-Sentence End Punctuation"
+            content.text = "Sentence Punctuation"
+            content.secondaryText = "Ending punctuation for one short dictated sentence. Longer passages stay unchanged."
             content.secondaryTextProperties.numberOfLines = 0
             cell.accessoryType = .none; cell.accessoryView = sentencePunctuationSwitch
             cell.selectionStyle = .none
-        case .syncTransfer:
+            cell.accessibilityIdentifier = "settings.sentence-punctuation"
+        case (0, 3):
             content.text = "Sync and Transfer"
-            content.image = UIImage(systemName: "arrow.triangle.2.circlepath")
-        case .tryKeyboard:
+            content.image = UIImage(systemName: "icloud")
+            cell.accessibilityIdentifier = "settings.sync-transfer"
+        case (1, 0):
             content.text = "Try Keyboard"
             content.image = UIImage(systemName: "character.cursor.ibeam")
-        case .typingAssistance:
-            content.text = SettingsPage.typing.rawValue
+            cell.accessibilityIdentifier = "settings.try-keyboard"
+        case (1, 2):
+            content.text = "Typing Assistance"
             content.image = UIImage(systemName: "textformat.abc")
-        case .snippets:
-            content.text = "Snippets"
+            cell.accessibilityIdentifier = "settings.typing-assistance"
+        case (1, 3):
+            content.text = "Snippet"
             content.image = UIImage(systemName: "text.bubble")
-        case .keyboardDimensions:
+            cell.accessibilityIdentifier = "settings.snippets"
+        case (1, 4):
             content.text = KeyboardDimensionCopy.title
             content.image = UIImage(systemName: "ruler")
-        case .testTap:
+            cell.accessibilityIdentifier = "settings.keyboard-dimensions"
+        case (2, 2):
             content.text = "Test Tap"; content.image = UIImage(systemName: "hand.tap")
             content.textProperties.color = .systemBlue; cell.accessoryType = .none
-        case .timingSummary:
+            cell.accessibilityIdentifier = "settings.test-haptic"
+        case (4, 0):
             content = .subtitleCell()
             content.text = "Release to Text"
             content.secondaryText = DictationTimingSummary(timings.load()).text
@@ -128,86 +148,86 @@ final class MainSettingsViewController: SettingsTableViewController {
             content.secondaryTextProperties.color = .secondaryLabel
             content.image = UIImage(systemName: "stopwatch")
             cell.accessoryType = .none; cell.selectionStyle = .none
-        case .copyTiming:
+            cell.accessibilityIdentifier = "settings.dictation-timing"
+        case (4, 1):
             content.text = "Copy Timing JSON"; content.image = UIImage(systemName: "doc.on.doc")
             content.textProperties.color = .systemBlue; cell.accessoryType = .none
-        case .englishSuggestions, .smartSpacing, .mixedTyping:
-            preconditionFailure("Typing rows belong to TypingSettingsViewController")
-        case .strength: return hapticCell
-        case .sharpness: return sharpnessCell
-        case .keyboardSettings:
-            content.text = "Open System Settings"
+            cell.accessibilityIdentifier = "settings.copy-dictation-timing"
+        case (3, 0):
+            content.text = "More English Suggestions"
+            content.image = UIImage(systemName: "character.bubble")
+            cell.accessoryType = .none
+            cell.accessoryView = mixedTypingSwitch
+            cell.selectionStyle = .none
+            cell.accessibilityIdentifier = "settings.mixed-typing"
+        default:
+            content.text = "Keyboard Settings"
             content.image = UIImage(systemName: "keyboard")
+            cell.accessibilityIdentifier = "settings.keyboard-settings"
         }
-        cell.accessibilityIdentifier = row.rawValue
-        content.textProperties.numberOfLines = 0; content.secondaryTextProperties.numberOfLines = 0
-        content.imageProperties.reservedLayoutSize = CGSize(width: 22, height: 22)
         cell.contentConfiguration = content
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        switch row(at: indexPath) {
-        case .dictation: push(.dictation)
-        case .haptics: push(.haptics)
-        case .diagnostics: push(.diagnostics)
-        case .setup: push(.setup)
-        case .syncTransfer: navigationController?.pushViewController(ConfigurationTransferViewController(style: .insetGrouped), animated: true)
-        case .polishing: navigationController?.pushViewController(PolishSettingsViewController(), animated: true)
-        case .tryKeyboard: navigationController?.pushViewController(KeyboardTestViewController(), animated: true)
-        case .keyboardSettings: UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
-        case .typingAssistance: navigationController?.pushViewController(TypingSettingsViewController(load: loadPreferences, save: savePreferences), animated: true)
-        case .snippets: navigationController?.pushViewController(SnippetListViewController(), animated: true)
-        case .keyboardDimensions: navigationController?.pushViewController(KeyboardDimensionsViewController(), animated: true)
-        case .testTap: feedback.tap()
-        case .copyTiming:
+        switch (indexPath.section, indexPath.row) {
+        case (0, 3): navigationController?.pushViewController(ConfigurationTransferViewController(style: .insetGrouped), animated: true)
+        case (0, 1): navigationController?.pushViewController(PolishSettingsViewController(), animated: true)
+        case (1, 0): navigationController?.pushViewController(KeyboardTestViewController(), animated: true)
+        case (1, 1): UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+        case (1, 2): navigationController?.pushViewController(TypingSettingsViewController(load: loadPreferences, save: savePreferences), animated: true)
+        case (1, 3): navigationController?.pushViewController(SnippetListViewController(), animated: true)
+        case (1, 4): navigationController?.pushViewController(KeyboardDimensionsViewController(), animated: true)
+        case (2, 2): feedback.tap()
+        case (4, 1):
             UIPasteboard.general.string = timings.exportJSON()
             let alert = UIAlertController(title: "Timing Copied", message: "Durations and outcomes only, without dictated text or keys.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             present(alert, animated: true)
-        case .voiceStatus, .sentencePunctuation, .strength, .sharpness, .mixedTyping, .englishSuggestions, .smartSpacing, .timingSummary: break
+        default: break
         }
     }
 
-    private func push(_ page: SettingsPage) {
-        let destination = MainSettingsViewController(page: page, loadPreferences: loadPreferences,
-            savePreferences: savePreferences, outputDefaults: outputDefaults, timings: timings)
-        navigationController?.pushViewController(destination, animated: true)
-    }
     private func refreshVoiceStatus() {
-        guard isViewLoaded, let path = path(to: page == .home ? .dictation : .voiceStatus) else { return }
-        tableView.reloadRows(at: [path], with: .none)
+        guard isViewLoaded else { return }
+        tableView.reloadRows(at: [IndexPath(row: 0, section: 0)], with: .none)
     }
     @objc private func setSentencePunctuation() {
         DictationOutputSettings(sentencePunctuation: sentencePunctuationSwitch.isOn).save(outputDefaults)
     }
     @discardableResult func setHaptics(strength: Double? = nil, sharpness: Double? = nil) -> Bool {
-        // Other pages/processes can change independent settings while this page is open.
-        let current = loadPreferences()
-        var updated = current
-        if let strength { updated.hapticStrength = KeyboardPreferences.normalizedStrength(strength) }
-        if let sharpness { updated.hapticSharpness = KeyboardPreferences.normalizedSharpness(sharpness) }
-        // A locked store may read as defaults. For a visible adjustment, attempt
-        // the write even if the requested value happens to match that fallback.
-        let changedOnScreen = (strength != nil && updated.hapticStrength != preferences.hapticStrength)
-            || (sharpness != nil && updated.hapticSharpness != preferences.hapticSharpness)
-        guard changedOnScreen || updated != current else {
-            preferences = current; updateHaptics(); return true
-        }
-        do { try savePreferences(updated) }
+        let previous = preferences
+        if let strength { preferences.hapticStrength = KeyboardPreferences.normalizedStrength(strength) }
+        if let sharpness { preferences.hapticSharpness = KeyboardPreferences.normalizedSharpness(sharpness) }
+        guard previous != preferences else { return true }
+        do { try savePreferences(preferences) }
         catch {
-            updateHaptics() // Restore both controls from the last displayed, confirmed values.
+            preferences = previous; hapticCell.update(previous.hapticStrength); sharpnessCell.update(previous.hapticSharpness)
             let alert = UIAlertController(title: "Couldn’t Save Setting", message: "Please try again.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             present(alert, animated: true)
             return false
         }
-        preferences = updated; updateHaptics()
+        hapticCell.update(preferences.hapticStrength); sharpnessCell.update(preferences.hapticSharpness)
+        feedback.configure(preferences)
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastHapticPreview >= 0.07 { feedback.tap(); lastHapticPreview = now }
         feedback.prepare()
         return true
+    }
+
+    @objc private func setMixedTyping() {
+        let previous = preferences
+        preferences.mixedTypingEnabled = mixedTypingSwitch.isOn
+        do { try savePreferences(preferences) }
+        catch {
+            preferences = previous
+            mixedTypingSwitch.isOn = previous.mixedTypingEnabled
+            let alert = UIAlertController(title: "Couldn’t Save Setting", message: "Please try again.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+        }
     }
 }
 

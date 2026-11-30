@@ -12,19 +12,12 @@ final class SnippetListViewController: UITableViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Snippets"; navigationItem.largeTitleDisplayMode = .always
+        title = "Snippet"; navigationItem.largeTitleDisplayMode = .always
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "添加", style: .plain, target: self, action: #selector(add))
+        navigationItem.rightBarButtonItem?.accessibilityLabel = "添加 Snippet"
         tableView.rowHeight = UITableView.automaticDimension; tableView.estimatedRowHeight = 76
         tableView.accessibilityIdentifier = "snippets.list"
-        updateAddButton()
         refresh()
-    }
-    private func updateAddButton() {
-        if !loading && !failed && records.isEmpty {
-            navigationItem.rightBarButtonItem = nil // Empty-state button already offers Add.
-        } else {
-            navigationItem.rightBarButtonItem = UIBarButtonItem(title: "添加", style: .plain, target: self, action: #selector(add))
-            navigationItem.rightBarButtonItem?.accessibilityLabel = "添加 Snippet"
-        }
     }
     func refresh() {
         loadTask?.cancel(); loading = true; failed = false; records = []; tableView.reloadData()
@@ -37,28 +30,29 @@ final class SnippetListViewController: UITableViewController {
             case .success(let records): self.records = records
             case .failure: self.failed = true; self.records = []
             }
-            self.updateAddButton(); self.tableView.reloadData()
+            self.tableView.reloadData()
         }
     }
     override func numberOfSections(in tableView: UITableView) -> Int { 1 }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { max(1, records.count) }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        notice
+        [notice, SnippetCopy.introduction].compactMap { $0 }.joined(separator: "\n\n")
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        "Snippet 保存在本机，不参与同步、导出、剪贴板历史或 AI 请求。填入后，文字由当前 App 处理。\n\n键盘需要『允许完全访问』才能读取本机 Snippet。此权限也允许键盘联网。"
+        SnippetCopy.privacy + "\n\n" + SnippetCopy.permission
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if !loading, !failed, records.isEmpty {
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
             cell.selectionStyle = .none
             let title = UILabel(); title.text = "还没有 Snippet"; title.font = .preferredFont(forTextStyle: .headline)
-            title.numberOfLines = 0; title.adjustsFontForContentSizeCategory = true
-            let button = UIButton(type: .system); button.setTitle("添加", for: .normal); button.accessibilityLabel = "添加 Snippet"
+            let body = UILabel(); body.text = "保存一段常用内容，再为它设置缩写。"; body.font = .preferredFont(forTextStyle: .body); body.textColor = .secondaryLabel
+            for label in [title, body] { label.numberOfLines = 0; label.adjustsFontForContentSizeCategory = true }
+            let button = UIButton(type: .system); button.setTitle("添加 Snippet", for: .normal)
             button.titleLabel?.font = .preferredFont(forTextStyle: .body); button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             button.addTarget(self, action: #selector(add), for: .touchUpInside)
-            let stack = UIStackView(arrangedSubviews: [title, button]); stack.axis = .vertical; stack.spacing = 12
+            let stack = UIStackView(arrangedSubviews: [title, body, button]); stack.axis = .vertical; stack.spacing = 12
             stack.translatesAutoresizingMaskIntoConstraints = false; cell.contentView.addSubview(stack)
             let margins = cell.contentView.layoutMarginsGuide
             NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor), stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor), stack.topAnchor.constraint(equalTo: margins.topAnchor, constant: 8), stack.bottomAnchor.constraint(equalTo: margins.bottomAnchor, constant: -8)])
@@ -79,7 +73,7 @@ final class SnippetListViewController: UITableViewController {
             cell.accessibilityLabel = "编辑 Snippet，缩写" + record.abbreviation
         } else {
             configuration.text = loading ? "正在读取 Snippet…" : failed ? "暂时无法读取 Snippet，请重试。" : "还没有 Snippet"
-            configuration.secondaryText = failed ? "重试" : nil
+            configuration.secondaryText = loading ? nil : failed ? "重试" : "保存一段常用内容，再为它设置缩写。\n\n添加 Snippet"
             cell.accessibilityLabel = [configuration.text, configuration.secondaryText].compactMap { $0 }.joined(separator: "，")
         }
         cell.contentConfiguration = configuration
@@ -174,8 +168,9 @@ final class SnippetEditorViewController: UIViewController, UITextViewDelegate, U
         errorLabel.font = .preferredFont(forTextStyle: .body); errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textColor = .systemRed; errorLabel.numberOfLines = 0; errorLabel.isHidden = true
         errorLabel.accessibilityIdentifier = "snippets.error"; stack.addArrangedSubview(errorLabel)
-        stack.addArrangedSubview(label("只用英文字母、数字或下划线，不区分大小写。不用加 @。", style: .footnote))
-        stack.addArrangedSubview(label("输入 @ 后，点选短语才会替换它；继续打字会保留 @。", style: .footnote))
+        stack.addArrangedSubview(label("只用英文字母、数字或下划线，不区分大小写。这里只填缩写，不加 @。", style: .footnote))
+        stack.addArrangedSubview(label("可以保存邮箱、地址或常用回复等纯文本。", style: .footnote))
+        stack.addArrangedSubview(label("输入 @ 后，点选 Snippet 才会替换这个 @；不点选就保留原样。", style: .footnote))
         if original != nil {
             let delete = UIButton(type: .system); delete.setTitle("删除 Snippet", for: .normal); delete.tintColor = .systemRed
             delete.backgroundColor = .secondarySystemGroupedBackground; delete.layer.cornerRadius = 12
@@ -237,7 +232,7 @@ final class SnippetEditorViewController: UIViewController, UITextViewDelegate, U
     }
     @objc private func confirmDelete() {
         guard !saving, let original else { return }
-        let alert = UIAlertController(title: "删除这个 Snippet？", message: "将删除缩写『\(original.abbreviation)』和保存的内容。已填入其他 App 的文字不会删除。", preferredStyle: .alert)
+        let alert = UIAlertController(title: "删除这个 Snippet？", message: "缩写「\(original.abbreviation)」和保存的内容将被删除，已经填入其他 App 的文字不会删除。", preferredStyle: .alert)
         let cancel = UIAlertAction(title: "取消", style: .cancel); alert.addAction(cancel); alert.preferredAction = cancel
         alert.addAction(UIAlertAction(title: "删除", style: .destructive) { [weak self] _ in self?.deleteConfirmed() })
         present(alert, animated: true)

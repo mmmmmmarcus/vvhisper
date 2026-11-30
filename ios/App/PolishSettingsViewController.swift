@@ -15,7 +15,7 @@ final class PolishSettingsViewController: UITableViewController {
     }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 2 }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        "If polishing fails, the original transcription is kept."
+        "Correct grammar and phrasing while preserving your meaning and languages. If polishing fails, the recognized text is kept."
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
