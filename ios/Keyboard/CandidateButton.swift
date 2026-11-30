@@ -43,8 +43,8 @@ final class CandidateButton: UIControl {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: english ? 4 : 8, dy: 0).offsetBy(dx: 0, dy: english ? -2 : 0)
-        divider.frame = CGRect(x: 0, y: bounds.midY - 12, width: 1 / max(1, traitCollection.displayScale), height: 20)
+        label.frame = bounds.insetBy(dx: english ? 4 : 8, dy: 0)
+        divider.frame = CGRect(x: 0, y: bounds.midY - 10, width: 1 / max(1, traitCollection.displayScale), height: 20)
         selectionFill.frame = bounds.insetBy(dx: 0, dy: 5)
     }
     override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }

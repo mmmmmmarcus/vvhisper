@@ -93,6 +93,24 @@ final class CandidatePanelTests: XCTestCase {
             check(arrow, at: CGRect(x: 264, y: 0, width: 56, height: 44), against: reference, shift: shift)
         }
         XCTAssertEqual(selections, words + words + words)
+
+        // The English layout formerly lifted the label itself. Its centered
+        // reference plus the shared artwork offset must still total exactly -2.
+        let english = ["hel", "hello", "help"]
+        panel.frame.size.width = 330
+        panel.show(english.map { .init(text: $0, identifier: $0, action: .english($0)) }, hasMore: false, english: true)
+        panel.layoutIfNeeded()
+        for (i, word) in english.enumerated() {
+            let control = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == word } as? CandidateButton)
+            let reference = CandidateButton(title: word, identifier: word, isDefault: false, english: true, separator: i > 0)
+            let rect = CGRect(x: CGFloat(i) * 110, y: 0, width: 110, height: 44)
+            // Use an independently centered reference: a second per-label
+            // translation must fail even if both controls share the same class.
+            reference.bounds.size = rect.size; reference.layoutIfNeeded()
+            let referenceLabel = try XCTUnwrap(descendants(reference).compactMap { $0 as? UILabel }.first)
+            XCTAssertEqual(referenceLabel.frame.midY, reference.bounds.midY)
+            check(control, at: rect, against: reference, shift: -2)
+        }
     }
 
     func testEnglishUsesEqualSlotsWithoutExpansionOrImplicitSpaceSelection() throws {

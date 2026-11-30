@@ -105,14 +105,12 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         back.frame = CGRect(x: 0, y: 0, width: 44, height: bounds.height)
         info.frame = CGRect(x: bounds.width - 44, y: 0, width: 44, height: bounds.height)
         retry.frame = CGRect(x: bounds.width - 88, y: 0, width: 44, height: bounds.height)
-        collection.frame = CGRect(x: 44, y: 0, width: max(0, bounds.width - 44), height: bounds.height)
-        messageScroll.frame = CGRect(x: 44, y: 0, width: max(0, bounds.width - 44 - (info.isHidden ? 0 : 44) - (retry.isHidden ? 0 : 44)), height: bounds.height)
-        let size = message.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height))
-        message.frame = CGRect(x: 0, y: 0, width: size.width + 8, height: bounds.height)
-        messageScroll.contentSize = message.frame.size
-        if layoutSize != collection.bounds.size {
-            layoutSize = collection.bounds.size
-            // Width/height changes also invalidate cached delegate item sizes.
+        let viewport = CGRect(x: 44, y: 0, width: max(0, bounds.width - 44), height: bounds.height)
+        if layoutSize != viewport.size {
+            layoutSize = viewport.size
+            // Invalidate *before* the frame setter asks flow layout to adapt.
+            // Otherwise it tries to fit a cached portrait cell into the shorter
+            // landscape bounds for one pass, even though the final frames fit.
             let context = UICollectionViewFlowLayoutInvalidationContext()
             context.invalidateFlowLayoutDelegateMetrics = true
             context.invalidateFlowLayoutAttributes = true
@@ -121,6 +119,11 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
             testingSizeInvalidations += 1
             #endif
         }
+        collection.frame = viewport
+        messageScroll.frame = CGRect(x: 44, y: 0, width: max(0, bounds.width - 44 - (info.isHidden ? 0 : 44) - (retry.isHidden ? 0 : 44)), height: bounds.height)
+        let size = message.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height))
+        message.frame = CGRect(x: 0, y: 0, width: size.width + 8, height: bounds.height)
+        messageScroll.contentSize = message.frame.size
     }
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { records.count }
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {

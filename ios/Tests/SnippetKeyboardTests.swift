@@ -72,10 +72,12 @@ import UIKit
     func testSnippetCellsRecomputeHeightAcrossPortraitLandscapeRotation() throws {
         let strip = SnippetStrip(frame: CGRect(x: 0, y: 0, width: 669, height: 44))
         strip.show(.data([Snippet(id: UUID(), revision: UUID(), abbreviation: "reply", content: "Synthetic fixture")]))
-        for (width, height): (CGFloat, CGFloat) in [(669, 44), (951, 42.333), (669, 44)] {
+        for (width, height): (CGFloat, CGFloat) in [(669, 44), (951, 42.333), (951, 38), (669, 44)] {
             strip.frame.size = CGSize(width: width, height: height)
             strip.layoutIfNeeded(); strip.collection.layoutIfNeeded()
             let attributes = try XCTUnwrap(strip.collection.collectionViewLayout.layoutAttributesForItem(at: IndexPath(item: 0, section: 0)))
+            XCTAssertEqual(strip.collection.frame, CGRect(x: 44, y: 0, width: width - 44, height: height))
+            XCTAssertEqual(attributes.frame.minY, 0, accuracy: 0.01)
             XCTAssertEqual(attributes.frame.height, height, accuracy: 0.01, "Flow layout must discard cached portrait delegate sizes")
             XCTAssertEqual(strip.collection.adjustedContentInset, .zero)
             XCTAssertFalse(strip.collection.visibleCells.isEmpty)
