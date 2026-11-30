@@ -45,17 +45,17 @@ final class DictationSentencePunctuationTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(DictationOutputSettings.load(defaults).sentencePunctuation)
         var polish = DictationPolishSettings(); polish.enabled = false; polish.save(defaults)
-        let page = MainSettingsViewController(loadPreferences: { .init() }, savePreferences: { _ in }, outputDefaults: defaults)
+        let page = MainSettingsViewController(page: .dictation, loadPreferences: { .init() }, savePreferences: { _ in }, outputDefaults: defaults)
         page.loadViewIfNeeded()
-        let cell = page.tableView(page.tableView, cellForRowAt: .init(row: 2, section: 0))
+        let cell = page.tableView(page.tableView, cellForRowAt: try XCTUnwrap(page.path(to: .sentencePunctuation)))
         let toggle = try XCTUnwrap(cell.accessoryView as? UISwitch)
         XCTAssertTrue(toggle.isOn); XCTAssertTrue(toggle.isEnabled)
         toggle.isOn = false; toggle.sendActions(for: .valueChanged)
         XCTAssertFalse(DictationOutputSettings.load(defaults).sentencePunctuation)
         XCTAssertFalse(DictationPolishSettings.load(defaults).enabled)
-        let reopened = MainSettingsViewController(loadPreferences: { .init() }, savePreferences: { _ in }, outputDefaults: defaults)
+        let reopened = MainSettingsViewController(page: .dictation, loadPreferences: { .init() }, savePreferences: { _ in }, outputDefaults: defaults)
         reopened.loadViewIfNeeded()
-        let saved = reopened.tableView(reopened.tableView, cellForRowAt: .init(row: 2, section: 0))
+        let saved = reopened.tableView(reopened.tableView, cellForRowAt: try XCTUnwrap(reopened.path(to: .sentencePunctuation)))
         XCTAssertFalse(try XCTUnwrap(saved.accessoryView as? UISwitch).isOn)
     }
 

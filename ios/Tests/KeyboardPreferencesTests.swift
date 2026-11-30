@@ -16,20 +16,20 @@ final class KeyboardPreferencesTests: XCTestCase {
     }
     @MainActor func testFineHapticControlsSaveIndependentlyAndRollback() throws {
         var stored = KeyboardPreferences(hapticStrength: 0.45, hapticSharpness: 0.7, mixedTypingEnabled: true)
-        let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
+        let settings = MainSettingsViewController(page: .haptics, loadPreferences: { stored }, savePreferences: { stored = $0 })
         settings.loadViewIfNeeded()
         XCTAssertTrue(settings.setHaptics(sharpness: 0.88)); XCTAssertEqual(stored.hapticStrength, 0.45)
         XCTAssertEqual(stored.hapticSharpness, 0.88); XCTAssertTrue(stored.mixedTypingEnabled)
         func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 2))
+        let cell = settings.tableView(settings.tableView, cellForRowAt: try XCTUnwrap(settings.path(to: .strength)))
         let stepper = try XCTUnwrap(descendants(cell).compactMap { $0 as? UIStepper }.first)
         stepper.value = 46; stepper.sendActions(for: .valueChanged)
         XCTAssertEqual(stored.hapticStrength, 0.46); XCTAssertEqual(stored.hapticSharpness, 0.88)
         XCTAssertTrue(settings.setHaptics(strength: 0)); XCTAssertEqual(stored.hapticStrength, 0)
-        let reopened = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in throw CocoaError(.fileWriteNoPermission) })
+        let reopened = MainSettingsViewController(page: .haptics, loadPreferences: { stored }, savePreferences: { _ in throw CocoaError(.fileWriteNoPermission) })
         reopened.loadViewIfNeeded()
         XCTAssertFalse(reopened.setHaptics(sharpness: 0.4))
-        let sharpCell = reopened.tableView(reopened.tableView, cellForRowAt: IndexPath(row: 1, section: 2))
+        let sharpCell = reopened.tableView(reopened.tableView, cellForRowAt: try XCTUnwrap(reopened.path(to: .sharpness)))
         XCTAssertEqual(descendants(sharpCell).compactMap { $0 as? UISlider }.first?.value, 0.88)
     }
     func testSessionDurationMigrationAndValidation() throws {
@@ -53,15 +53,17 @@ final class KeyboardPreferencesTests: XCTestCase {
         XCTAssertTrue(lifetime.hasExpired(at: start.addingTimeInterval(61)))
     }
 
-    @MainActor func testVoiceSettingsRemoveIdleTimerWithoutChangingLegacyPreferences() {
+    @MainActor func testVoiceSettingsRemoveIdleTimerWithoutChangingLegacyPreferences() throws {
         let stored = KeyboardPreferences(hapticStrength: 0.8, mixedTypingEnabled: true, voiceSessionMinutes: 5)
-        let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in XCTFail("Reading settings must not overwrite preferences") })
+        let settings = MainSettingsViewController(page: .dictation, loadPreferences: { stored }, savePreferences: { _ in XCTFail("Reading settings must not overwrite preferences") })
         settings.loadViewIfNeeded()
-        XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 4) // Settings transfer remains; API key setup is removed.
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 1, section: 0))
+        let rows = SettingsPage.dictation.sections.flatMap(\.rows)
+        XCTAssertEqual(rows, [.voiceStatus, .sentencePunctuation, .polishing])
+        XCTAssertNotNil(SettingsPage.home.sections.flatMap(\.rows).firstIndex(of: .syncTransfer))
+        let cell = settings.tableView(settings.tableView, cellForRowAt: try XCTUnwrap(settings.path(to: .polishing)))
         XCTAssertEqual(cell.accessibilityIdentifier, "settings.polishing")
-        for row in 0..<4 {
-            let visible = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: row, section: 0))
+        for row in rows {
+            let visible = settings.tableView(settings.tableView, cellForRowAt: try XCTUnwrap(settings.path(to: row)))
             XCTAssertNotEqual(visible.accessibilityIdentifier, "settings.api-key")
         }
         let polish = PolishSettingsViewController(); polish.loadViewIfNeeded()
@@ -89,20 +91,20 @@ final class KeyboardPreferencesTests: XCTestCase {
     @MainActor
     func testSettingsSwitchSavesAndReloadsTheExperiment() throws {
         var stored = KeyboardPreferences(hapticStrength: 0.8)
-        let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
+        let settings = TypingSettingsViewController(load: { stored }, save: { stored = $0 })
         settings.loadViewIfNeeded()
         settings.viewWillAppear(false)
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 3))
+        let cell = settings.tableView(settings.tableView, cellForRowAt: try XCTUnwrap(settings.path(to: .mixedTyping)))
         let toggle = try XCTUnwrap(cell.accessoryView as? UISwitch)
-        XCTAssertEqual(settings.tableView(settings.tableView, titleForHeaderInSection: 3), "Experimental")
+        XCTAssertEqual(settings.tableView(settings.tableView, titleForHeaderInSection: try XCTUnwrap(settings.path(to: .mixedTyping)).section), "Chinese Input")
         XCTAssertFalse(toggle.isOn)
         toggle.isOn = true; toggle.sendActions(for: .valueChanged)
         XCTAssertTrue(stored.mixedTypingEnabled)
         XCTAssertEqual(stored.hapticStrength, 0.8)
-        let reopened = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
+        let reopened = TypingSettingsViewController(load: { stored }, save: { stored = $0 })
         reopened.loadViewIfNeeded()
         reopened.viewWillAppear(false)
-        let reopenedCell = reopened.tableView(reopened.tableView, cellForRowAt: IndexPath(row: 0, section: 3))
+        let reopenedCell = reopened.tableView(reopened.tableView, cellForRowAt: try XCTUnwrap(reopened.path(to: .mixedTyping)))
         let reopenedToggle = try XCTUnwrap(reopenedCell.accessoryView as? UISwitch)
         XCTAssertTrue(reopenedToggle.isOn)
         reopenedToggle.isOn = false; reopenedToggle.sendActions(for: .valueChanged)

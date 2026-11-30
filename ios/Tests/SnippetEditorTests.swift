@@ -105,7 +105,7 @@ import UIKit
             try await wait { editor.presentedViewController is UIAlertController || editor.navigationController?.presentedViewController is UIAlertController }
             let alert = try XCTUnwrap((editor.presentedViewController ?? editor.navigationController?.presentedViewController) as? UIAlertController)
             XCTAssertEqual(alert.title, "删除这个 Snippet？")
-            XCTAssertEqual(alert.message, "缩写「gmail」和保存的内容将被删除，已经填入其他 App 的文字不会删除。")
+            XCTAssertEqual(alert.message, "将删除缩写『gmail』和保存的内容。已填入其他 App 的文字不会删除。")
             XCTAssertEqual(alert.preferredAction?.title, "取消")
             XCTAssertEqual(try store.load().count, 1)
             await withCheckedContinuation { continuation in
