@@ -57,7 +57,7 @@ final class KeyboardDimensionsViewController: UITableViewController, UIDocumentP
     override func numberOfSections(in tableView: UITableView) -> Int { 2 }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? 2 : 3 }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? KeyboardDimensionCopy.privacy : KeyboardDimensionCopy.permission + "\n导出仅在你选择文件位置后进行；导出的副本由你管理。清除会同时关闭收集。"
+        section == 0 ? "仅在本机保留最近 8 组不同的键盘布局样本，不记录输入内容。键盘需要「允许完全访问」才能保存样本；主 App 无法确认此权限。" : "导出的副本由你管理。清除会同时关闭收集。"
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
@@ -72,8 +72,17 @@ final class KeyboardDimensionsViewController: UITableViewController, UIDocumentP
             enabledSwitch.isEnabled = !busy && state != nil
             cell.accessoryView = enabledSwitch
         case (0, 1):
-            content.text = failure ? "不可用" : busy ? "正在读取…" : state?.enabled == true ? "已开启，等待键盘布局" : "已关闭"
-            content.secondaryText = failure ? KeyboardDimensionCopy.unavailable : "已保存 \(state?.samples.count ?? 0) / \(KeyboardDimensionStore.limit) 组。\n没有新样本时，请确认「允许完全访问」并重新打开键盘；本页不代表已获得该权限。"
+            if busy {
+                content.text = "正在读取…"
+            } else if failure || state == nil {
+                content.text = "尺寸诊断暂不可用"; content.secondaryText = "请解锁设备后重试。"
+            } else if let state {
+                content.text = state.enabled ? "已开启" : "已关闭"
+                let count = "已保存 \(state.samples.count) / \(KeyboardDimensionStore.limit) 组。"
+                content.secondaryText = state.enabled && state.samples.isEmpty
+                    ? count + "\n暂无样本。请确认已允许完全访问，再重新打开键盘。"
+                    : count
+            }
             cell.accessibilityIdentifier = "dimensions.status"
         case (1, 0):
             content.text = "导出尺寸 JSON…"

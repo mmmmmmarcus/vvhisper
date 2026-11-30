@@ -1,39 +1,47 @@
 import UIKit
 
-final class TypingSettingsViewController: UITableViewController {
+final class TypingSettingsViewController: SettingsTableViewController {
     private let load: () -> KeyboardPreferences
     private let save: (KeyboardPreferences) throws -> Void
     init(load: @escaping () -> KeyboardPreferences, save: @escaping (KeyboardPreferences) throws -> Void) {
         self.load = load; self.save = save
-        super.init(style: .insetGrouped)
-        title = "Typing Assistance"
+        super.init(page: .typing)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 2 }
-    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        "Tap an English suggestion to use it. Space keeps what you typed. Smart Spacing adds a space after English punctuation and selected English candidates. Chinese Pinyin also tolerates mistyped letters when offering candidates. All typing assistance works on this device."
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated); tableView.reloadData()
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let preferences = load(), cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-        let toggle = UISwitch(); toggle.tag = indexPath.row
-        toggle.isOn = indexPath.row == 0 ? preferences.autoCorrectionEnabled : preferences.smartSpacingEnabled
-        let label = indexPath.row == 0 ? "English Word Suggestions" : "Smart Spacing"
-        toggle.accessibilityLabel = label
-        toggle.accessibilityIdentifier = indexPath.row == 0 ? "typing.auto-correction" : "typing.smart-spacing"
-        toggle.addTarget(self, action: #selector(changed(_:)), for: .valueChanged)
-        var content = cell.defaultContentConfiguration(); content.text = label
+        let row = row(at: indexPath), cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        let title: String, detail: String?, key: WritableKeyPath<KeyboardPreferences, Bool>
+        switch row {
+        case .englishSuggestions:
+            (title, detail, key) = ("English Word Suggestions", "Space keeps what you typed.", \.autoCorrectionEnabled)
+        case .smartSpacing:
+            (title, detail, key) = ("Smart Spacing", "Adds a space after English punctuation or a selected English suggestion.", \.smartSpacingEnabled)
+        case .mixedTyping:
+            (title, detail, key) = ("More English Suggestions", nil, \.mixedTypingEnabled)
+            cell.accessibilityIdentifier = row.rawValue
+        default: preconditionFailure("Not a typing preference")
+        }
+        let toggle = UISwitch(); toggle.isOn = load()[keyPath: key]
+        toggle.accessibilityLabel = title
+        toggle.accessibilityIdentifier = row == .mixedTyping ? "keyboard.mixed-typing" : row.rawValue
+        toggle.addAction(UIAction { [weak self, weak toggle] _ in
+            guard let self, let toggle else { return }
+            var preferences = self.load()
+            let previous = preferences[keyPath: key]; preferences[keyPath: key] = toggle.isOn
+            do { try self.save(preferences) }
+            catch {
+                toggle.isOn = previous
+                let alert = UIAlertController(title: "Couldn’t Save Setting", message: "Please try again.", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default)); self.present(alert, animated: true)
+            }
+        }, for: .valueChanged)
+        var content = UIListContentConfiguration.subtitleCell(); content.text = title; content.secondaryText = detail
+        content.textProperties.numberOfLines = 0; content.secondaryTextProperties.numberOfLines = 0
+        content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content; cell.accessoryView = toggle; cell.selectionStyle = .none
         return cell
-    }
-    @objc private func changed(_ sender: UISwitch) {
-        var preferences = load()
-        if sender.tag == 0 { preferences.autoCorrectionEnabled = sender.isOn }
-        else { preferences.smartSpacingEnabled = sender.isOn }
-        do { try save(preferences) }
-        catch {
-            tableView.reloadData()
-            let alert = UIAlertController(title: "Couldn’t Save Setting", message: "Please try again.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default)); present(alert, animated: true)
-        }
     }
 }

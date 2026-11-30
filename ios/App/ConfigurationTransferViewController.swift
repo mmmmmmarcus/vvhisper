@@ -28,8 +28,8 @@ final class ConfigurationTransferViewController: UITableViewController, UIDocume
     }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { section == 0 ? "Encrypted File Sync" : "Encrypted JSON Transfer" }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? "Choose the same file in iCloud Drive on each device. Syncs Polish Dictation and Sentence Punctuation. Open vvhisper to receive changes. Cloud delivery may take time."
-            : "Use the same password on Mac, iOS and Android. Keep a copy; it cannot be recovered. Imported files replace only included values. Credentials are supplied by the app."
+        section == 0 ? "Choose the same iCloud Drive file on each device. Open vvhisper to receive changes."
+            : "Only dictation polishing and sentence punctuation are transferred. Snippets and credentials aren’t included."
     }
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
@@ -107,7 +107,7 @@ final class ConfigurationTransferViewController: UITableViewController, UIDocume
                     if link { try await self.sync.connect(url, password: password) }
                     else {
                         let value = try await Task.detached { try EncryptedConfiguration.open(ConfigurationFile.read(url), password: password) }.value
-                        self.confirm(title: "Import configuration?", message: "Replace the included polishing and punctuation settings? Credentials and device settings stay unchanged.") {
+                        self.confirm(title: "Import settings?", message: "Values in this file replace the corresponding polishing and punctuation settings on this device. Other settings and snippets stay unchanged.") {
                             do { try self.sync.apply(value); self.sync.refresh(); self.notice("Configuration imported.") }
                             catch { self.notice(self.safeError(error)) }
                         }
@@ -123,8 +123,8 @@ final class ConfigurationTransferViewController: UITableViewController, UIDocume
     }
     private func askPassword(creating: Bool, action: @escaping (String) -> Void) {
         let alert = UIAlertController(title: creating ? "Protect Configuration" : "Unlock Configuration",
-            message: creating ? "Choose a long, unique password (at least 8 characters). Keep it for your other devices."
-                              : "Enter the file password. Linking saves it only in this device’s local Keychain.", preferredStyle: .alert)
+            message: creating ? "Use at least 8 characters. Keep this password; it can’t be recovered."
+                              : linkImport ? "Linking saves the file password in this device’s Keychain." : "Enter the file password.", preferredStyle: .alert)
         alert.addTextField { $0.isSecureTextEntry = true; $0.placeholder = "Password"; $0.textContentType = creating ? .newPassword : .password }
         if creating { alert.addTextField { $0.isSecureTextEntry = true; $0.placeholder = "Confirm password"; $0.textContentType = .newPassword } }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
