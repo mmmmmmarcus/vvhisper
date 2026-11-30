@@ -177,7 +177,7 @@ final class KeyboardViewController: UIInputViewController {
     private var offersHostLaunch = false
     private var keyboardVisible = false
     private var documentDetached = false
-    private var shifted = true
+    private var shifted = false
     private var capsLock = false
     private var page = 0
     private var timer: Timer?
@@ -284,7 +284,7 @@ final class KeyboardViewController: UIInputViewController {
         view.addSubview(keyPreview)
         view.addSubview(symbolAlternatives)
         refreshKeyboardAppearance()
-        shifted = false
+        refreshAutoShift()
         refreshKeyboardPreferences()
         buildKeys()
         renderCandidates()
@@ -301,6 +301,7 @@ final class KeyboardViewController: UIInputViewController {
         documentDetached = false
         let savedMiniMode = KeyboardLayoutMode.load() == .mini
         if isMiniMode != savedMiniMode { setMiniMode(savedMiniMode, animated: false) }
+        refreshAutoShift()
         keyboardVisible = true
         #if !KEYBOARD_TESTING
         if hasFullAccess { webCapture.attach(to: view) }
@@ -358,11 +359,7 @@ final class KeyboardViewController: UIInputViewController {
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Text field changed. Dictation cancelled.") }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
-        if command == nil, !usesPinyin, page == 0, !capsLock {
-            let context = textDocumentProxy.documentContextBeforeInput ?? ""
-            let shouldShift = textDocumentProxy.autocapitalizationType != UITextAutocapitalizationType.none && (context.isEmpty || context.hasSuffix("\n") || context.hasSuffix(". ") || context.hasSuffix("! ") || context.hasSuffix("? "))
-            if shifted != shouldShift { shifted = shouldShift; updateKeyLegends() }
-        }
+        refreshAutoShift()
     }
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
@@ -376,6 +373,7 @@ final class KeyboardViewController: UIInputViewController {
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Cursor moved. Dictation cancelled.") }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
+        refreshAutoShift()
     }
     private var sameDestination: Bool {
         dictationText?.matches(textDocumentProxy) == true
@@ -649,7 +647,7 @@ final class KeyboardViewController: UIInputViewController {
         else if replayTaps, matches { for value in values { tap(value) } }
     }
 
-    private func buildKeys() {
+    private func buildKeys(preservingLanguageKey: KeyControl? = nil) {
         hideDeleteExpansion(animated: false)
         stopQuietKeys(animated: false)
         candidatePanel.setExpanded(false)
@@ -681,8 +679,8 @@ final class KeyboardViewController: UIInputViewController {
             rows.addArrangedSubview(line)
             updateHeader(); return
         }
-        if metrics.tablet { buildTabletKeys(); updateHeader(); return }
-        if metrics.split { buildSplitKeys(); updateHeader(); return }
+        if metrics.tablet { buildTabletKeys(preservingLanguageKey); updateHeader(); return }
+        if metrics.split { buildSplitKeys(preservingLanguageKey); updateHeader(); return }
         let topLetters = "qwertyuiop".map { String($0) }
         let middleLetters = "asdfghjkl".map { String($0) }
         let bottomLetters = "zxcvbnm".map { String($0) }
@@ -719,7 +717,7 @@ final class KeyboardViewController: UIInputViewController {
         mode.widthAnchor.constraint(equalToConstant: metrics.modeWidth).isActive = true
         bottom.addArrangedSubview(mode)
         if metrics.inlineAccessories {
-            bottom.addArrangedSubview(makeLanguageKey())
+            bottom.addArrangedSubview(makeLanguageKey(preservingLanguageKey))
             bottom.addArrangedSubview(makeSwitcher())
         }
         if textDocumentProxy.keyboardType == .emailAddress || textDocumentProxy.keyboardType == .URL {
@@ -733,7 +731,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// iPad uses a continuous, hardware-style five-row layout. Narrow floating
     /// and multitasking windows use the phone geometry instead of squashing this.
-    private func buildTabletKeys() {
+    private func buildTabletKeys(_ preservingLanguageKey: KeyControl?) {
         let punctuation: (String) -> String = { KeyboardSymbols.key($0, language: self.language) }
         let alphabet: [[String]] = [Array("1234567890").map(String.init) + ["-", "=", "delete"],
                         ["tab"] + Array("qwertyuiop").map(String.init) + ["[", "]", "\\"],
@@ -760,13 +758,14 @@ final class KeyboardViewController: UIInputViewController {
         let bottom = UIStackView(); bottom.axis = .horizontal; bottom.spacing = metrics.keyGap
         bottom.heightAnchor.constraint(equalToConstant: metrics.keyHeight).isActive = true; rows.addArrangedSubview(bottom)
         for value in [page == 0 ? "123" : "ABC", "language", "emoji", "dictate", "space", "left", "right"] {
-            let key = makeKey(value); bottom.addArrangedSubview(key)
-            if value != "space" { key.widthAnchor.constraint(equalToConstant: 60).isActive = true }
+            let key = value == "language" ? makeLanguageKey(preservingLanguageKey) : makeKey(value)
+            bottom.addArrangedSubview(key)
+            if value != "space", value != "language" { key.widthAnchor.constraint(equalToConstant: 60).isActive = true }
         }
     }
 
     /// Duo's native inner-landscape layout duplicates G/V near the thumb boundary.
-    private func buildSplitKeys() {
+    private func buildSplitKeys(_ preservingLanguageKey: KeyControl?) {
         let leftLetters = [["q", "w", "e", "r", "t"], ["a", "s", "d", "f", "g"], ["shift", "z", "x", "c", "v"]]
         let rightLetters = [["y", "u", "i", "o", "p"], ["g", "h", "j", "k", "l"], ["v", "b", "n", "m", "delete"]]
         let leftNumbers = [["1", "2", "3", "4", "5"], ["-", "/", ":", ";", "("], ["#+=", ".", ",", "?", "!"]]
@@ -818,7 +817,7 @@ final class KeyboardViewController: UIInputViewController {
                 } else {
                     let mode = makeKey(page == 0 ? "123" : "ABC"); mode.widthAnchor.constraint(equalToConstant: 46.667).isActive = true
                     half.addArrangedSubview(mode)
-                    half.addArrangedSubview(makeLanguageKey())
+                    half.addArrangedSubview(makeLanguageKey(preservingLanguageKey))
                     let switcher = makeSwitcher()
                     half.addArrangedSubview(switcher)
                     half.addArrangedSubview(makeKey("space"))
@@ -880,9 +879,16 @@ final class KeyboardViewController: UIInputViewController {
         return key
     }
 
-    private func makeLanguageKey() -> KeyControl {
+    private func makeLanguageKey(_ existing: KeyControl?) -> KeyControl {
+        // A language tap can require a fresh symbol/tablet palette. Reuse the
+        // exact system-picker control, width constraint and animating glyphs.
+        if let existing {
+            existing.removeFromSuperview()
+            touchSurface.controls.append(existing); keys.append(existing)
+            return existing
+        }
         let key = makeKey("language")
-        key.widthAnchor.constraint(equalToConstant: metrics.languageWidth).isActive = true
+        key.widthAnchor.constraint(equalToConstant: metrics.tablet ? 60 : metrics.languageWidth).isActive = true
         return key
     }
 
@@ -932,10 +938,39 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    private func isAlphabetKey(_ value: String) -> Bool {
+        page == 0 && value.utf8.count == 1 && value.first?.isLetter == true
+    }
+
+    // Pinyin consumes lowercase ASCII. Shift in Chinese mode can still format the
+    // composed spelling/English candidate; it does not change the Rime key event.
+    private func letterOutput(_ value: String) -> String {
+        isAlphabetKey(value) && language == .english && shifted ? value.uppercased() : value
+    }
+
+    private func refreshAutoShift(afterLetter: Bool = false) {
+        guard command == nil, language == .english, page == 0, !capsLock, !documentDetached else { return }
+        let upper: Bool
+        switch textDocumentProxy.autocapitalizationType ?? .none {
+        case .allCharacters: upper = true
+        case .words: upper = !afterLetter && (textDocumentProxy.documentContextBeforeInput?.last?.isWhitespace ?? true)
+        case .sentences:
+            // The remote host may not yet have acknowledged our own letter.
+            if afterLetter { upper = false; break }
+            let context = textDocumentProxy.documentContextBeforeInput ?? ""
+            if context.last?.isWhitespace == true {
+                let previous = context.reversed().first { $0.isNewline || !$0.isWhitespace }
+                upper = previous.map { $0.isNewline || ".!?。！？".contains($0) } ?? true
+            } else { upper = context.isEmpty }
+        default: upper = false
+        }
+        if shifted != upper { shifted = upper; updateKeyLegends() }
+    }
+
     private func updateKeyLegends() {
         for key in keys {
-            if page == 0, key.value.count == 1, key.value.first?.isASCII == true, key.value.first?.isLetter == true {
-                let title = shifted ? key.value.uppercased() : key.value
+            if isAlphabetKey(key.value) {
+                let title = letterOutput(key.value)
                 key.label.text = title; key.accessibilityLabel = title
             } else if key.value == "shift" {
                 key.icon.image = UIImage(systemName: capsLock ? "capslock.fill" : shifted ? "shift.fill" : "shift")
@@ -946,12 +981,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateLanguageKey(_ key: KeyControl) {
-        // Localize to the selected typing mode, not the host app or device locale.
-        let locale = Locale(identifier: language == .chinese ? "zh-Hans-CN" : "en-US")
-        let symbol = language == .chinese ? "character.book.closed.zh" : "character.book.closed"
         key.label.text = nil
-        key.icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.Configuration(locale: locale))
-        key.restingIcon = key.icon.image
+        key.languageLegend?.setLanguage(language, animated: key.window != nil)
         key.accessibilityLabel = language == .chinese ? chineseModeName : language.name
         key.accessibilityHint = "Tap to switch to \(language == .chinese ? "English" : chineseModeName). Hold for other keyboards."
     }
@@ -991,11 +1022,10 @@ final class KeyboardViewController: UIInputViewController {
         key.isEnabled = !value.isEmpty
         key.backgroundColor = KeyboardMetrics.keyFill
         key.layer.cornerRadius = metrics.cornerRadius; key.layer.cornerCurve = .continuous
-        key.label.font = ordinary ? metrics.letterFont : .systemFont(ofSize: 18)
+        key.label.font = isAlphabetKey(value) ? metrics.alphabetFont : ordinary ? metrics.letterFont : .systemFont(ofSize: 18)
         key.label.textColor = .label
         key.labelOffset = ordinary ? -1.5 : -1
-        var title = value
-        if ordinary && page == 0 { title = shifted ? value.uppercased() : value }
+        var title = letterOutput(value)
         if value == "space" { title = "" }
         if value == "tab" { key.icon.image = UIImage(systemName: "arrow.right.to.line"); title = "Tab" }
         else if value == "left" || value == "right" { key.icon.image = UIImage(systemName: "arrow.\(value)") }
@@ -1011,7 +1041,11 @@ final class KeyboardViewController: UIInputViewController {
         } else { key.label.text = title }
         key.accessibilityIdentifier = "keyboard.key.\(value)"
         key.accessibilityLabel = value == "space" ? "space" : title; key.accessibilityTraits = .keyboardKey
-        if value == "language" { updateLanguageKey(key) }
+        if value == "language" {
+            let legend = LanguageKeyLegend(frame: key.bounds)
+            key.addSubview(legend); key.languageLegend = legend
+            updateLanguageKey(key)
+        }
         if value == "space" || value == "dictate" {
             key.accessibilityCustomActions = [UIAccessibilityCustomAction(name: value == "dictate" ? "Full keyboard" : "Mini keyboard") { [weak self] _ in
                 self?.setMiniMode(value != "dictate"); return true
@@ -1389,6 +1423,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             return
         }
+        if value != "shift" { lastShift = .distantPast }
         if handleSnippetLiteral(value) { return }
         if !["123", "#+=", "ABC", "shift"].contains(value) {
             snippetRaw.clear(); snippetMatch = nil; snippetReadGeneration = -1
@@ -1441,15 +1476,18 @@ final class KeyboardViewController: UIInputViewController {
             deferredTaps = remainingTaps
             language = language.next
             language.save()
-            page = 0; shifted = false; capsLock = false
-            buildKeys(); renderCandidates()
+            let needsNewPalette = page != 0 || metrics.tablet
+            page = 0; shifted = false; capsLock = false; lastShift = .distantPast
+            refreshAutoShift()
+            if needsNewPalette { buildKeys(preservingLanguageKey: keys.first { $0.value == "language" }) }
+            updateKeyLegends(); renderCandidates()
         case "shift":
             if !pinyin.input.isEmpty { commitSpelling() }
-            if Date().timeIntervalSince(lastShift) < 0.35 { capsLock = true; shifted = true } else { capsLock = false; shifted.toggle() }
+            if !capsLock && Date().timeIntervalSince(lastShift) < 0.35 { capsLock = true; shifted = true } else { capsLock = false; shifted.toggle() }
             lastShift = Date(); updateKeyLegends()
         case "123": setMiniMode(false); page = 1; buildKeys()
         case "#+=": page = 2; buildKeys()
-        case "ABC": page = 0; buildKeys()
+        case "ABC": page = 0; refreshAutoShift(); buildKeys()
         case "globe": resetComposition(); advanceToNextInputMode()
         case "delete":
             if !pinyin.input.isEmpty { sendTyping(.key(0xff08)) }
@@ -1487,7 +1525,7 @@ final class KeyboardViewController: UIInputViewController {
                     compositionUsesMixedTyping = mixedTypingEnabled
                     compositionAutoCorrection = autoCorrectionEnabled
                 }
-                sendTyping(.key(Int32(value.lowercased().utf8.first!)))
+                sendTyping(.key(Int32(letterOutput(value).utf8.first!)))
                 if shifted && !capsLock { shifted = false; updateKeyLegends() }
                 return
             }
@@ -1495,15 +1533,16 @@ final class KeyboardViewController: UIInputViewController {
                 // Commit spelling before punctuation/numbers, preserving input order.
                 deferredTaps.insert(value, at: 0); commitSpelling(); return
             }
-            insertAssistedText(page == 0 && shifted ? value.uppercased() : value)
+            insertAssistedText(letterOutput(value))
             // Complete a punctuation choice before returning to letters, including
             // Chinese punctuation and alternatives selected with a symbol hold.
             if page > 0, !value.isEmpty,
                value.unicodeScalars.allSatisfy({ CharacterSet.punctuationCharacters.contains($0) }) {
                 page = 0; buildKeys()
             }
-            if shifted && !capsLock && page == 0 { shifted = false; updateKeyLegends() }
+            if language == .chinese && shifted && !capsLock && page == 0 { shifted = false; updateKeyLegends() }
         }
+        if value != "shift", language == .english { refreshAutoShift(afterLetter: isAlphabetKey(value)) }
     }
     private func commitSpelling() {
         sendTyping(.english(compositionCase.apply(to: pinyin.input)))
@@ -1749,14 +1788,15 @@ final class KeyboardViewController: UIInputViewController {
             insertingTypedText = true; textDocumentProxy.deleteBackward(); insertingTypedText = false
             renderCandidates(); refreshSnippetMatch(); return true
         }
-        let text = page == 0 && shifted ? value.uppercased() : value
+        let text = letterOutput(value)
         guard value.count == 1, snippetRaw.wantsLiteral(text, at: destination) else { return false }
         snippetMatch = nil; cancelSnippetTask(); snippetReadGeneration = -1
         typingAssistance.clear(); wordEdits.clear()
         snippetRaw.inserted(text, from: destination)
         insertingTypedText = true; textDocumentProxy.insertText(text); insertingTypedText = false
         if page > 0, value == "@" { page = 0; buildKeys() }
-        if shifted && !capsLock { shifted = false; updateKeyLegends() }
+        if language == .chinese && shifted && !capsLock { shifted = false; updateKeyLegends() }
+        refreshAutoShift(afterLetter: isAlphabetKey(value))
         renderCandidates(); refreshSnippetMatch()
         return true
     }
@@ -2387,6 +2427,7 @@ final class KeyboardViewController: UIInputViewController {
 final class KeyControl: UIControl {
     let label = UILabel()
     let icon = UIImageView()
+    var languageLegend: LanguageKeyLegend?
     let quietFeedback = QuietKeyFeedback()
     private var legendHidden = false
     var restingIcon: UIImage?
@@ -2406,6 +2447,7 @@ final class KeyControl: UIControl {
         quietFeedback.setSuppressed(dictationFeedback != nil || isPrimaryAction)
         icon.tintColor = dictationFeedback == nil ? restingInk : .white
         label.textColor = dictationFeedback == nil ? restingInk : .white
+        languageLegend?.setTranslationHighlight(dictationFeedback != nil)
     }
     var value = ""
     var allowsRolloverCommit: Bool { !isEditingSwipe && (value.count == 1 || value == "space" || value == "shift" || isDeleteKey) }

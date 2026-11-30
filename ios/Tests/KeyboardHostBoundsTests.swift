@@ -33,9 +33,9 @@ import CoreText
                 XCTAssertTrue(hit === key || hit?.isDescendant(of: key) == true,
                               "Bottom control remains reachable: \(key.accessibilityIdentifier ?? "")", file: file, line: line)
             }
-            if let key = key as? KeyControl, key.value.count == 1, key.value.first?.isLetter == true {
+            if let key = key as? KeyControl, key.value.count == 1, key.value.first?.isLetter == true, key.value.first?.isASCII == true {
                 let natural = KeyboardMetrics(width: keyboard.view.bounds.width, landscape: keyboard.testingLandscape == true)
-                XCTAssertEqual(key.label.font.pointSize, natural.fontSize, "No smaller text workaround", file: file, line: line)
+                XCTAssertEqual(key.label.font.pointSize, natural.fontSize * 2 / 3, accuracy: 0.001, "Letter ink is independent of the grant", file: file, line: line)
                 XCTAssertGreaterThanOrEqual(rect.height, key.label.font.lineHeight, file: file, line: line)
             }
         }
@@ -86,6 +86,30 @@ import CoreText
         await withCheckedContinuation { c in PinyinEngine.shared.perform(.prepare) { _ in c.resume() } }
         try await body(keyboard, proxy, host)
     }
+    func testBilingualKeyEvidenceAndStableTargets() async throws {
+        try await withHost { keyboard, _, host in
+            layout(keyboard, host: host, width: 452, height: 224, landscape: false)
+            try loadExtensionArtwork(keyboard)
+            let language = try XCTUnwrap(keys(keyboard).compactMap { $0 as? KeyControl }.first { $0.value == "language" })
+            let original = keys(keyboard).map { frame($0, keyboard) }
+            for (mode, title) in [("zh", "q"), ("en", "q"), ("en-shift", "Q")] {
+                if mode == "en" { try tap("language", keyboard) }
+                if mode == "en-shift" { try tap("shift", keyboard) }
+                keyboard.view.layoutIfNeeded()
+                let q = try XCTUnwrap(keys(keyboard).compactMap { $0 as? KeyControl }.first { $0.value == "q" })
+                XCTAssertEqual(q.label.text, title); XCTAssertEqual(q.accessibilityLabel, title)
+                XCTAssertEqual(keys(keyboard).map { frame($0, keyboard) }, original)
+                for x in [CGFloat(2), language.bounds.maxX - 2] {
+                    for y in [CGFloat(2), language.bounds.maxY - 2] {
+                        let p = language.convert(CGPoint(x: x, y: y), to: keyboard.view)
+                        XCTAssertTrue(keyboard.view.hitTest(p, with: nil) === language)
+                    }
+                }
+                try capture(keyboard, host: host, name: "bilingual-452-224-" + mode, style: .light)
+            }
+        }
+    }
+
     func testGrantedHostHeightContainsAllFourRowsAfterUnfoldAndRotate() async throws {
         try await withHost { keyboard, _, host in
             // 655/802 are historical extension-width fixtures; 669/951 are inner
@@ -617,7 +641,8 @@ import CoreText
                 let label = control.label
                 if control.value.count == 1 {
                     let metrics = KeyboardMetrics(width: keyboard.view.bounds.width)
-                    XCTAssertEqual(label.font, metrics.letterFont, id)
+                    let alphabet = control.value.utf8.count == 1 && control.value.first?.isLetter == true
+                    XCTAssertEqual(label.font, alphabet ? metrics.alphabetFont : metrics.letterFont, id)
                     XCTAssertGreaterThanOrEqual(key.bounds.height + 0.001, label.font.lineHeight + 4, id)
                     XCTAssertLessThanOrEqual((text as NSString).size(withAttributes: [.font: label.font!]).width,
                                              label.bounds.width + 0.5, "No width-driven font shrink: \(id)")

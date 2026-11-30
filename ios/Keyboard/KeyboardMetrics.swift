@@ -32,6 +32,8 @@ struct KeyboardMetrics {
     let modeWidth: CGFloat
     /// Phone: 123 and Language are both 1.25 letter keys. Duo keeps its measured widths.
     var languageWidth: CGFloat { arrangement == .phone ? modeWidth : switcherWidth }
+    // The unscaled font still sets symbol ink and historical vertical fitting budgets.
+    var alphabetFont: UIFont { letterFont.withSize(fontSize * 2 / 3) }
     var letterFont: UIFont { UIFont(name: "SFCompact-Regular", size: fontSize) ?? .systemFont(ofSize: fontSize) }
 
     init(width: CGFloat, landscape: Bool = false, mini: Bool = false, tablet: Bool = false) {

@@ -269,9 +269,12 @@ inside the keyboard. Validate phrase ranking and Space commits through the real
 engine, including `wozhidaole` → `我知道了`.
 Typing defaults to explicit Chinese/English modes (2026-11-17). The language key
 sits immediately left of the emoji/system keyboard key in every layout. Its
-`character.book.closed` SF Symbol uses its explicit `.zh` variant for Chinese and
-an en-US image locale for English, using the `withConfiguration:` initializer for
-the current typing mode, independently of the host app/device language (2026-11-19).
+legend keeps 中 lower-left and EN upper-right; emphasis changes on the existing
+hit target, independent of host locale. Preserve the system-picker hold. Only
+alphabetic key ink is reduced to 2/3 of the original SF Compact size; keep the
+original font budget for fitting rows, punctuation and numbers. Chinese keys
+show lowercase Rime input, while explicit Shift can format the resulting spelling
+or English candidate. English legends reflect the actual next direct letter.
 Chinese mode preserves Rime's Chinese order and also offers recognized English.
 English words that cannot be fully segmented into Pinyin lead the first page;
 ambiguous words such as `can` keep Chinese first and offer English second. Use
@@ -318,8 +321,8 @@ turn's proxy output and may apply insertions before marked writes, so a queued
 digit/symbol landed before the spelling ("B03" became "0B3"). Dictation's speech
 language recognition remains independent of this typing mode.
 Settings → Experimental → More English Suggestions optionally favors capitals
-and unconverted Latin spelling in Chinese mode; the language key retains its Chinese
-symbol and describes the mixed mode for VoiceOver. It is off by default, including
+and unconverted Latin spelling in Chinese mode; the language key keeps 中 emphasized
+and describes the mixed mode for VoiceOver. It is off by default, including
 when migrating existing haptic-only settings. English mode remains direct input.
 Store the experiment in shared KeyboardPreferences, retaining haptic strength;
 refresh when the keyboard appears and while visible. Latch the candidate policy

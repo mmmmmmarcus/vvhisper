@@ -87,6 +87,7 @@ targets:
     sources:
       - Tests
       - Keyboard/KeyboardViewController.swift
+      - Keyboard/LanguageKeyLegend.swift
       - Keyboard/KeyboardMetrics.swift
       - Keyboard/KeyboardInputView.swift
       - Keyboard/CandidateButton.swift

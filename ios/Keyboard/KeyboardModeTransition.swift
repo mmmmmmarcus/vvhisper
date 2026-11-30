@@ -108,6 +108,10 @@ struct KeyboardModeAppearance {
         label.textAlignment = .center; label.isHidden = key.label.isHidden; label.alpha = key.label.alpha
         icon.image = key.icon.image; icon.tintColor = key.icon.tintColor; icon.contentMode = .scaleAspectFit; icon.isHidden = key.icon.isHidden
         addSubview(label); addSubview(icon)
+        if let language = key.languageLegend?.language {
+            let legend = LanguageKeyLegend(frame: bounds)
+            legend.setLanguage(language, animated: false); addSubview(legend)
+        }
         isUserInteractionEnabled = false
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

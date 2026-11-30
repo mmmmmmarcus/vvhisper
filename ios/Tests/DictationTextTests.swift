@@ -312,6 +312,7 @@ final class DictationTextTests: XCTestCase {
 /// Only the extension's proxy transport is substituted; editing is not reimplemented.
 @MainActor
 final class TextViewProxy: NSObject, UITextDocumentProxy {
+    var autocapitalizationType: UITextAutocapitalizationType = .none
     var keyboardAppearance: UIKeyboardAppearance = .default
     var textContentType: UITextContentType!
     var keyboardType: UIKeyboardType = .default

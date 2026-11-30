@@ -44,6 +44,89 @@ final class KeyboardLanguageTests: XCTestCase {
         try await body(keyboard, proxy)
     }
 
+    func testEnglishLegendsMatchDirectInputAcrossShiftCapsAndAutoCapitalization() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            let key = try XCTUnwrap(control("keyboard.key.a", in: keyboard) as? KeyControl)
+            @MainActor func typeVisible(_ expected: String) throws {
+                XCTAssertEqual(key.label.text, expected); XCTAssertEqual(key.accessibilityLabel, expected)
+                let before = proxy.editor.text ?? ""
+                try tap("a", in: keyboard)
+                XCTAssertEqual(proxy.editor.text, before + expected)
+            }
+            try tap("shift", in: keyboard); try typeVisible("A"); try typeVisible("a")
+            try tap("shift", in: keyboard); try tap("shift", in: keyboard)
+            try typeVisible("A"); try typeVisible("A")
+            try tap("shift", in: keyboard); try typeVisible("a")
+            for (policy, context, expected): (UITextAutocapitalizationType, String, String) in [
+                (.sentences, "Ready. ", "A"), (.sentences, "Here ", "a"), (.words, "Here ", "A"),
+                (.allCharacters, "word", "A"), (.none, "", "a")
+            ] {
+                proxy.autocapitalizationType = policy; proxy.editor.text = context
+                proxy.editor.selectedRange = NSRange(location: context.utf16.count, length: 0)
+                keyboard.textDidChange(nil); try typeVisible(expected)
+                try typeVisible(policy == .allCharacters ? "A" : "a")
+            }
+        }
+    }
+
+    func testChineseAlwaysLabelsPinyinInLowercaseAndLanguageLegendReversesInPlace() async throws {
+        try await withKeyboard(.chinese) { keyboard, _ in
+            // Drain the ordered Rime startup before testing immediate mode taps.
+            await withCheckedContinuation { c in PinyinEngine.shared.perform(.prepare) { _ in c.resume() } }
+            let key = try XCTUnwrap(control("keyboard.key.language", in: keyboard) as? KeyControl)
+            let legend = try XCTUnwrap(key.languageLegend)
+            XCTAssertFalse(legend.isUserInteractionEnabled); XCTAssertTrue(legend.accessibilityElementsHidden)
+            XCTAssertEqual(key.accessibilityCustomActions?.first?.name, "Next keyboard")
+            try tap("shift", in: keyboard)
+            XCTAssertEqual(control("keyboard.key.a", in: keyboard)?.accessibilityLabel, "a")
+            for target in [KeyboardLanguage.english, .chinese] {
+                try tap("language", in: keyboard)
+                XCTAssertTrue(key === control("keyboard.key.language", in: keyboard)); XCTAssertEqual(legend.language, target)
+                XCTAssertEqual(key.accessibilityLabel, target.name)
+            }
+            legend.setLanguage(.english, animated: true, reduceMotion: true)
+            XCTAssertTrue(controls(in: legend).allSatisfy { $0.layer.animationKeys()?.isEmpty != false })
+        }
+    }
+
+    func testBilingualInkStaysInOppositeCornersAtEveryScale() throws {
+        let legend = LanguageKeyLegend()
+        for size in [CGSize(width: 42, height: 44), CGSize(width: 30, height: 24)] {
+            legend.frame.size = size; legend.layoutIfNeeded()
+            for language in [KeyboardLanguage.chinese, .english] {
+                legend.setLanguage(language, animated: false)
+                let visible = controls(in: legend).compactMap { $0 as? UILabel }.filter { $0.alpha == 1 }
+                XCTAssertEqual(visible.count, 2)
+                let zh = try XCTUnwrap(visible.first { $0.text == "中" }), en = try XCTUnwrap(visible.first { $0.text == "EN" })
+                let z = zh.convert(zh.bounds, to: legend), e = en.convert(en.bounds, to: legend)
+                XCTAssertGreaterThan(z.midY, e.midY); XCTAssertLessThan(z.midX, e.midX)
+                XCTAssertGreaterThanOrEqual(e.minX - z.maxX, 1)
+                for rect in [z, e] { XCTAssertTrue(legend.bounds.insetBy(dx: 1.99, dy: 1.99).contains(rect)) }
+                let ratio = (z.width / zh.bounds.width) / (e.width / en.bounds.width)
+                XCTAssertEqual(ratio, language == .chinese ? 1.5 : 1 / 1.5, accuracy: 0.001)
+            }
+        }
+    }
+
+    func testTabletLetterScaleDoesNotChangeNumbersAndLanguageKeySurvivesPaletteRebuild() async throws {
+        try await withKeyboard(.chinese) { keyboard, _ in
+            keyboard.testingTablet = true; keyboard.testingLandscape = true
+            keyboard.view.frame = CGRect(x: 0, y: 0, width: 1024, height: 370)
+            keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
+            let key = try XCTUnwrap(control("keyboard.key.language", in: keyboard))
+            let metrics = KeyboardMetrics(width: 1024, landscape: true, tablet: true)
+            for language in [KeyboardLanguage.chinese, .english] {
+                XCTAssertEqual(key.accessibilityLabel, language.name)
+                let a = try XCTUnwrap(control("keyboard.key.a", in: keyboard) as? KeyControl)
+                let number = try XCTUnwrap(control("keyboard.key.1", in: keyboard) as? KeyControl)
+                XCTAssertEqual(a.label.font.pointSize, metrics.fontSize * 2 / 3)
+                XCTAssertEqual(number.label.font, metrics.letterFont)
+                try tap("language", in: keyboard)
+                XCTAssertTrue(key === control("keyboard.key.language", in: keyboard))
+            }
+        }
+    }
+
     func testEnglishInsertsDirectlyWithoutChineseCandidatesOrMarkedText() async throws {
         try await withKeyboard(.english) { keyboard, proxy in
             try type("haode wozhidaole hello world meeting", in: keyboard)
@@ -201,7 +284,7 @@ final class KeyboardLanguageTests: XCTestCase {
             try tap("language", in: keyboard)
             let key = try XCTUnwrap(control("keyboard.key.language", in: keyboard) as? KeyControl)
             XCTAssertNil(key.label.text)
-            XCTAssertNotNil(key.icon.image)
+            XCTAssertEqual(key.languageLegend?.language, .chinese)
             XCTAssertEqual(key.accessibilityLabel, "Mixed Chinese and English")
             try type("haode ", in: keyboard)
             try await waitUntil { proxy.editor.text == "haode hello 好的" }
