@@ -71,7 +71,10 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(_ choices: [PinyinCandidates.Candidate], hasMore: Bool, appending: Bool = false) {
+    func show(_ choices: [PinyinCandidates.Candidate], hasMore: Bool, appending: Bool = false, english: Bool = false) {
+        layout.english = english
+        expand.isHidden = english; pull.isEnabled = !english; collection.isScrollEnabled = !english
+        if english { setExpanded(false) }
         let oldCount = candidates.count
         if !appending { generation &+= 1 }
         candidates = choices; self.hasMore = hasMore; loading = false
@@ -105,7 +108,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
     }
 
     func setExpanded(_ expanded: Bool, animated: Bool = false) {
-        let expanded = expanded && !candidates.isEmpty
+        let expanded = expanded && !layout.english && !candidates.isEmpty
         guard isExpanded != expanded else { return }
         finishTransition()
         layoutIfNeeded()
@@ -198,7 +201,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         expand.frame = CGRect(x: max(0, bounds.width - expandWidth), y: 0, width: expandWidth, height: min(bounds.height, max(44, headerHeight)))
         let transform = collection.transform
         collection.transform = .identity
-        collection.frame = CGRect(x: 0, y: 0, width: max(0, bounds.width - expandWidth), height: bounds.height)
+        collection.frame = CGRect(x: 0, y: 0, width: max(0, bounds.width - (layout.english ? 0 : expandWidth)), height: bounds.height)
         collection.transform = transform
         layout.rowHeight = max(38, headerHeight)
         collection.alwaysBounceHorizontal = !isExpanded
@@ -230,7 +233,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! CandidateCell
         let candidate = candidates[indexPath.item]
         let generation = generation
-        cell.configure(candidate, isDefault: indexPath.item == 0, artwork: artworkTransform, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
+        cell.configure(candidate, isDefault: !layout.english && indexPath.item == 0, english: layout.english, separator: indexPath.item > 0, artwork: artworkTransform, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
             guard let self, !self.pending, generation == self.generation,
                   self.candidates.contains(where: { $0.identifier == candidate.identifier && $0.text == candidate.text }) else { return }
             self.onSelect?(candidate)
@@ -267,10 +270,10 @@ private final class CandidateCell: UICollectionViewCell {
     private var button: CandidateButton?
     func clear() { button?.removeFromSuperview(); button = nil }
     override func prepareForReuse() { super.prepareForReuse(); clear() }
-    func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, artwork: CATransform3D,
+    func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, english: Bool, separator: Bool, artwork: CATransform3D,
                    onPress: @escaping () -> Void, select: @escaping () -> Void) {
         button?.removeFromSuperview()
-        let button = CandidateButton(title: candidate.text, identifier: candidate.identifier, isDefault: isDefault)
+        let button = CandidateButton(title: candidate.text, identifier: candidate.identifier, isDefault: isDefault, english: english, separator: separator)
         button.layer.sublayerTransform = artwork
         button.addAction(UIAction { _ in onPress() }, for: .touchDown)
         button.addAction(UIAction { _ in select() }, for: .touchUpInside)
@@ -282,6 +285,7 @@ private final class CandidateCell: UICollectionViewCell {
 /// Variable-width, left-aligned rows. Never stretch short words into equal cells.
 final class CandidateLayout: UICollectionViewLayout {
     var widths: [CGFloat] = []
+    var english = false
     var expanded = false
     var rowHeight: CGFloat = 42
     private var attributes: [UICollectionViewLayoutAttributes] = []
@@ -289,6 +293,15 @@ final class CandidateLayout: UICollectionViewLayout {
     override func prepare() {
         super.prepare()
         guard let collectionView else { return }
+        if english {
+            let width = collectionView.bounds.width / CGFloat(max(1, widths.count))
+            attributes = widths.indices.map { i in
+                let item = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: i, section: 0))
+                item.frame = CGRect(x: width * CGFloat(i), y: 0, width: width, height: rowHeight)
+                return item
+            }
+            size = CGSize(width: collectionView.bounds.width, height: rowHeight); return
+        }
         let available = max(1, collectionView.bounds.width - 4)
         var x: CGFloat = 2, y: CGFloat = 0
         attributes = widths.enumerated().map { index, naturalWidth in

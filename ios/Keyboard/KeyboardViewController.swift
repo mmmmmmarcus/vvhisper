@@ -155,6 +155,22 @@ final class KeyboardViewController: UIInputViewController {
     private let tapFeedback = KeyboardHaptics()
     private let wordEdits = WordEditingSession()
     private let typingAssistance = TypingAssistance()
+    // Empty-header integration: consult after updateHeader, not pinyin.input or
+    // the raw token. A hidden/snippet-owned strip never reserves swipe space.
+    var hasDisplayableEnglishWords: Bool {
+        language == .english && !candidatePanel.isHidden && !visibleCandidates.isEmpty
+    }
+    private var englishTextChanging = false
+    private var englishSelectionChanging = false
+    private var englishNextCase: EnglishLetterCase {
+        if capsLock || (shifted && textDocumentProxy.autocapitalizationType == .allCharacters) { return .uppercase }
+        return shifted ? .initialCapital : .lowercase
+    }
+    private var englishStripAllowed: Bool { page == 0 && englishHeaderAvailable }
+    private var englishHeaderAvailable: Bool {
+        !documentDetached && !isMiniMode && !showingEmoji && !snippetsOpen && snippetMatch == nil &&
+            snippetRaw.token.isEmpty && cursorKey == nil && command == nil && activationRequest == nil && Date() >= errorUntil
+    }
     private var autoCorrectionEnabled = true
     private var smartSpacingEnabled = true
     private var editingSwipeDestination: KeyboardTextDestination?
@@ -230,12 +246,14 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.onSelect = { [weak self] candidate in
             guard let self, !self.typingPending else { return }
             if self.language == .english {
+                guard self.englishStripAllowed, self.hasDisplayableEnglishWords,
+                      !self.englishTextChanging, !self.englishSelectionChanging else { return }
                 self.insertingTypedText = true
                 let accepted = candidate.identifier.hasPrefix("candidate.emoji.")
                     ? self.typingAssistance.acceptEmoji(candidate.text, in: self.textDocumentProxy)
-                    : self.typingAssistance.accept(candidate.text, in: self.textDocumentProxy, spacing: self.smartSpacingEnabled)
+                    : self.typingAssistance.accept(candidate.text, in: self.textDocumentProxy, spacing: self.smartSpacingEnabled, nextCase: self.englishNextCase)
                 self.insertingTypedText = false
-                if accepted { self.playTapFeedback() }
+                if accepted { self.doubleSpace.reset(); self.refreshEnglishShift(); self.playTapFeedback() }
                 self.renderCandidates(); return
             }
             guard self.sameTypingDestination else { return }
@@ -284,7 +302,7 @@ final class KeyboardViewController: UIInputViewController {
         view.addSubview(keyPreview)
         view.addSubview(symbolAlternatives)
         refreshKeyboardAppearance()
-        refreshAutoShift()
+        refreshEnglishShift()
         refreshKeyboardPreferences()
         buildKeys()
         renderCandidates()
@@ -299,9 +317,10 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         documentDetached = false
+        englishTextChanging = false; englishSelectionChanging = false
+        refreshEnglishShift()
         let savedMiniMode = KeyboardLayoutMode.load() == .mini
         if isMiniMode != savedMiniMode { setMiniMode(savedMiniMode, animated: false) }
-        refreshAutoShift()
         keyboardVisible = true
         #if !KEYBOARD_TESTING
         if hasFullAccess { webCapture.attach(to: view) }
@@ -339,41 +358,72 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func textWillChange(_ textInput: UITextInput?) {
         super.textWillChange(textInput)
+        if !insertingTypedText, language == .english, !documentDetached {
+            englishTextChanging = true
+            // The old proxy can still describe the source field until didChange.
+            if hasDisplayableEnglishWords { renderCandidates() }
+        }
         snippetWillChange(textInput)
     }
     override func selectionWillChange(_ textInput: UITextInput?) {
         super.selectionWillChange(textInput)
+        if !insertingTypedText, language == .english, !documentDetached {
+            doubleSpace.reset()
+            englishSelectionChanging = true; typingAssistance.clear(); renderCandidates()
+        }
         snippetWillChange(textInput, selection: true)
     }
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        englishTextChanging = false
         snippetDocumentChanged(textInput)
         guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else { return }
         refreshKeyboardAppearance()
         for key in keys where key.value == "return" { updateReturnKey(key) }
         if !insertingTypedText { pasteGeneration += 1 }
         if !insertingTypedText { wordEdits.observe(textDocumentProxy) }
-        if !insertingTypedText { typingAssistance.observe(textDocumentProxy); if language == .english { renderCandidates() } }
+        if !insertingTypedText, language == .english { refreshEnglishShift(); renderCandidates() }
         cancelSymbolsIfDestinationChanged()
         cancelDeletionIfDestinationChanged()
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Text field changed. Dictation cancelled.") }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
-        refreshAutoShift()
     }
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        englishSelectionChanging = false
         snippetDocumentChanged(textInput, selection: true)
         guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else { return }
         if !insertingTypedText { pasteGeneration += 1 }
         if !insertingTypedText { wordEdits.observe(textDocumentProxy) }
-        if !insertingTypedText { typingAssistance.observe(textDocumentProxy); if language == .english { renderCandidates() } }
+        if !insertingTypedText, language == .english { refreshEnglishShift(); renderCandidates() }
         cancelSymbolsIfDestinationChanged()
         cancelDeletionIfDestinationChanged()
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Cursor moved. Dictation cancelled.") }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
-        refreshAutoShift()
+    }
+    /// Respect the host trait independently of the UI language. A manual Shift
+    /// lasts until input; caps lock remains explicit. Never infer sentence case
+    /// from hidden context in an identifier/password field.
+    private func refreshEnglishShift(afterLetter: Bool = false) {
+        guard language == .english, !documentDetached, command == nil, page == 0, !capsLock else { return }
+        let proxy = textDocumentProxy
+        let before = proxy.documentContextBeforeInput
+        var next = false
+        if TypingAssistance.isProseField(proxy), before != nil || !proxy.hasText {
+            let context = before ?? ""
+            switch proxy.autocapitalizationType ?? .sentences {
+            case .allCharacters: next = true
+            case .words: next = !afterLetter && (context.last?.isWhitespace ?? true)
+            case .sentences:
+                let boundary = context.last(where: { $0.isNewline || !$0.isWhitespace })
+                next = !afterLetter && (context.isEmpty || (context.last?.isWhitespace == true &&
+                    (boundary.map { $0.isNewline || ".!?。！？".contains($0) } ?? true)))
+            default: break
+            }
+        }
+        if shifted != next { shifted = next; updateKeyLegends() }
     }
     private var sameDestination: Bool {
         dictationText?.matches(textDocumentProxy) == true
@@ -893,6 +943,16 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeader() {
+        // Hidden modes discard English ownership. Returning to letters cannot
+        // resurrect an old candidate or a pending tap from the prior header.
+        if language == .english, !englishStripAllowed {
+            if page > 0 && englishHeaderAvailable {
+                typingAssistance.dismissWordsForSymbols()
+            } else { typingAssistance.clear() }
+            if !visibleCandidates.isEmpty {
+                visibleCandidates = []; candidatePanel.show([], hasMore: false, english: true)
+            }
+        }
         let oldGeometry = [snippetStrip.isHidden, candidatePanel.isHidden, candidatePanel.isExpanded, helperScroll.isHidden]
         let voiceVisible = command != nil || activationRequest != nil || Date() < errorUntil
         setRecordingAppearance(command?.phase == .recording, voiceVisible: voiceVisible)
@@ -946,25 +1006,6 @@ final class KeyboardViewController: UIInputViewController {
     // composed spelling/English candidate; it does not change the Rime key event.
     private func letterOutput(_ value: String) -> String {
         isAlphabetKey(value) && language == .english && shifted ? value.uppercased() : value
-    }
-
-    private func refreshAutoShift(afterLetter: Bool = false) {
-        guard command == nil, language == .english, page == 0, !capsLock, !documentDetached else { return }
-        let upper: Bool
-        switch textDocumentProxy.autocapitalizationType ?? .none {
-        case .allCharacters: upper = true
-        case .words: upper = !afterLetter && (textDocumentProxy.documentContextBeforeInput?.last?.isWhitespace ?? true)
-        case .sentences:
-            // The remote host may not yet have acknowledged our own letter.
-            if afterLetter { upper = false; break }
-            let context = textDocumentProxy.documentContextBeforeInput ?? ""
-            if context.last?.isWhitespace == true {
-                let previous = context.reversed().first { $0.isNewline || !$0.isWhitespace }
-                upper = previous.map { $0.isNewline || ".!?。！？".contains($0) } ?? true
-            } else { upper = context.isEmpty }
-        default: upper = false
-        }
-        if shifted != upper { shifted = upper; updateKeyLegends() }
     }
 
     private func updateKeyLegends() {
@@ -1456,7 +1497,8 @@ final class KeyboardViewController: UIInputViewController {
             if changed && !miniDelete {
                 if editing == .lineBreak { playHoldFeedback() } else { playTapFeedback() }
             }
-            updateHeader(); return
+            if language == .english { refreshEnglishShift(); renderCandidates() } else { updateHeader() }
+            return
         }
         switch value {
         case "kaomoji", "emoji":
@@ -1476,25 +1518,28 @@ final class KeyboardViewController: UIInputViewController {
             deferredTaps = remainingTaps
             language = language.next
             language.save()
+            englishTextChanging = false; englishSelectionChanging = false
             let needsNewPalette = page != 0 || metrics.tablet
             page = 0; shifted = false; capsLock = false; lastShift = .distantPast
-            refreshAutoShift()
+            refreshEnglishShift()
             if needsNewPalette { buildKeys(preservingLanguageKey: keys.first { $0.value == "language" }) }
             updateKeyLegends(); renderCandidates()
         case "shift":
             if !pinyin.input.isEmpty { commitSpelling() }
             if !capsLock && Date().timeIntervalSince(lastShift) < 0.35 { capsLock = true; shifted = true } else { capsLock = false; shifted.toggle() }
-            lastShift = Date(); updateKeyLegends()
+            lastShift = Date(); updateKeyLegends(); if language == .english { renderCandidates() }
         case "123": setMiniMode(false); page = 1; buildKeys()
         case "#+=": page = 2; buildKeys()
-        case "ABC": page = 0; refreshAutoShift(); buildKeys()
+        case "ABC": page = 0; refreshEnglishShift(); buildKeys()
         case "globe": resetComposition(); advanceToNextInputMode()
         case "delete":
             if !pinyin.input.isEmpty { sendTyping(.key(0xff08)) }
             else {
                 insertingTypedText = true
-                if language == .english { typingAssistance.delete(in: textDocumentProxy, correction: autoCorrectionEnabled); renderCandidates() }
-                else { textDocumentProxy.deleteBackward() }
+                if language == .english, !englishTextChanging, !englishSelectionChanging {
+                    typingAssistance.delete(in: textDocumentProxy, correction: autoCorrectionEnabled)
+                    refreshEnglishShift(); renderCandidates()
+                } else { typingAssistance.clear(); textDocumentProxy.deleteBackward() }
                 if deleteDestination != nil { deleteDestination = KeyboardTextDestination(textDocumentProxy) }
                 insertingTypedText = false
             }
@@ -1505,9 +1550,10 @@ final class KeyboardViewController: UIInputViewController {
             }
             else {
                 insertingTypedText = true
+                if englishTextChanging || englishSelectionChanging { doubleSpace.reset() }
                 let replaced = doubleSpace.replaceIfMatching(in: textDocumentProxy, language: language)
                 insertingTypedText = false
-                if replaced { typingAssistance.clear(); renderCandidates() }
+                if replaced { typingAssistance.clear(); refreshEnglishShift(); renderCandidates() }
                 else { insertAssistedText(" "); doubleSpace.remember(in: textDocumentProxy) }
             }
         case "tab": insertAssistedText("\t")
@@ -1538,11 +1584,11 @@ final class KeyboardViewController: UIInputViewController {
             // Chinese punctuation and alternatives selected with a symbol hold.
             if page > 0, !value.isEmpty,
                value.unicodeScalars.allSatisfy({ CharacterSet.punctuationCharacters.contains($0) }) {
-                page = 0; buildKeys()
+                page = 0; refreshEnglishShift(); buildKeys()
             }
             if language == .chinese && shifted && !capsLock && page == 0 { shifted = false; updateKeyLegends() }
         }
-        if value != "shift", language == .english { refreshAutoShift(afterLetter: isAlphabetKey(value)) }
+        if value != "shift", language == .english { refreshEnglishShift(afterLetter: isAlphabetKey(value)) }
     }
     private func commitSpelling() {
         sendTyping(.english(compositionCase.apply(to: pinyin.input)))
@@ -1550,9 +1596,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func insertAssistedText(_ text: String) {
         insertingTypedText = true
-        if language == .english {
-            typingAssistance.insert(text, into: textDocumentProxy, correction: autoCorrectionEnabled, spacing: smartSpacingEnabled)
-        } else { textDocumentProxy.insertText(text) }
+        if language == .english && !englishTextChanging && !englishSelectionChanging {
+            typingAssistance.insert(text, into: textDocumentProxy, correction: autoCorrectionEnabled, spacing: smartSpacingEnabled,
+                                    uppercase: capsLock || textDocumentProxy.autocapitalizationType == .allCharacters)
+            refreshEnglishShift()
+        } else { typingAssistance.clear(); textDocumentProxy.insertText(text) }
         insertingTypedText = false
         renderCandidates()
     }
@@ -1647,35 +1695,38 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func renderCandidates() {
-        if language != .chinese {
-            let choices = typingAssistance.suggestions
-            visibleCandidates = choices.isEmpty ? [] : (choices + [typingAssistance.word]).enumerated().map {
-                PinyinCandidates.Candidate(text: $0.element, identifier: "candidate.typing.\($0.offset)", action: .english($0.element))
+        var emojis: [String] = []
+        if language == .english {
+            visibleCandidates = []
+            if englishStripAllowed, !englishTextChanging, !englishSelectionChanging {
+                typingAssistance.observe(textDocumentProxy)
+                emojis = EmojiCatalog.suggestions(for: [typingAssistance.word])
+                let choices = typingAssistance.displayWords(in: textDocumentProxy, nextCase: englishNextCase, hasEmoji: !emojis.isEmpty)
+                visibleCandidates = choices.enumerated().map {
+                    .init(text: $0.element, identifier: "candidate.typing.\($0.offset)", action: .english($0.element))
+                }
+                if choices.isEmpty { emojis = [] }
             }
-        }
-        else {
+        } else {
             visibleCandidates = bilingualProvider.choices(for: pinyin, letterCase: compositionCase,
                 policy: compositionUsesMixedTyping ? .experimental : .conservative, correctEnglish: compositionAutoCorrection)
+            if !pinyin.input.isEmpty { emojis = EmojiCatalog.suggestions(for: [pinyin.input] + Array(visibleCandidates.prefix(5).map(\.text))) }
         }
-        let emojiQueries = language == .english ? [typingAssistance.word]
-            : (pinyin.input.isEmpty ? [] : [pinyin.input] + Array(visibleCandidates.prefix(5).map(\.text)))
-        let emojis = EmojiCatalog.suggestions(for: emojiQueries)
         if !emojis.isEmpty {
-            // Emoji is an explicit choice; preserve word correction and Space's default.
-            if visibleCandidates.isEmpty, language == .english, !typingAssistance.word.isEmpty {
-                visibleCandidates = [.init(text: typingAssistance.word, identifier: "candidate.typing.original", action: .english(typingAssistance.word))]
-            }
+            // Reserve a slot for the best spelling/completion as well as emoji.
+            if language == .english { emojis = Array(emojis.prefix(visibleCandidates.count > 1 ? 1 : 2)) }
             let choices = emojis.enumerated().map { index, glyph in
                 PinyinCandidates.Candidate(text: glyph, identifier: "candidate.emoji.\(index)", action: .english(glyph))
             }
             visibleCandidates.insert(contentsOf: choices, at: min(1, visibleCandidates.count))
+            if language == .english { visibleCandidates = Array(visibleCandidates.prefix(3)) }
         }
         candidateListGeneration &+= 1; candidateFetchPending = false
         nextCandidateOffset = pinyin.candidateOffset + pinyin.candidates.count
         hasMoreCandidates = !pinyin.isLastPage && !pinyin.input.isEmpty
         candidatePanel.setPending(typingPending)
         updateHeader()
-        candidatePanel.show(visibleCandidates, hasMore: hasMoreCandidates)
+        candidatePanel.show(visibleCandidates, hasMore: hasMoreCandidates, english: language == .english)
     }
 
     private func loadMoreCandidates() {
@@ -1796,7 +1847,7 @@ final class KeyboardViewController: UIInputViewController {
         insertingTypedText = true; textDocumentProxy.insertText(text); insertingTypedText = false
         if page > 0, value == "@" { page = 0; buildKeys() }
         if language == .chinese && shifted && !capsLock { shifted = false; updateKeyLegends() }
-        refreshAutoShift(afterLetter: isAlphabetKey(value))
+        refreshEnglishShift(afterLetter: isAlphabetKey(value))
         renderCandidates(); refreshSnippetMatch()
         return true
     }

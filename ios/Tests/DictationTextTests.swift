@@ -313,6 +313,10 @@ final class DictationTextTests: XCTestCase {
 @MainActor
 final class TextViewProxy: NSObject, UITextDocumentProxy {
     var autocapitalizationType: UITextAutocapitalizationType = .none
+    var autocorrectionType: UITextAutocorrectionType = .default
+    var spellCheckingType: UITextSpellCheckingType = .default
+    var inlinePredictionType: UITextInlinePredictionType = .default
+    var isSecureTextEntry = false
     var keyboardAppearance: UIKeyboardAppearance = .default
     var textContentType: UITextContentType!
     var keyboardType: UIKeyboardType = .default

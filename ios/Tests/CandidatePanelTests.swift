@@ -95,6 +95,19 @@ final class CandidatePanelTests: XCTestCase {
         XCTAssertEqual(selections, words + words + words)
     }
 
+    func testEnglishUsesEqualSlotsWithoutExpansionOrImplicitSpaceSelection() throws {
+        let panel = CandidatePanel(frame: CGRect(x: 0, y: 0, width: 330, height: 42))
+        panel.show(["hel", "hello", "help"].map { .init(text: $0, identifier: $0, action: .english($0)) }, hasMore: false, english: true)
+        panel.layoutIfNeeded(); panel.setExpanded(true); XCTAssertFalse(panel.isExpanded)
+        let list = try XCTUnwrap(descendants(panel).compactMap { $0 as? UICollectionView }.first)
+        XCTAssertEqual(list.frame.width, 330); XCTAssertFalse(list.isScrollEnabled)
+        for i in 0..<3 {
+            let rect = try XCTUnwrap(list.layoutAttributesForItem(at: .init(item: i, section: 0))).frame
+            XCTAssertEqual(rect.width, 110); XCTAssertEqual(rect.minX, CGFloat(i) * 110)
+        }
+        XCTAssertTrue(try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "candidate.expand" }).isHidden)
+        XCTAssertFalse(try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "hel" }).accessibilityTraits.contains(.selected))
+    }
     private func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
     private func waitUntil(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(5)

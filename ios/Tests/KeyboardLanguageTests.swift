@@ -143,13 +143,14 @@ final class KeyboardLanguageTests: XCTestCase {
         }
     }
 
-    func testEnglishCorrectionCandidateSpaceUndoAndSettingThroughKeyboard() async throws {
+    func testEnglishCorrectionIsExplicitAndSpaceKeepsTypedToken() async throws {
         try await withKeyboard(.english) { keyboard, proxy in
             try type("teh", in: keyboard)
-            XCTAssertEqual(control("candidate.typing.0", in: keyboard)?.accessibilityLabel, "the")
-            XCTAssertTrue(control("candidate.typing.0", in: keyboard)?.accessibilityTraits.contains(.selected) == true)
+            XCTAssertEqual(control("candidate.typing.0", in: keyboard)?.accessibilityLabel, "teh")
+            XCTAssertEqual(control("candidate.typing.1", in: keyboard)?.accessibilityLabel, "the")
+            XCTAssertFalse(control("candidate.typing.0", in: keyboard)?.accessibilityTraits.contains(.selected) == true)
             try tap("space", in: keyboard)
-            XCTAssertEqual(proxy.editor.text, "the ")
+            XCTAssertEqual(proxy.editor.text, "teh ")
             try tap("delete", in: keyboard)
             XCTAssertEqual(proxy.editor.text, "teh")
             try tap("space", in: keyboard)
@@ -164,7 +165,7 @@ final class KeyboardLanguageTests: XCTestCase {
     func testEnglishCandidateTapReplacesOwnedWordAndKeepsTyping() async throws {
         try await withKeyboard(.english) { keyboard, proxy in
             try type("recieve", in: keyboard)
-            let candidate = try XCTUnwrap(control("candidate.typing.0", in: keyboard) as? UIControl)
+            let candidate = try XCTUnwrap(control("candidate.typing.1", in: keyboard) as? UIControl)
             candidate.sendActions(for: .touchUpInside)
             XCTAssertEqual(proxy.editor.text, "receive ")
             try type("hello", in: keyboard)
@@ -172,6 +173,46 @@ final class KeyboardLanguageTests: XCTestCase {
         }
     }
 
+    func testEnglishHeaderOwnershipAndStaleButtonAcrossTransitions() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+            try type("hel", in: keyboard); XCTAssertTrue(keyboard.hasDisplayableEnglishWords)
+            let held = try XCTUnwrap(control("candidate.typing.1", in: keyboard) as? UIControl)
+            try tap("123", in: keyboard); XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+            try tap("ABC", in: keyboard); held.sendActions(for: .touchUpInside)
+            XCTAssertEqual(proxy.editor.text, "hel"); XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+            try type(" good ", in: keyboard); XCTAssertTrue(keyboard.hasDisplayableEnglishWords)
+            XCTAssertEqual(control("candidate.typing.0", in: keyboard)?.accessibilityLabel, "morning")
+            try tap("language", in: keyboard); XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+            try tap("language", in: keyboard); XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+        }
+    }
+    func testTapCannotUseOldContextBetweenSelectionOrTextCallbacks() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            keyboard.testingFullAccess = false
+            for selection in [false, true] {
+                try type("teh", in: keyboard)
+                let held = try XCTUnwrap(control("candidate.typing.1", in: keyboard) as? UIControl)
+                if selection { keyboard.selectionWillChange(nil) } else { keyboard.textWillChange(nil) }
+                XCTAssertFalse(keyboard.hasDisplayableEnglishWords); held.sendActions(for: .touchUpInside)
+                XCTAssertTrue(proxy.editor.text.hasSuffix("teh")); XCTAssertEqual(proxy.backspaces, 0)
+                if selection { keyboard.selectionDidChange(nil) } else { keyboard.textDidChange(nil) }
+                try tap("space", in: keyboard)
+            }
+        }
+    }
+    func testEnglishRespectsHostCapitalizationAndLiteralFields() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            proxy.autocapitalizationType = .words; keyboard.textDidChange(nil)
+            try type("hel good ", in: keyboard); XCTAssertEqual(proxy.editor.text, "Hel Good ")
+            XCTAssertEqual(control("candidate.typing.0", in: keyboard)?.accessibilityLabel, "Morning")
+            proxy.autocapitalizationType = .allCharacters; keyboard.textDidChange(nil)
+            try type("hel ", in: keyboard); XCTAssertEqual(proxy.editor.text, "Hel Good HEL ")
+            proxy.keyboardType = .emailAddress; keyboard.textDidChange(nil)
+            try type("hel", in: keyboard); XCTAssertEqual(proxy.editor.text, "Hel Good HEL hel")
+            XCTAssertFalse(keyboard.hasDisplayableEnglishWords)
+        }
+    }
     func testChineseInlineCompositionAndSpaceCommitRemainChinese() async throws {
         try await withKeyboard(.chinese) { keyboard, proxy in
             try type("wozhidaole", in: keyboard)

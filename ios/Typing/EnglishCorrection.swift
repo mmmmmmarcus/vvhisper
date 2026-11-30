@@ -1,7 +1,7 @@
 import UIKit
 
-/// Bounded, offline spelling checks. Unknown words stay literal unless the first
-/// dictionary guess is a very close spelling. Nothing is learned, logged or sent.
+/// Bounded, offline checks; propose only close spellings. Nothing is learned,
+/// logged or sent. Choosing a proposal in English mode is always explicit.
 @MainActor final class EnglishCorrection {
     private let checker: UITextChecker
     private static let knownWords: Set<String> = {
@@ -40,6 +40,55 @@ import UIKit
         }.prefix(2)).map(matchCase)
     }
 
+    // Keep the first page useful even on devices without downloaded dictionaries.
+    // This small ranking is a fallback, not user history or a learned lexicon.
+    private static let frequent = """
+        the that this thanks thank they there their these hello help here how have happy you your yes yesterday
+        please people possible good going great morning meeting meet tomorrow today tonight time work world
+        would with will want when what where which who could can call come for from friend fine about again
+        after also and answer because before back been need next never one only our out really right sure
+        should something sorry some send see she still start take talk then think together very welcome well
+        were without wonderful
+        """.split(whereSeparator: \.isWhitespace).map(String.init)
+    private static let bundled = knownWords.sorted()
+
+    func alternatives(for word: String, spelling: Bool, completion: Bool, uppercase: Bool) -> [String] {
+        let lower = word.lowercased()
+        guard !lower.isEmpty, lower.count <= 32,
+              word == lower || word == lower.prefix(1).uppercased() + lower.dropFirst() || word == word.uppercased() else { return [] }
+        let casing: EnglishLetterCase = uppercase || (word.count > 1 && word == word.uppercased()) ? .uppercase
+            : word.first?.isUppercase == true ? .initialCapital : .lowercase
+        var seen = Set([lower]), result: [String] = []
+        func add(_ value: String) {
+            guard seen.insert(value.lowercased()).inserted else { return }
+            result.append(casing.apply(to: value))
+        }
+        // For a partial word, keep at least one slot for a completion. Many real
+        // prefixes are also one edit away from unrelated dictionary entries.
+        let guesses = spelling ? suggestions(for: word) : []
+        let commonSlip = Self.slips[lower] != nil || lower == "im"
+        if commonSlip, let first = guesses.first { add(first) }
+        if completion {
+            func addCompletions(_ words: [String]) {
+                for entry in words {
+                    guard result.count < 2 else { break }
+                    guard entry.count <= 40, entry.lowercased().hasPrefix(lower),
+                          entry.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "'") }) else { continue }
+                    add(entry)
+                    if !commonSlip, let first = guesses.first, result.count == 1 { add(first) }
+                }
+            }
+            addCompletions(Self.frequent)
+            if result.count < 2 {
+                let range = NSRange(location: 0, length: lower.utf16.count)
+                addCompletions(checker.completions(forPartialWordRange: range, in: lower, language: "en_US") ?? [])
+                addCompletions(Self.bundled)
+            }
+        }
+        for guess in guesses where result.count < 2 { add(guess) }
+        return result
+    }
+
     /// One insertion, omission, substitution or adjacent transposition.
     static func isClose(_ source: String, _ target: String) -> Bool {
         let a = Array(source), b = Array(target)
@@ -62,132 +111,5 @@ import UIKit
             else { skipped = true }
         }
         return index == shorter.count
-    }
-}
-
-/// Own only the word entered by this keyboard. All replacement/undo operations
-/// require the same document, caret and surrounding text; a delayed proxy reply
-/// can suppress assistance but must never eat or delay an ordinary keypress.
-@MainActor final class TypingAssistance {
-    private let corrector: EnglishCorrection
-    private(set) var word = ""
-    private(set) var suggestions: [String] = []
-    private var expected: KeyboardTextDestination?
-    private var undo: (original: String, replacement: String)?
-    private var ownedSpace = false
-    private var automaticSpace = false
-    private var rejected = false
-    init(corrector: EnglishCorrection? = nil) { self.corrector = corrector ?? EnglishCorrection() }
-
-    func clear() { word = ""; suggestions = []; expected = nil; undo = nil; ownedSpace = false; automaticSpace = false; rejected = false }
-    func observe(_ proxy: UITextDocumentProxy) {
-        if let expected, expected != KeyboardTextDestination(proxy) { clear() }
-    }
-    private func available(_ proxy: UITextDocumentProxy) -> Bool {
-        guard proxy.autocorrectionType != .no, proxy.isSecureTextEntry != true,
-              proxy.selectedText?.isEmpty != false,
-              proxy.documentContextBeforeInput != nil || proxy.documentContextAfterInput != nil || !proxy.hasText else { return false }
-        if [.URL, .emailAddress, .numberPad, .phonePad, .decimalPad, .asciiCapableNumberPad].contains(proxy.keyboardType ?? .default) { return false }
-        if let content = proxy.textContentType, [UITextContentType.password, .newPassword, .oneTimeCode, .emailAddress, .URL, .username].contains(content) { return false }
-        return true
-    }
-    func insert(_ text: String, into proxy: UITextDocumentProxy, correction: Bool, spacing: Bool) {
-        observe(proxy)
-        guard available(proxy) else { clear(); proxy.insertText(text); return }
-        let before = proxy.documentContextBeforeInput ?? "", after = proxy.documentContextAfterInput ?? ""
-        if spacing && automaticSpace && text == " " && before.hasSuffix(" ") {
-            automaticSpace = false; return
-        }
-        let letter = text.count == 1 && text.first!.isASCII && text.first!.isLetter
-        if letter || (text == "'" && !word.isEmpty) {
-            undo = nil
-            if word.isEmpty {
-                // Do not claim a fragment in a word, URL, handle or code token.
-                let token = before.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? ""
-                let blocked = token.contains("@") || token.contains("/") || token.contains("_") || token.contains(".")
-                if blocked || before.last.map({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "'") }) == true || after.first?.isLetter == true {
-                    clear(); proxy.insertText(text); return
-                }
-                if spacing, before.last.map(Self.isHan) == true { proxy.insertText(" ") }
-            }
-            proxy.insertText(text); word += text; ownedSpace = false; automaticSpace = false
-            if word.count > 32 { clear(); return }
-            suggestions = correction && !rejected ? corrector.suggestions(for: word) : []
-            expected = KeyboardTextDestination(proxy)
-            // With delayed acknowledgement do not claim text that is not yet there.
-            if expected?.before?.hasSuffix(word) != true { clear() }
-            return
-        }
-        let boundary = text == " " || text == "\n" || ".,!?;:".contains(text) && text.count == 1
-        let original = word
-        let replacement = boundary && correction && !rejected ? suggestions.first ?? word : word
-        var changed = false
-        if !word.isEmpty, replacement != word, before.hasSuffix(word), after.first?.isLetter != true {
-            changed = replace(word, with: replacement, in: proxy)
-        }
-        let punctuation = text.count == 1 && ".,!?;:".contains(text)
-        if spacing && ownedSpace && (punctuation || text == "\n") && before.hasSuffix(" ") { proxy.deleteBackward() }
-        // A directly typed dot may start a domain, path or decimal. Add a space
-        // there only when replacing our own trailing space after a finished word.
-        let space = spacing && punctuation && (text != "." || ownedSpace) &&
-            (before.last?.isLetter == true || ownedSpace) && (after.isEmpty || after.first?.isWhitespace == true)
-        let insertion = text + (space && after.first?.isWhitespace != true ? " " : "")
-        proxy.insertText(insertion)
-        word = ""; suggestions = []; rejected = false
-        ownedSpace = spacing && (text == " " || insertion.hasSuffix(" "))
-        automaticSpace = space && insertion.hasSuffix(" ")
-        expected = KeyboardTextDestination(proxy)
-        undo = changed ? (original, replacement + insertion) : nil
-        if undo != nil && expected?.before?.hasSuffix(replacement + insertion) != true { clear() }
-    }
-    @discardableResult func acceptEmoji(_ choice: String, in proxy: UITextDocumentProxy) -> Bool {
-        observe(proxy)
-        guard available(proxy), !word.isEmpty,
-              EmojiCatalog.suggestions(for: [word]).contains(choice),
-              proxy.documentContextBeforeInput?.hasSuffix(word) == true,
-              replace(word, with: choice, in: proxy) else { return false }
-        clear(); expected = KeyboardTextDestination(proxy)
-        return true
-    }
-    @discardableResult func accept(_ choice: String, in proxy: UITextDocumentProxy, spacing: Bool) -> Bool {
-        observe(proxy)
-        guard available(proxy), !word.isEmpty, choice == word || suggestions.contains(choice),
-              proxy.documentContextBeforeInput?.hasSuffix(word) == true else { return false }
-        let original = word
-        let suffix = spacing && (proxy.documentContextAfterInput ?? "").isEmpty ? " " : ""
-        guard replace(word, with: choice + suffix, in: proxy) else { return false }
-        clear(); expected = KeyboardTextDestination(proxy); ownedSpace = !suffix.isEmpty
-        automaticSpace = !suffix.isEmpty
-        if suffix.isEmpty { word = choice; rejected = true }
-        else if original != choice { undo = (original, choice + suffix) }
-        return true
-    }
-    func delete(in proxy: UITextDocumentProxy, correction: Bool = true) {
-        observe(proxy)
-        guard available(proxy) else { clear(); proxy.deleteBackward(); return }
-        if available(proxy), let undo, proxy.documentContextBeforeInput?.hasSuffix(undo.replacement) == true {
-            let original = undo.original
-            if replace(undo.replacement, with: original, in: proxy) {
-                clear(); word = original; rejected = true; expected = KeyboardTextDestination(proxy); return
-            }
-        }
-        undo = nil; ownedSpace = false; automaticSpace = false
-        proxy.deleteBackward()
-        if !word.isEmpty { word.removeLast(); suggestions = rejected || !correction ? [] : corrector.suggestions(for: word) }
-        expected = KeyboardTextDestination(proxy)
-        if !word.isEmpty && expected?.before?.hasSuffix(word) != true { clear() }
-    }
-    private func replace(_ old: String, with new: String, in proxy: UITextDocumentProxy) -> Bool {
-        let id = KeyboardDocumentIdentity.snapshot(proxy)
-        guard proxy.selectedText?.isEmpty != false, proxy.documentContextBeforeInput?.hasSuffix(old) == true else { return false }
-        for _ in old {
-            guard KeyboardDocumentIdentity.snapshot(proxy) == id else { clear(); return false }
-            proxy.deleteBackward()
-        }
-        guard KeyboardDocumentIdentity.snapshot(proxy) == id else { clear(); return false }
-        proxy.insertText(new); return true
-    }
-    static func isHan(_ character: Character) -> Bool {
-        character.unicodeScalars.contains { (0x3400...0x9fff).contains($0.value) || (0x20000...0x323af).contains($0.value) }
     }
 }

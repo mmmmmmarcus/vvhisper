@@ -280,14 +280,21 @@ English words that cannot be fully segmented into Pinyin lead the first page;
 ambiguous words such as `can` keep Chinese first and offer English second. Use
 local UIKit recognition plus the bundled English hints, with at most two prefix
 completions for non-Pinyin spelling. Do not promote raw Pinyin or capitals alone.
-English inserts directly without Pinyin composition. Typing assistance (2026-11-19)
-offers local spelling suggestions and corrects close misspellings at word boundaries.
-Own only the currently typed word: never rewrite pasted/dictated text or a different
-field/caret. Immediately pressing Delete restores an automatic correction and rejects
-it for this word. Suppress assistance in secure, URL, email, numeric, username and
-one-time-code fields, with host autocorrection off, hidden context or a selection.
-Preserve bundled product terms, complete Pinyin and all-caps/mixed-case tokens.
-English Auto-Correction and Smart Spacing default on under Typing Assistance.
+English inserts directly without Pinyin composition. Show at most three equal English
+slots: the owned token plus useful local spelling/completions or emoji; after an
+owned word and Space, a few offline continuations where available. Leave the
+strip empty on blank fields and when the literal alone would be a non-action.
+Candidates (including corrections and next words) require an explicit tap. Space,
+punctuation and Return never rewrite ignored English proposals. Immediate Delete
+can restore a tapped correction. Suppress assistance in secure, URL, email,
+numeric, username and one-time-code fields, with host autocorrection off, hidden
+context or a selection. Do not claim pasted/dictated text or a different caret.
+English Word Suggestions (the existing autoCorrectionEnabled preference) and
+Smart Spacing default on. The English list has no default or expand chevron.
+KeyboardViewController.hasDisplayableEnglishWords describes the rendered English
+list, not merely the existence of a token: check after candidatePanel.isHidden is
+updated. Snippet ownership wins at @ before English handles a letter; the
+empty-header gesture must exclude displayed English words and active snippets.
 Spacing applies to selected English candidates and English punctuation, consumes a
 redundant Space after an automatic one, and removes only an owned preceding space.
 A directly typed dot does not add a space (domains/decimals). No spaces between Han
@@ -327,7 +334,7 @@ when migrating existing haptic-only settings. English mode remains direct input.
 Store the experiment in shared KeyboardPreferences, retaining haptic strength;
 refresh when the keyboard appears and while visible. Latch the candidate policy
 for each composition so preference changes cannot rerank an unfinished word or
-change its Space action. Space always accepts the highlighted first candidate.
+change its Space action. In Chinese composition Space accepts the highlighted first candidate.
 Missing system spell-check data must not classify every Pinyin phrase as English.
 Haptics has independent Strength and Sharpness controls in 1% steps, with fine
 steppers and Test Tap. Preserve old strength values and default missing sharpness

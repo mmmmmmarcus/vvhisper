@@ -11,13 +11,13 @@ final class TypingSettingsViewController: UITableViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 2 }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        "English corrections apply when you finish a word. Press Delete immediately to restore your spelling. Smart Spacing adds a space after English punctuation and selected English candidates. Chinese Pinyin also tolerates mistyped letters when offering candidates. All typing assistance works on this device."
+        "Tap an English suggestion to use it. Space keeps what you typed. Smart Spacing adds a space after English punctuation and selected English candidates. Chinese Pinyin also tolerates mistyped letters when offering candidates. All typing assistance works on this device."
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let preferences = load(), cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         let toggle = UISwitch(); toggle.tag = indexPath.row
         toggle.isOn = indexPath.row == 0 ? preferences.autoCorrectionEnabled : preferences.smartSpacingEnabled
-        let label = indexPath.row == 0 ? "English Auto-Correction" : "Smart Spacing"
+        let label = indexPath.row == 0 ? "English Word Suggestions" : "Smart Spacing"
         toggle.accessibilityLabel = label
         toggle.accessibilityIdentifier = indexPath.row == 0 ? "typing.auto-correction" : "typing.smart-spacing"
         toggle.addTarget(self, action: #selector(changed(_:)), for: .valueChanged)

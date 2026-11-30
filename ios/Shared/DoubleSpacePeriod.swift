@@ -12,8 +12,7 @@ import UIKit
               expected == KeyboardTextDestination(proxy), proxy.selectedText?.isEmpty != false,
               let before = proxy.documentContextBeforeInput, before.last == " ",
               let last = before.dropLast().last, last.isLetter || last.isNumber,
-              ![UIKeyboardType.URL, .emailAddress, .numberPad, .phonePad, .decimalPad].contains(proxy.keyboardType ?? .default),
-              proxy.textContentType != .oneTimeCode else { return false }
+              TypingAssistance.isProseField(proxy) else { return false }
         proxy.deleteBackward(); proxy.insertText(language == .chinese ? "。" : ". ")
         return true
     }

@@ -3,12 +3,15 @@ import UIKit
 /// Candidate sizing must follow its text, without UIButton's system minimum width.
 final class CandidateButton: UIControl {
     private let label = UILabel()
+    private let divider = UIView()
+    private let english: Bool
     private let selectionFill = UIView()
     /// Every candidate, including the default one, uses regular weight; the
     /// default is marked only by its small rounded highlight.
     static let font = UIFont.systemFont(ofSize: 18, weight: .regular)
 
-    init(title: String, identifier: String, isDefault: Bool) {
+    init(title: String, identifier: String, isDefault: Bool, english: Bool = false, separator: Bool = false) {
+        self.english = english
         super.init(frame: .zero)
         label.text = title
         label.font = Self.font
@@ -19,6 +22,9 @@ final class CandidateButton: UIControl {
         selectionFill.backgroundColor = isDefault ? .secondarySystemFill : .clear
         selectionFill.layer.cornerRadius = 8
         selectionFill.isUserInteractionEnabled = false
+        if english && separator {
+            divider.backgroundColor = .separator; divider.isUserInteractionEnabled = false; addSubview(divider)
+        }
         addSubview(selectionFill); addSubview(label)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -37,7 +43,8 @@ final class CandidateButton: UIControl {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: 8, dy: 0)
+        label.frame = bounds.insetBy(dx: english ? 4 : 8, dy: 0).offsetBy(dx: 0, dy: english ? -2 : 0)
+        divider.frame = CGRect(x: 0, y: bounds.midY - 12, width: 1 / max(1, traitCollection.displayScale), height: 20)
         selectionFill.frame = bounds.insetBy(dx: 0, dy: 5)
     }
     override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }

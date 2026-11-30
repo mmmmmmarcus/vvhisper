@@ -7,22 +7,22 @@ import UIKit
                       correction: Bool = true, spacing: Bool = true) {
         for c in text { session.insert(String(c), into: proxy, correction: correction, spacing: spacing) }
     }
-    func testCorrectionUndoAndRejectionPreserveOriginal() {
+    func testIgnoringSuggestionsNeverRewritesAtABoundary() {
         let proxy = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
         type("teh ", with: session, in: proxy)
-        XCTAssertEqual(proxy.editor.text, "the ")
+        XCTAssertEqual(proxy.editor.text, "teh ")
         session.delete(in: proxy); XCTAssertEqual(proxy.editor.text, "teh")
         type(" ", with: session, in: proxy); XCTAssertEqual(proxy.editor.text, "teh ")
-        type("recieve!", with: session, in: proxy); XCTAssertEqual(proxy.editor.text, "teh receive! ")
-        session.delete(in: proxy); XCTAssertEqual(proxy.editor.text, "teh recieve")
+        type("recieve!", with: session, in: proxy); XCTAssertEqual(proxy.editor.text, "teh recieve! ")
+        session.delete(in: proxy); XCTAssertEqual(proxy.editor.text, "teh recieve!")
     }
-    func testImContractionCorrectsAtBoundaryAndCanBeRejected() {
+    func testExplicitContractionAndImmediateUndo() {
         for spelling in ["im", "Im"] {
             let proxy = TextViewProxy("hello ", selection: .init(location: 6, length: 0)), session = TypingAssistance()
             type(spelling, with: session, in: proxy)
             XCTAssertEqual(proxy.editor.text, "hello " + spelling)
             XCTAssertEqual(session.suggestions.first, "I'm")
-            type(" ", with: session, in: proxy)
+            XCTAssertTrue(session.accept("I'm", in: proxy, spacing: true))
             XCTAssertEqual(proxy.editor.text, "hello I'm ")
             session.delete(in: proxy)
             XCTAssertEqual(proxy.editor.text, "hello " + spelling)
@@ -31,11 +31,11 @@ import UIKit
         }
         let proxy = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
         type("im,", with: session, in: proxy)
-        XCTAssertEqual(proxy.editor.text, "I'm, ")
+        XCTAssertEqual(proxy.editor.text, "im, ")
         type("IM ", with: session, in: proxy)
-        XCTAssertEqual(proxy.editor.text, "I'm, IM ")
+        XCTAssertEqual(proxy.editor.text, "im, IM ")
         type("im ", with: session, in: proxy, correction: false)
-        XCTAssertEqual(proxy.editor.text, "I'm, IM im ")
+        XCTAssertEqual(proxy.editor.text, "im, IM im ")
     }
     func testOneSlipAndMissingWordSpaceAreBounded() {
         for (a, b) in [("helllo", "hello"), ("helo", "hello"), ("desgin", "design"), ("wprld", "world")] {
@@ -47,7 +47,9 @@ import UIKit
         let corrector = EnglishCorrection(checker: checker)
         XCTAssertEqual(corrector.suggestions(for: "helloworld"), ["hello world"])
         let proxy = TextViewProxy("", selection: .init(location: 0, length: 0))
-        type("helloworld ", with: TypingAssistance(corrector: corrector), in: proxy)
+        let session = TypingAssistance(corrector: corrector)
+        type("helloworld", with: session, in: proxy)
+        XCTAssertTrue(session.accept("hello world", in: proxy, spacing: true))
         XCTAssertEqual(proxy.editor.text, "hello world ")
     }
     func testPunctuationSpacingAndExplicitSpaces() {
@@ -62,7 +64,7 @@ import UIKit
     func testSelectingCorrectionAddsSpaceAndUndoIsImmediateOnly() {
         let proxy = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
         type("teh", with: session, in: proxy)
-        XCTAssertEqual(session.suggestions, ["the"])
+        XCTAssertEqual(session.suggestions.first, "the")
         XCTAssertTrue(session.accept("the", in: proxy, spacing: true)); XCTAssertEqual(proxy.editor.text, "the ")
         type("a", with: session, in: proxy); session.delete(in: proxy)
         XCTAssertEqual(proxy.editor.text, "the ")
@@ -100,7 +102,7 @@ import UIKit
             if move { proxy.editor.selectedRange = .init(location: 0, length: 0) }
             else { proxy.documentIdentifier = UUID() }
             session.delete(in: proxy)
-            XCTAssertEqual(proxy.editor.text, move ? "the " : "the")
+            XCTAssertEqual(proxy.editor.text, move ? "teh " : "teh")
             XCTAssertTrue(session.suggestions.isEmpty)
         }
     }
@@ -111,14 +113,87 @@ import UIKit
         XCTAssertEqual(proxy.backspaces, 0)
         proxy.flushTextEdits(); XCTAssertEqual(proxy.editor.text, "teh ")
     }
-    func testNilEmptyProxyContextsStillCorrectAtStartAndEnd() {
+    func testNilEmptyProxyContextsAllowExplicitCorrectionAtStartAndEnd() {
         let proxy = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
         proxy.nilAtEmptyContext = true
-        type("teh ", with: session, in: proxy)
+        type("teh", with: session, in: proxy)
+        XCTAssertTrue(session.accept("the", in: proxy, spacing: true))
         XCTAssertEqual(proxy.editor.text, "the ")
         type("recieve", with: session, in: proxy)
         XCTAssertTrue(session.accept("receive", in: proxy, spacing: true))
         XCTAssertEqual(proxy.editor.text, "the receive ")
+    }
+    func testAlternativesAreRankedBoundedAndPreserveCase() {
+        let checker = CorrectionChecker(), session = TypingAssistance(corrector: EnglishCorrection(checker: checker))
+        for (raw, expected) in [("Hel", "Hello"), ("HEL", "HELLO"), ("xyq", "xyquux")] {
+            session.clear()
+            let proxy = TextViewProxy("", selection: .init(location: 0, length: 0))
+            type(raw, with: session, in: proxy)
+            let choices = session.displayWords(in: proxy)
+            XCTAssertEqual(choices.first, raw); XCTAssertTrue(choices.contains(expected))
+            XCTAssertLessThanOrEqual(choices.count, 3); XCTAssertEqual(Set(choices.map { $0.lowercased() }).count, choices.count)
+            if raw == "xyq" { XCTAssertEqual(checker.lastLanguage, "en_US") }
+        }
+        let proxy = TextViewProxy("", selection: .init(location: 0, length: 0))
+        type("zzzzzzz", with: session, in: proxy); XCTAssertEqual(session.displayWords(in: proxy), [])
+    }
+    func testCompletionAndNextWordUseExactlyOneSeparator() {
+        let session = TypingAssistance(), proxy = TextViewProxy("", selection: .init(location: 0, length: 0))
+        type("hel", with: session, in: proxy)
+        XCTAssertTrue(session.accept("hello", in: proxy, spacing: true)); XCTAssertEqual(proxy.backspaces, 0)
+        type(" good ", with: session, in: proxy)
+        XCTAssertEqual(proxy.editor.text, "hello good ")
+        XCTAssertEqual(session.displayWords(in: proxy).first, "morning")
+        XCTAssertTrue(session.accept("morning", in: proxy, spacing: true))
+        type(",friend", with: session, in: proxy); XCTAssertEqual(proxy.editor.text, "hello good morning, friend")
+        for (after, expected) in [(" world", "hello world"), (",", "hello,"), ("!", "hello!")] {
+            let p = TextViewProxy(after, selection: .init(location: 0, length: 0)); session.clear()
+            type("hel", with: session, in: p); XCTAssertTrue(session.accept("hello", in: p, spacing: true))
+            XCTAssertEqual(p.editor.text, expected); XCTAssertEqual(p.backspaces, 0)
+            if after.hasPrefix(" ") { type(" new ", with: session, in: p); XCTAssertEqual(p.editor.text, "hello new world") }
+        }
+    }
+    func testStaleTapAndSensitiveTraitsDoNotEditOrOfferWords() {
+        let mutations: [(TextViewProxy) -> Void] = [
+            { $0.documentIdentifier = UUID() }, { $0.editor.selectedRange = .init(location: 1, length: 0) },
+            { $0.editor.selectedRange = .init(location: 0, length: 1) }, { $0.autocorrectionType = .no },
+            { $0.isSecureTextEntry = true }, { $0.textContentType = .oneTimeCode }, { $0.keyboardType = .emailAddress },
+            { $0.keyboardType = .URL }, { $0.hidesContext = true }
+        ]
+        for mutate in mutations {
+            let p = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
+            type("teh", with: session, in: p); XCTAssertTrue(session.displayWords(in: p).contains("the"))
+            mutate(p); XCTAssertFalse(session.accept("the", in: p, spacing: true))
+            XCTAssertEqual(session.displayWords(in: p), []); XCTAssertEqual(p.editor.text, "teh"); XCTAssertEqual(p.backspaces, 0)
+        }
+    }
+    func testDelayedEchoMakesWordEligibleOnlyAfterAcknowledgement() {
+        let p = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
+        p.defersTextEdits = true
+        for c in "hel" {
+            type(String(c), with: session, in: p)
+            XCTAssertTrue(session.displayWords(in: p).isEmpty)
+            p.flushTextEdits(); session.observe(p)
+        }
+        XCTAssertTrue(session.displayWords(in: p).contains("hello")); XCTAssertTrue(session.accept("hello", in: p, spacing: true))
+        p.flushTextEdits(); type(" ", with: session, in: p); p.flushTextEdits()
+        XCTAssertEqual(p.editor.text, "hello ")
+    }
+    func testReplacementStopsIfHostMovesBetweenDeletes() {
+        let p = TextViewProxy("keep ", selection: .init(location: 5, length: 0)), session = TypingAssistance()
+        type("recieve", with: session, in: p)
+        p.onDelete = { p.editor.selectedRange = .init(location: 0, length: 0) }
+        XCTAssertFalse(session.accept("receive", in: p, spacing: true))
+        XCTAssertEqual(p.backspaces, 1); XCTAssertEqual(p.editor.text, "keep reciev")
+        XCTAssertEqual(session.displayWords(in: p), [])
+    }
+    func testCoalescedCorrectionDoesNotDuplicateWordOrSpace() {
+        let p = TextViewProxy("", selection: .init(location: 0, length: 0)), session = TypingAssistance()
+        type("teh", with: session, in: p)
+        p.coalescesTurnOutput = true
+        XCTAssertTrue(session.accept("the", in: p, spacing: true)); XCTAssertTrue(session.displayWords(in: p).isEmpty)
+        p.flushTurnOutput(); type(" ", with: session, in: p); p.flushTurnOutput()
+        XCTAssertEqual(p.editor.text, "the ")
     }
     func testTypingSettingsMigrateAndPersistIndependently() throws {
         var stored = try JSONDecoder().decode(KeyboardPreferences.self, from: Data("{}".utf8))
@@ -137,6 +212,10 @@ import UIKit
 }
 
 private final class CorrectionChecker: UITextChecker {
+    var lastLanguage: String?
+    override func completions(forPartialWordRange range: NSRange, in string: String, language: String) -> [String]? {
+        lastLanguage = language; return ["xyquux", "Xyquux", "xyq", "xyq with-space"]
+    }
     override func rangeOfMisspelledWord(in stringToCheck: String, range: NSRange, startingAt startingOffset: Int, wrap wrapFlag: Bool, language: String) -> NSRange { range }
     override func guesses(forWordRange range: NSRange, in string: String, language: String) -> [String]? {
         string == "helloworld" ? ["hello world", "something unrelated"] : []
