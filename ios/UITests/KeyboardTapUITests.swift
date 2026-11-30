@@ -246,7 +246,12 @@ final class KeyboardTapUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["keyboard.key.。"].exists)
         XCTAssertFalse(app.buttons["keyboard.open-1password"].isHittable)
         let empty = app.descendants(matching: .any)["keyboard.empty-candidate-stripe"]
-        XCTAssertTrue(empty.isHittable); empty.swipeLeft()
+        XCTAssertTrue(empty.isHittable)
+        // Keep the gesture inside the keyboard rather than starting on the
+        // system edge; the strip spans the entire screen width.
+        let from = empty.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.5))
+        let to = empty.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: to)
         let password = app.buttons["keyboard.open-1password"]
         XCTAssertTrue(password.waitForExistence(timeout: 3)); XCTAssertTrue(password.isHittable)
         let revealed = XCTAttachment(screenshot: app.screenshot())
