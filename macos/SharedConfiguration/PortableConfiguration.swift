@@ -3,9 +3,10 @@ import Foundation
 /// Versioned, platform-independent transfer document. Credentials are optional and never logged.
 struct PortableConfiguration: Codable, Equatable, Sendable {
     var format = "vvhisper"
-    var version = 1
+    var version = 2
     var settings: Settings
     var credentials: Credentials?
+    var profile: [String: ProfileValue]?
     struct Settings: Codable, Equatable, Sendable {
         var polishDictation: Bool?
         var sentencePunctuation: Bool?
@@ -13,18 +14,31 @@ struct PortableConfiguration: Codable, Equatable, Sendable {
     struct Credentials: Codable, Equatable, Sendable {
         var seedASR: String?
         var polishing: String?
+        var openAI: String? = nil
+        var computerUse: String? = nil
     }
-    static let maximumBytes = 65_536
+    static let maximumBytes = 4_194_304
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumBytes else { throw ConfigurationError.invalidFile }
-        guard let value = try? JSONDecoder().decode(Self.self, from: data),
-              value.format == "vvhisper", value.version == 1 else { throw ConfigurationError.invalidFile }
-        for key in [value.credentials?.seedASR, value.credentials?.polishing].compactMap({ $0 }) {
+        guard var value = try? JSONDecoder().decode(Self.self, from: data),
+              value.format == "vvhisper", (1...2).contains(value.version) else { throw ConfigurationError.invalidFile }
+        for key in [value.credentials?.seedASR, value.credentials?.polishing, value.credentials?.openAI, value.credentials?.computerUse].compactMap({ $0 }) {
             guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   key.utf8.count <= 8192, !key.contains(where: { $0.isWhitespace || $0.isNewline }) else {
                 throw ConfigurationError.invalidFile
             }
         }
+        if let dictionary = value.profile?["dictionary"] {
+            guard case .array(let words) = dictionary, words.count <= 10000,
+                  words.allSatisfy({ if case .string(let word) = $0 { return word.count <= 1024 }; return false }) else { throw ConfigurationError.invalidFile }
+        }
+        for platform in ["macos", "ios", "android"] {
+            if let preferences = value.profile?[platform] {
+                guard case .object(let fields) = preferences,
+                      fields.values.allSatisfy({ PropertyListSerialization.propertyList($0.property, isValidFor: .binary) }) else { throw ConfigurationError.invalidFile }
+            }
+        }
+        value.version = 2
         return value
     }
     func encoded() throws -> Data {

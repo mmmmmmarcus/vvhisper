@@ -4,18 +4,22 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum MacConfiguration {
+    static var didApply: (() -> Void)?
     static let sync: ConfigurationSync = {
-        let value = ConfigurationSync(defaults: .standard, transfersCredentials: false, read: { role in
+        let value = ConfigurationSync(defaults: .standard, transfersCredentials: true, read: { role in
             switch role {
-            case .seedASR: return try DictationKeychain.configurationKey(service: "com.viberemote.dictation.seedasr")
-            case .polishing: return try DictationKeychain.configurationKey(service: "com.viberemote.dictation.ark")
+            case .seedASR: return PrivateCredentials.key("seed")
+            case .polishing: return PrivateCredentials.key("ark")
+            case .openAI: return PrivateCredentials.key("openai")
+            case .computerUse: return PrivateCredentials.key("openrouter")
+            case .profile: return try PrivateCredentials.profile(defaults: .standard)
             case .polishDictation: return String(DictationSettings.load().polishDictation)
             case .sentencePunctuation: return String(DictationSettings.load().sentencePunctuation)
             }
         }, write: { role, value in
             switch role {
-            case .seedASR: guard DictationKeychain.setKey(value, for: .seedASR) else { throw ConfigurationError.storage }
-            case .polishing: guard DictationKeychain.setPolishKey(value) else { throw ConfigurationError.storage }
+            case .seedASR, .polishing, .openAI, .computerUse: try PrivateCredentials.setKey(value, role: role)
+            case .profile: try PrivateCredentials.applyProfile(value, defaults: .standard)
             case .polishDictation, .sentencePunctuation:
                 guard let value, ["true", "false"].contains(value) else { throw ConfigurationError.storage }
                 UserDefaults.standard.set(value == "true", forKey: role == .polishDictation ? "dictationPolish" : "dictationSentencePunctuation")
@@ -31,6 +35,7 @@ enum MacConfiguration {
         value.didApply = {
             DictationSettingsStore.shared.settings = DictationSettings.load()
             DictationSettingsStore.shared.refresh()
+            didApply?()
         }
         return value
     }()
@@ -59,37 +64,18 @@ struct ConfigurationTransferSection: View {
                     Button("Keep File Values") { sync.refresh(resolution: .file) }
                 }.disabled(working || sync.busy)
             }
-            Text("Choose the same encrypted file in iCloud Drive on each device. Syncs Polish Dictation and Sentence Punctuation. Keep a copy of your password; it cannot be recovered.")
+            Text("Choose a JSON profile in iCloud Drive to sync keys, dictionary and preferences. This file contains readable keys; keep it private.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("Export Encrypted JSON…") { exportFile(link: false) }
-                Button("Import Encrypted JSON…") { openFile(link: false) }
+                Button("Export JSON Profile…") { exportFile(link: false) }
+                Button("Import JSON Profile…") { openFile(link: false) }
             }.disabled(working || sync.busy)
             if working { ProgressView().controlSize(.small) }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
         }
     }
     private func password(creating: Bool) -> String? {
-        let alert = NSAlert()
-        alert.messageText = creating ? "Protect your configuration" : "Unlock configuration"
-        alert.informativeText = creating
-            ? "Choose a long, unique password (at least 8 characters). You’ll need the same password on your other devices."
-            : "Enter this file’s password. Linking remembers it only in this device’s local Keychain."
-        let stack = NSStackView(); stack.orientation = .vertical; stack.spacing = 8
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "Password"; stack.addArrangedSubview(field)
-        let confirmation = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        if creating { confirmation.placeholderString = "Confirm password"; stack.addArrangedSubview(confirmation) }
-        stack.frame = NSRect(x: 0, y: 0, width: 320, height: creating ? 56 : 24)
-        alert.accessoryView = stack
-        alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let value = field.stringValue
-        defer { field.stringValue = ""; confirmation.stringValue = "" }
-        guard !creating || value == confirmation.stringValue else { message = "Passwords don’t match."; return nil }
-        do { try EncryptedConfiguration.validatePassword(value); return value }
-        catch { message = error.localizedDescription; return nil }
+        return ""
     }
     private func exportFile(link: Bool) {
         guard let password = password(creating: true) else { return }
@@ -99,13 +85,13 @@ struct ConfigurationTransferSection: View {
         Task {
             defer { working = false }
             do {
-                let document = try sync.document(includeKeys: false)
+                let document = try sync.document(includeKeys: true)
                 try await Task.detached {
                     let data = try EncryptedConfiguration.seal(document, password: password)
                     try ConfigurationFile.write(data, to: url, expected: nil)
                 }.value
                 if link { try await sync.connect(url, password: password) }
-                message = link ? "Encrypted sync file created and linked." : "Encrypted configuration exported."
+                message = link ? "Profile file created and linked." : "Profile exported."
             } catch { message = safeError(error) }
         }
     }
@@ -125,7 +111,7 @@ struct ConfigurationTransferSection: View {
                         try EncryptedConfiguration.open(ConfigurationFile.read(url), password: password)
                     }.value
                     let alert = NSAlert(); alert.messageText = "Import configuration?"
-                    alert.informativeText = "Replace the included polishing and punctuation settings? Credentials and device settings stay unchanged."
+                    alert.informativeText = "Apply the included keys, dictionary and preferences? Missing values keep their current settings."
                     alert.addButton(withTitle: "Import"); alert.addButton(withTitle: "Cancel")
                     guard alert.runModal() == .alertFirstButtonReturn else { return }
                     try sync.apply(document); sync.refresh(); message = "Configuration imported."

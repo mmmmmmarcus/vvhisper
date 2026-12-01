@@ -312,6 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return false }
             return self.handleInterceptedMediaKey(keyType, isPressed: isPressed, remoteSource: remoteSource)
         }
+        MacConfiguration.didApply = { [weak self] in self?.menuBarManager.reloadUserProfile() }
         MacConfiguration.sync.start()
         AppUpdater.shared.start()
         refreshInputMonitoringAccess()

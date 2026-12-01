@@ -1,5 +1,16 @@
 # AGENTS.md
 
+## User-owned JSON profiles (2026-12-01)
+
+This supersedes private credential embedding and settings-only transfer. Builds must
+contain no provider credentials. Runtime reads an imported local profile cache.
+All platforms import/export the version-2 JSON profile; Apple hosts can link an
+iCloud Drive file for coordinated read/write with conflict detection. Profiles
+contain readable keys, dictionary, snippets and platform preferences. Never print,
+commit or include user profiles in release artifacts. Preserve legacy Keychain and
+Keystore entries. See `macos/Design/UserProfiles.md` (repository root).
+
+
 ## Private credentials (2026-11-24)
 
 User chose personal-only builds with no backend. This supersedes credential-entry

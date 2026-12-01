@@ -107,6 +107,12 @@ enum ConfigurationMerge {
         values["polishing"] = document.credentials?.polishing
         values["polishDictation"] = document.settings.polishDictation.map(String.init)
         values["sentencePunctuation"] = document.settings.sentencePunctuation.map(String.init)
+        values["openAI"] = document.credentials?.openAI
+        values["computerUse"] = document.credentials?.computerUse
+        for (key, value) in document.profile ?? [:] {
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+            if let data = try? encoder.encode(value) { values["profile." + key] = String(decoding: data, as: UTF8.self) }
+        }
         return values
     }
     static func hashes(_ document: PortableConfiguration) -> [String: String] {
@@ -124,7 +130,7 @@ enum ConfigurationMerge {
             case .automatic:
                 let old = baseline[field]
                 if old == nil {
-                    if field == "seedASR" || field == "polishing" { throw ConfigurationError.conflict }
+                    if ["seedASR", "polishing", "openAI", "computerUse"].contains(field) { throw ConfigurationError.conflict }
                     result[field] = remote
                 } else {
                     let localChanged = old != ConfigurationFile.digest(Data(local.utf8))
@@ -136,6 +142,9 @@ enum ConfigurationMerge {
         }
         return PortableConfiguration(settings: .init(polishDictation: result["polishDictation"].map { $0 == "true" },
                                                      sentencePunctuation: result["sentencePunctuation"].map { $0 == "true" }),
-                                     credentials: .init(seedASR: result["seedASR"], polishing: result["polishing"]))
+                                     credentials: .init(seedASR: result["seedASR"], polishing: result["polishing"], openAI: result["openAI"], computerUse: result["computerUse"]),
+                                     profile: try Dictionary(uniqueKeysWithValues: result.filter { $0.key.hasPrefix("profile.") }.map {
+                                         (String($0.key.dropFirst(8)), try JSONDecoder().decode(ProfileValue.self, from: Data($0.value.utf8)))
+                                     }))
     }
 }

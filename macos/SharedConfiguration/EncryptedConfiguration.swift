@@ -6,7 +6,7 @@ import Security
 /// Portable v1 envelope. Password bytes are UTF-8, without trimming or normalization.
 /// AES-256-GCM, PBKDF2-HMAC-SHA256/600000, fresh 16-byte salt and 12-byte nonce.
 enum EncryptedConfiguration {
-    static let maximumBytes = 131_072
+    static let maximumBytes = 6_000_000
     static let rounds = 600_000
     static let authenticatedData = Data("vvhisper-config:v1".utf8)
     struct Envelope: Codable {
@@ -45,6 +45,7 @@ enum EncryptedConfiguration {
         return SymmetricKey(data: derived)
     }
     static func seal(_ document: PortableConfiguration, password: String) throws -> Data {
+        if password.isEmpty { return try document.encoded() }
         let salt = try random(16), nonce = try random(12)
         let box = try AES.GCM.seal(document.encoded(), using: key(password, salt: salt),
                                    nonce: AES.GCM.Nonce(data: nonce), authenticating: authenticatedData)
@@ -53,6 +54,7 @@ enum EncryptedConfiguration {
         return try encoder.encode(envelope)
     }
     static func open(_ data: Data, password: String) throws -> PortableConfiguration {
+        if password.isEmpty { return try PortableConfiguration.decode(data) }
         guard data.count <= maximumBytes,
               let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
               envelope.format == "vvhisper.encrypted", envelope.version == 1,

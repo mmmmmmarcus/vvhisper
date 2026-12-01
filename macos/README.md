@@ -1,9 +1,10 @@
 # vvhisper
 
-> Personal-build update (2026-11-24): credentials are bundled at build time; no API-key
-> setup or backend is required. Settings transfer now carries preferences only.
-> Older credential setup instructions below are historical. See the repository's
-> `macos/Design/PrivateBuilds.md`. Do not distribute these private app archives.
+> JSON profiles (2026-12-01): provider keys are no longer bundled. Import a
+> user-owned JSON profile for keys, dictionary, snippets and preferences. Mac and
+> iOS can link a file in iCloud Drive for read/write sync. Keep profile files private.
+> See `macos/Design/UserProfiles.md` in the repository root.
+
 
 
 vvhisper is an experimental macOS menu-bar app becoming a general voice interface for

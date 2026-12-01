@@ -3,8 +3,8 @@ import Combine
 
 @MainActor
 final class ConfigurationSync: ObservableObject {
-    enum Role: String, CaseIterable { case seedASR, polishing, polishDictation, sentencePunctuation
-        var isKey: Bool { self == .seedASR || self == .polishing }
+    enum Role: String, CaseIterable { case seedASR, polishing, openAI, computerUse, profile, polishDictation, sentencePunctuation
+        var isKey: Bool { [.seedASR, .polishing, .openAI, .computerUse].contains(self) }
     }
     private static let bookmarkKey = "configuration.file.bookmark.v1"
     private static let passwordKey = "configuration.file.passwordID.v1"
@@ -47,7 +47,7 @@ final class ConfigurationSync: ObservableObject {
         enabled = false; hasConflict = false
         status = "File disconnected. Local settings and the encrypted file are unchanged."
     }
-    func connect(_ url: URL, password: String) async throws {
+    func connect(_ url: URL, password: String = "") async throws {
         guard !busy else { throw ConfigurationError.fileAccess }
         busy = true; defer { busy = false }
         let current = generation
@@ -57,9 +57,9 @@ final class ConfigurationSync: ObservableObject {
         }.value
         guard current == generation else { throw ConfigurationError.fileAccess }
         let account = UUID().uuidString
-        try ConfigurationFilePassword.save(password, account: account)
+        if !password.isEmpty { try ConfigurationFilePassword.save(password, account: account) }
         if let old = defaults.string(forKey: Self.passwordKey) { ConfigurationFilePassword.remove(old) }
-        defaults.set(account, forKey: Self.passwordKey)
+        defaults.set(password.isEmpty ? "plain-json" : account, forKey: Self.passwordKey)
         defaults.set(bookmark, forKey: Self.bookmarkKey)
         defaults.removeObject(forKey: Self.baselineKey)
         enabled = true; hasConflict = false
@@ -75,7 +75,7 @@ final class ConfigurationSync: ObservableObject {
             defer { busy = false }
             do {
                 guard let account = defaults.string(forKey: Self.passwordKey) else { throw ConfigurationError.fileAccess }
-                let password = try ConfigurationFilePassword.read(account)
+                let password = account == "plain-json" ? "" : try ConfigurationFilePassword.read(account)
                 let local = try document(includeKeys: true)
                 let snapshot = try await Task.detached {
                     let resolved = try ConfigurationFile.resolve(bookmark)
@@ -118,7 +118,8 @@ final class ConfigurationSync: ObservableObject {
     func document(includeKeys: Bool) throws -> PortableConfiguration {
         try PortableConfiguration(settings: .init(polishDictation: readLocal(.polishDictation) == "true",
                                               sentencePunctuation: readLocal(.sentencePunctuation) == "true"),
-                              credentials: includeKeys && transfersCredentials ? .init(seedASR: readLocal(.seedASR), polishing: readLocal(.polishing)) : nil)
+                              credentials: includeKeys && transfersCredentials ? .init(seedASR: readLocal(.seedASR), polishing: readLocal(.polishing), openAI: readLocal(.openAI), computerUse: readLocal(.computerUse)) : nil,
+                              profile: readLocal(.profile).flatMap { try JSONDecoder().decode([String: ProfileValue].self, from: Data($0.utf8)) })
     }
     func apply(_ document: PortableConfiguration) throws {
         _ = try PortableConfiguration.decode(document.encoded())
@@ -127,6 +128,11 @@ final class ConfigurationSync: ObservableObject {
         if transfersCredentials, let v = document.credentials?.polishing { values.append((.polishing, v)) }
         if let v = document.settings.polishDictation { values.append((.polishDictation, String(v))) }
         if let v = document.settings.sentencePunctuation { values.append((.sentencePunctuation, String(v))) }
+        if transfersCredentials, let v = document.credentials?.openAI { values.append((.openAI, v)) }
+        if transfersCredentials, let v = document.credentials?.computerUse { values.append((.computerUse, v)) }
+        if let profile = document.profile {
+            values.append((.profile, String(decoding: try JSONEncoder().encode(profile), as: UTF8.self)))
+        }
         let originals = try values.map { ($0.0, try readLocal($0.0)) }
         applying = true
         do {

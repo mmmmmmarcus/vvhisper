@@ -7,6 +7,27 @@ final class ConfigurationSyncTests: XCTestCase {
         .init(settings: .init(polishDictation: false, sentencePunctuation: true),
               credentials: .init(seedASR: "test-asr", polishing: "test-ark"))
     }
+    func testReadableProfileRoundTripAndCrossPlatformMerge() throws {
+        var original = document
+        original.credentials?.openAI = "test-openai"
+        original.credentials?.computerUse = "test-computer"
+        original.profile = ["dictionary": .array([.string("vvhisper"), .string("Nothing")]),
+                            "macos": .object(["dictationLanguage": .string("en")])]
+        XCTAssertEqual(try EncryptedConfiguration.open(EncryptedConfiguration.seal(original, password: ""), password: ""), original)
+        var local = original, remote = original
+        local.profile?["ios"] = .object(["keyboardTypingLanguage": .string("chinese")])
+        remote.profile?["android"] = .object(["haptics": .bool(true)])
+        let merged = try ConfigurationMerge.merge(local: local, file: remote, baseline: ConfigurationMerge.hashes(original), resolution: .automatic)
+        XCTAssertNotNil(merged.profile?["ios"])
+        XCTAssertNotNil(merged.profile?["android"])
+        XCTAssertEqual(merged.credentials, original.credentials)
+        local.profile?["dictionary"] = .array([.string("Local")])
+        remote.profile?["dictionary"] = .array([.string("Remote")])
+        XCTAssertThrowsError(try ConfigurationMerge.merge(local: local, file: remote, baseline: ConfigurationMerge.hashes(original), resolution: .automatic))
+        original.profile?["dictionary"] = .array([.number(42)])
+        XCTAssertThrowsError(try original.encoded())
+    }
+
     // Independent Node.js PBKDF2/AES-GCM vector, identical to the Android test resource.
     private let fixture = #"{"format":"vvhisper.encrypted","version":1,"kdf":"pbkdf2-sha256","iterations":600000,"cipher":"aes-256-gcm","salt":"ABEiM0RVZneImaq7zN3u/w==","nonce":"ABEiM0RVZneImaq7","ciphertext":"xawp9SjY1iw92ChK0rE3GasGC4RRZImLc8pZ6nk7mgvQwPaJB+0MEQv0hb+Q0L4KbeNDJpgtN8d8x0O+lqmBkbvOb90lxBsKuwQjtMnOR5SbKxQuCYTkJXzrk+d4dgU7NN9ko7db4e9li5nSiYw5dZL6+9rrv5Nob6DvmmjZFCUvyA7lB0jE9ZRK5MTV5wTLbgsdTuFgHfqNdPSlenbXgIlkuSNyObevRcYUe2c="}"#
 
@@ -35,7 +56,7 @@ final class ConfigurationSyncTests: XCTestCase {
         envelope.iterations = Int.max
         XCTAssertThrowsError(try EncryptedConfiguration.open(JSONEncoder().encode(envelope), password: password))
         XCTAssertThrowsError(try EncryptedConfiguration.open(document.encoded(), password: password))
-        XCTAssertThrowsError(try EncryptedConfiguration.open(Data(repeating: 0, count: 131073), password: password))
+        XCTAssertThrowsError(try EncryptedConfiguration.open(Data(repeating: 0, count: EncryptedConfiguration.maximumBytes + 1), password: password))
         XCTAssertThrowsError(try EncryptedConfiguration.seal(document, password: "short"))
     }
     func testThreeWayMergePreservesKeysAndDetectsConflicts() throws {
@@ -67,7 +88,7 @@ final class ConfigurationSyncTests: XCTestCase {
         try ConfigurationFile.write(newer, to: url, expected: original)
         XCTAssertThrowsError(try ConfigurationFile.write(original, to: url, expected: original))
         XCTAssertEqual(try Data(contentsOf: url), newer)
-        try Data(repeating: 0, count: 131073).write(to: url)
+        try Data(repeating: 0, count: EncryptedConfiguration.maximumBytes + 1).write(to: url)
         XCTAssertThrowsError(try ConfigurationFile.read(url))
     }
     @MainActor

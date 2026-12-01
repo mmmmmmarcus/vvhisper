@@ -1223,6 +1223,14 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         microphoneBridgeManager.openAppLog()
     }
 
+    func reloadUserProfile() {
+        profiles = ButtonProfileStore.load()
+        if profiles.profile(id: editingProfileID) == nil { editingProfileID = ButtonProfile.generalID }
+        remoteIdleTimeout = RemoteIdleTimeout.load()
+        remoteIdleTimeoutHandler?(remoteIdleTimeout)
+        rebuildMenu()
+    }
+
     func refresh() {
         refreshRemoteBattery()
         rebuildMenu()

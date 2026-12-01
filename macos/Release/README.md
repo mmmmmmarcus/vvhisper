@@ -1,17 +1,13 @@
 # vvhisper updates
 
-## Current private builds
+## JSON profile releases
 
-Current builds embed personal provider credentials. Keep binaries local; do not
-run the public Sparkle/GitHub publication workflow below. See
-[PrivateBuilds.md](../Design/PrivateBuilds.md).
+Starting with 0.3.11 (20), provider keys come from an imported user-owned JSON
+profile and are excluded from app bundles. Never package or publish the profile.
+See [UserProfiles.md](../Design/UserProfiles.md) for migration and iCloud linking.
+Older private 0.3.9/0.3.10 binaries must remain private.
 
-For the private macOS 0.3.10 (build 19) release, run `./install.sh` from `macos/`.
-It builds with the personal Developer ID, verifies signing continuity, and
-atomically installs and launches `/Applications/vvhisper.app`. This local path
-does not notarize or publish the app. Release notes are in `notes/0.3.10.md`.
-
-## Historical public update workflow
+## Public update workflow
 
 Sparkle 2.10.1 is pinned in SwiftPM. The app uses its standard download, signature
 verification, installation and relaunch UI. Automatic checks are always enabled and run daily; downloads
