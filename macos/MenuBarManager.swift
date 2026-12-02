@@ -1174,13 +1174,7 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
             openHelperSettings()
             return
         }
-        if let error {
-            let alert = NSAlert()
-            alert.messageText = "Helper Setup Needs Attention"
-            alert.informativeText = error
-            alert.addButton(withTitle: "OK")
-            alert.runModal()
-        }
+        if error != nil { DictationNoticePresenter.shared.show(.helper) }
     }
 
     @objc private func openHelperSettings() {
@@ -1194,12 +1188,8 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.rebuildMenu()
-                guard !succeeded, let message else { return }
-                let alert = NSAlert()
-                alert.messageText = "Audio Setup Failed"
-                alert.informativeText = message
-                alert.addButton(withTitle: "OK")
-                alert.runModal()
+                guard !succeeded, message != nil else { return }
+                DictationNoticePresenter.shared.show(.audioSetup)
             }
         }
     }

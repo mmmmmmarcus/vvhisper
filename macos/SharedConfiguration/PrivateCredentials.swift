@@ -180,6 +180,14 @@ enum PrivateCredentials {
         if let value = profile["snippets"] { try SnippetStore.shared.replaceProfile(JSONEncoder().encode(value)) }
         #endif
     }
+    static var dictionaryWords: [String] {
+        guard case .array(let values) = document()?.profile?["dictionary"] else { return [] }
+        return values.compactMap { value in
+            guard case .string(let word) = value else { return nil }
+            let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+    }
     static var dictionaryContext: String? {
         guard case .array(let values) = document()?.profile?["dictionary"] else { return nil }
         let words = values.prefix(90).compactMap { value -> [String: String]? in

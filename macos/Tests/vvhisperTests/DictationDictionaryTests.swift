@@ -6,6 +6,12 @@ final class DictationDictionaryTests: XCTestCase {
         DictationDictionaryEntry(word: word)
     }
 
+    func testRecognitionCleanupDoesNotApplyDictionary() {
+        var settings = DictationSettings()
+        settings.dictionary = [entry("Codex")]
+        XCTAssertEqual(DictationController.finalText("codex", settings: settings), "codex")
+    }
+
     func testWordsAreCaseCorrected() {
         let dictionary = [entry("vvhisper"), entry("Codex"), entry("豆包")]
         XCTAssertEqual(DictationDictionary.apply(dictionary, to: "Open VVHISPER"), "Open vvhisper")

@@ -965,10 +965,6 @@ final class DictationLiveHold {
     var onEnd: (() -> Void)?
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    /// Applied to every partial before it reaches the typewriter, so the screen shows the
-    /// dictionary's spellings while speaking too.
-    let dictionary: [DictationDictionaryEntry]
-
     /// Where partials go. Auto Computer Use decides at Siri down whether the hold types into the
     /// focused editor or fills the Computer Use bar; until that probe answers (a few ms, long
     /// before the first partial) partials are only kept.
@@ -978,7 +974,7 @@ final class DictationLiveHold {
     /// Sets where partials go and delivers the latest one there at once.
     func route(_ routing: Routing) {
         self.routing = routing
-        if let latest { deliver(DictationDictionary.apply(dictionary, to: latest.text)) }
+        if let latest { deliver(latest.text) }
     }
 
     private func deliver(_ text: String) {
@@ -989,9 +985,8 @@ final class DictationLiveHold {
         }
     }
 
-    init(typewriter: DictationTypewriter, dictionary: [DictationDictionaryEntry] = []) {
+    init(typewriter: DictationTypewriter) {
         self.typewriter = typewriter
-        self.dictionary = dictionary
     }
 
     /// A final result arrived, so its text (possibly empty) is the answer.
@@ -1004,7 +999,7 @@ final class DictationLiveHold {
             partials += 1
             if firstTextAt == nil, !result.text.isEmpty { firstTextAt = Date() }
             latest = result
-            deliver(DictationDictionary.apply(dictionary, to: result.text))
+            deliver(result.text)
         case .final(let result):
             if let result { latest = result; if firstTextAt == nil, !result.text.isEmpty { firstTextAt = Date() } }
             end()

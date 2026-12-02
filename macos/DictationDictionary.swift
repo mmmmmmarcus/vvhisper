@@ -9,12 +9,8 @@ struct DictationDictionaryEntry: Equatable, Sendable, Identifiable, Codable {
     var word: String
 }
 
-/// The user's dictation dictionary (2026-11-11, user's request), used three ways:
-/// - **Recognizer hints.** Seed ASR gets the words as hotwords (`request.corpus.context`, a JSON
-///   string `{"hotwords":[{"word":…}]}` per Volcengine's streaming ASR docs) on the refinement after
-///   release (not on the live stream, see `startStream`); OpenAI gets them as a vocabulary prompt.
-/// - **Case correction.** After recognition, every engine's text has the word's own spelling
-///   case-corrected ("codex" → "Codex"), locally, which also covers engines that take no hints.
+/// Preferred spellings used only by final polishing. Hint/replacement helpers below
+/// remain for compatibility tests and explicit diagnostic comparisons, not live dictation.
 enum DictationDictionary {
     static let defaultsKey = "dictationDictionary"
 

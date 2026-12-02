@@ -117,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await DictationRecorder.verifySelectedMicrophone() }
         }
         
+        DictationNoticePresenter.shared.configure()
         DictationNoticePresenter.shared.openSettings = { [weak self] in
             self?.menuBarManager?.showSettings()
         }

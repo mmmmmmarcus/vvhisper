@@ -77,3 +77,14 @@ Android tests were compiled, not run on hardware. No installed app was replaced.
 Before pushing, the isolated dictation changes were applied to current main and Android
 build, lint, instrumentation APK compilation and all 23 unit tests passed again.
 Unrelated local keyboard changes were excluded.
+
+## Dictionary polishing (2026-12-02)
+
+Dictionary entries are used only during final polishing on macOS, iOS and Android.
+Recognition and live partials receive no dictionary hints or local dictionary replacements.
+A nonempty dictionary bypasses the short-text skip while Polish Dictation is enabled;
+the existing three-second budget, exact-source speculation reuse, cancellation, and
+original-text fallback remain unchanged. Polishing receives structured transcript and
+dictionary data and may correct context-supported phonetic errors, including common
+words, split words, and Chinese homophones. Ambiguous matches stay unchanged.
+Disabling polishing also disables dictionary correction. No separate correction request is added.

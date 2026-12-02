@@ -1,5 +1,28 @@
 # AGENTS.md
 
+## Compact macOS error notifications (2026-12-02)
+
+Dictation, polishing, helper setup and audio setup failures use native Notification
+Center banners, not custom floating panels or modal error dialogs. Keep titles at
+most 30 characters and bodies at most 65 characters, with app-authored wording only.
+Do not include diagnostic codes, provider responses, transcripts or credentials.
+Group errors together, avoid sounds and suppress repeated identical errors for
+30 seconds. Clicking a permission notice opens the relevant System Settings pane;
+other notices open vvhisper Settings. Preserve actual input/confirmation dialogs.
+Notification permission is requested when the first error needs to be shown; if
+permission is denied, retain the in-app status without a custom-popup fallback.
+
+## Dictionary polishing (2026-12-02)
+
+Dictionary entries are used only in final polishing, never as recognition hints or
+live text replacements. Pass the hold's saved entries as structured data alongside
+the transcript. Correct context-supported phonetic misrecognitions, including common
+words, split words and Chinese homophones; preserve ambiguous or correctly used words.
+When polishing is enabled and the dictionary is nonempty, short phrases also polish.
+Keep the existing deadline, exact-source speculation reuse, cancellation and fallback.
+Disabling polishing disables dictionary correction. This supersedes older dictionary
+hotword/case-replacement behavior and the unconditional short-text polishing skip.
+
 ## User-owned JSON profiles (2026-12-01)
 
 This supersedes private credential embedding and settings-only transfer. Builds must

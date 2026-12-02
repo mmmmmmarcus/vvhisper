@@ -1009,8 +1009,7 @@ final class DictationController: ObservableObject {
 
     private func startStream(_ settings: DictationSettings) -> DictationLiveHold? {
         guard let key = DictationKeychain.key(for: .seedASR) else { return nil }
-        let liveHold = DictationLiveHold(typewriter: DictationTypewriter(after: lastTypewriter),
-                                         dictionary: settings.dictionary)
+        let liveHold = DictationLiveHold(typewriter: DictationTypewriter(after: lastTypewriter))
         let session = SeedStreamingSession { [weak liveHold] event in
             Task { @MainActor in liveHold?.handle(event) }
         }
@@ -1027,8 +1026,7 @@ final class DictationController: ObservableObject {
     }
 
     /// The refinement session goes out once the editor context is read (a few ms; audio waits in
-    /// the session meanwhile), because its first request carries every hint: the dictionary's
-    /// hotwords and the text before the caret. The live stream takes neither (see `startStream`).
+    /// the session meanwhile). Only editor context is sent; dictionary correction is in polishing.
     private func startRefinement(_ refinement: DictationRefinementStream, settings: DictationSettings) {
         guard let key = DictationKeychain.key(for: .seedASR), let session = refinement.session else { return }
         let request = SeedStreamingSession.request(accessKey: key, appID: "",
@@ -1036,7 +1034,7 @@ final class DictationController: ObservableObject {
                                                    endpoint: SeedStreamFrame.nostreamEndpoint)
         let begin: @Sendable (String?) -> Void = { text in
             session.start(request, appID: "",
-                          context: DictationDictionary.seedContext(settings.dictionary, editorText: text),
+                          context: DictationDictionary.seedContext([], editorText: text),
                           removeFillers: settings.seedRemoveFillers)
         }
         if settings.seedEditorContext {
@@ -1247,7 +1245,7 @@ final class DictationController: ObservableObject {
         func speculate() {
             guard speculative == nil, live.succeeded, let raw = live.latest?.text else { return }
             let clean = Self.finalText(raw, settings: settings)
-            guard settings.polishDictation, !DictationShortText.skipsPolishing(clean) else { return }
+            guard settings.polishDictation, (!settings.dictionary.isEmpty || !DictationShortText.skipsPolishing(clean)) else { return }
             speculativeSource = clean
             speculative = Self.polishTask(clean, settings: settings)
             latency.labels["speculation"] = "started"
@@ -1350,8 +1348,8 @@ final class DictationController: ObservableObject {
 
     private static func polishTask(_ text: String, settings: DictationSettings) -> DictationBudgetTask<DictationPolisher.Result> {
         DictationBudgetTask(seconds: 3, fallback: .init(text: text, notice: nil)) {
-            await DictationPolisher.polish(text, enabled: settings.polishDictation && !DictationShortText.skipsPolishing(text),
-                key: settings.polishDictation ? DictationKeychain.polishKey() : nil)
+            await DictationPolisher.polish(text, enabled: settings.polishDictation && (!settings.dictionary.isEmpty || !DictationShortText.skipsPolishing(text)),
+                key: settings.polishDictation ? DictationKeychain.polishKey() : nil, dictionary: settings.dictionary.map(\.word))
         }
     }
 
@@ -1388,10 +1386,10 @@ final class DictationController: ObservableObject {
     }
 
     /// Recognized text as it is typed: Seed's filler cleanup (see `DictationFillers` for why the
-    /// refinement needs it), then the dictionary, then one line.
+    /// refinement needs it), then one line. Dictionary correction belongs to polishing.
     nonisolated static func finalText(_ text: String, settings: DictationSettings) -> String {
         let cleaned = settings.provider == .seedASR && settings.seedRemoveFillers ? DictationFillers.clean(text) : text
-        return DictationTyper.normalized(DictationDictionary.apply(settings.dictionary, to: cleaned))
+        return DictationTyper.normalized(cleaned)
     }
 
     /// What the Seed request carried besides audio, for the log: lengths and switches, never text.
@@ -1410,11 +1408,11 @@ final class DictationController: ObservableObject {
         case .openAI:
             guard let key = DictationKeychain.key(for: .openAI) else { throw DictationError("OpenAI is unavailable in this build.") }
             return OpenAIDictationEngine(apiKey: key, model: settings.openAIModel,
-                                         prompt: DictationDictionary.openAIPrompt(settings.dictionary))
+                                         prompt: nil)
         case .seedASR:
             guard let key = DictationKeychain.key(for: .seedASR) else { throw DictationError("Speech recognition is unavailable in this build.") }
             return SeedASRDictationEngine(accessKey: key, appID: "", resourceID: settings.seedResourceID,
-                                          context: DictationDictionary.seedContext(settings.dictionary, editorText: editorText),
+                                          context: DictationDictionary.seedContext([], editorText: editorText),
                                           removeFillers: settings.seedRemoveFillers)
         }
     }
