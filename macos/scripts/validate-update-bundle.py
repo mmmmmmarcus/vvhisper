@@ -5,7 +5,7 @@ app = pathlib.Path(sys.argv[1])
 config = json.loads((root / 'Release/update-config.json').read_text())
 with (app / 'Contents/Info.plist').open('rb') as f:
     info = plistlib.load(f)
-for name, expected in [('SUFeedURL', config['feedURL']), ('SUPublicEDKey', config['publicKey']),
+for name, expected in [('VVReleaseUpdatesEnabled', True), ('SUEnableAutomaticChecks', True), ('SUFeedURL', config['feedURL']), ('SUPublicEDKey', config['publicKey']),
                        ('CFBundleName', 'vvhisper'), ('CFBundleExecutable', 'vvhisper'),
                        ('CFBundleIdentifier', 'com.viberemote.app'), ('LSMinimumSystemVersion', '27.0')]:
     if info.get(name) != expected:

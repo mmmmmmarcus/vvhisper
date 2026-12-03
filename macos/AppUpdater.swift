@@ -9,19 +9,23 @@ final class AppUpdater: NSObject, ObservableObject, NSMenuItemValidation, NSTool
     @Published private(set) var updateAvailable = false
     private var controller: SPUStandardUpdaterController?
 
+    private var releaseUpdatesEnabled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "VVReleaseUpdatesEnabled") as? Bool == true
+    }
+
     func start() {
-        guard controller == nil, Bundle.main.bundleURL.pathExtension == "app" else { return }
+        guard releaseUpdatesEnabled, controller == nil, Bundle.main.bundleURL.pathExtension == "app" else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: self)
         self.controller = controller
         controller.updater.publisher(for: \.canCheckForUpdates)
             .receive(on: RunLoop.main).assign(to: &$canCheck)
-        // Automatic checks are mandatory, including for existing opted-out installs.
+        // Only explicitly marked public release bundles start Sparkle.
         controller.updater.automaticallyChecksForUpdates = true
         controller.startUpdater()
     }
 
     @objc func checkForUpdates(_ sender: Any? = nil) {
-        guard canCheck || updateAvailable else { return }
+        guard releaseUpdatesEnabled, canCheck || updateAvailable else { return }
         controller?.checkForUpdates(sender)
     }
 

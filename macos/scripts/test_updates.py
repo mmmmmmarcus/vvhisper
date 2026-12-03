@@ -15,6 +15,18 @@ class UpdateValidationTests(unittest.TestCase):
                 result = subprocess.run(['python3', str(ROOT / 'scripts/validate-appcast.py'), str(feed)], capture_output=True)
                 self.assertEqual(result.returncode, expected, result.stderr.decode())
 
+    def test_only_release_builds_enable_updates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            info = pathlib.Path(directory) / 'Info.plist'
+            for mode in ('developer', 'local', 'release', ''):
+                info.write_bytes(plistlib.dumps({}))
+                env = {k: v for k, v in os.environ.items() if not k.startswith('SPARKLE_')}
+                env['SIGNING_MODE'] = mode
+                subprocess.run(['python3', str(ROOT / 'scripts/configure-updates.py'), str(info)], env=env, check=True)
+                data = plistlib.loads(info.read_bytes())
+                self.assertEqual(data['VVReleaseUpdatesEnabled'], mode == 'release')
+                self.assertEqual(data['SUEnableAutomaticChecks'], mode == 'release')
+
     def test_bundle_configuration_rejects_unsafe_feed_and_invalid_key(self):
         with tempfile.TemporaryDirectory() as directory:
             info = pathlib.Path(directory) / 'Info.plist'
@@ -30,7 +42,7 @@ class UpdateValidationTests(unittest.TestCase):
                     data = plistlib.loads(info.read_bytes())
                     self.assertFalse(data['SUSendProfileInfo'])
                     self.assertFalse(data['SUAutomaticallyUpdate'])
-                    self.assertTrue(data['SUEnableAutomaticChecks'])
+                    self.assertEqual(data['SUEnableAutomaticChecks'], env.get('SIGNING_MODE') == 'release')
 
 if __name__ == '__main__':
     unittest.main()

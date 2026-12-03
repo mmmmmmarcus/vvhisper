@@ -12,8 +12,8 @@ ENTITLEMENTS="vvhisper.entitlements"
 ICON_SOURCE="vvhisper.icon"
 ICON_INFO_PLIST="$ROOT_DIR/.build/app-icon-info.plist"
 BUNDLE_IDENTIFIER="${BUNDLE_IDENTIFIER:-com.viberemote.app}"
-APP_VERSION="${APP_VERSION:-0.3.12}"
-BUILD_NUMBER="${BUILD_NUMBER:-21}"
+APP_VERSION="${APP_VERSION:-0.3.13}"
+BUILD_NUMBER="${BUILD_NUMBER:-22}"
 SIGNING_MODE="${SIGNING_MODE:-developer}"
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-Developer ID Application: Haolin Fei (Q9MD524YL5)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-VVHISPER_NOTARY}"
@@ -218,7 +218,7 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-python3 scripts/configure-updates.py "${APP_BUNDLE}/Contents/Info.plist"
+SIGNING_MODE="$SIGNING_MODE" python3 scripts/configure-updates.py "${APP_BUNDLE}/Contents/Info.plist"
 
 /usr/libexec/PlistBuddy -c "Merge $ICON_INFO_PLIST" "${APP_BUNDLE}/Contents/Info.plist"
 plutil -lint "${APP_BUNDLE}/Contents/Info.plist" "$ENTITLEMENTS"

@@ -71,7 +71,7 @@ let package = Package(
                 "THIRD_PARTY_NOTICES.md",
             ],
             sources: [
-                "main.swift", "DictationNotice.swift", "AppUpdater.swift", "OnboardingWindowController.swift",
+                "main.swift", "SingleInstanceOwnership.swift", "DictationNotice.swift", "AppUpdater.swift", "OnboardingWindowController.swift",
                 "RemoteInputPolicy.swift", "ButtonProfiles.swift", "RemoteCaretController.swift",
                 "BluetoothAccessManager.swift", "SoundcoreManager.swift", "SoundcoreProtocol.swift", "SoundcoreAudio.swift",
                 "SiriRemoteApp.swift",

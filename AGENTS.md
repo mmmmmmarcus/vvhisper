@@ -1,5 +1,35 @@
 # AGENTS.md
 
+## Development-only Mac and single instance (2026-12-02)
+
+Marcus's Mac must run only the signed development build at
+`/Applications/vvhisper.app`. This supersedes older instructions requiring automatic
+update checks on every build or installing a public release to verify Sparkle.
+
+- Development builds must never check for, download, or install public releases
+  through Sparkle, whether automatically or through an update action. Keep the
+  release updater disabled for development builds; public release builds may keep
+  their normal update behavior. Do not rely on Marcus avoiding an update button.
+- Update this Mac's development app only through `macos/install.sh`, preserving
+  personal signing continuity, settings, profiles, permissions and device pairing.
+  Publishing a release does not authorize replacing this development installation.
+- Verify public release downloads, signatures, notarization and feeds separately.
+  Use an isolated test environment for release installation checks. If none is
+  available, report that check as unverified; do not install the release here.
+- Only one vvhisper app instance may run at a time. Before launching, inspect the
+  running executable paths. Reuse the installed instance; never launch a repository
+  build, legacy copy or release copy beside it. During installation or relaunch,
+  wait for the old app to exit and the replacement to start before attempting
+  another launch. Verify exactly one app instance afterward. Separate voice-bridge
+  and privileged-helper executables are not duplicate app instances.
+- App startup must enforce single-instance ownership, including simultaneous launch
+  and updater-relaunch races, before starting menu items, input monitors or hardware
+  managers. A second launch should reuse the existing app and exit, not initialize
+  a second set of services. Do not rely on Marcus closing duplicates manually.
+
+These are required development and release policies. This documentation update
+alone does not implement runtime updater blocking or a single-instance guard.
+
 ## Compact macOS error notifications (2026-12-02)
 
 Dictation, polishing, helper setup and audio setup failures use native Notification

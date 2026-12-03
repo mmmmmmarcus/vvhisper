@@ -12,7 +12,9 @@ if len(base64.b64decode(key, validate=True)) != 32:
 path = pathlib.Path(sys.argv[1])
 with path.open('rb') as source:
     info = plistlib.load(source)
-info.update(SUFeedURL=feed, SUPublicEDKey=key, SUEnableAutomaticChecks=True,
+release_updates = os.environ.get("SIGNING_MODE") == "release"
+info.update(VVReleaseUpdatesEnabled=release_updates,
+            SUFeedURL=feed, SUPublicEDKey=key, SUEnableAutomaticChecks=release_updates,
             SUAutomaticallyUpdate=False, SUSendProfileInfo=False, SUScheduledCheckInterval=86400)
 with path.open('wb') as output:
     plistlib.dump(info, output)
