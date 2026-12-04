@@ -43,8 +43,7 @@ indirect enum ProfileValue: Codable, Equatable, Sendable {
     }
 }
 
-/// Compatibility name; credentials now come exclusively from the user's imported profile.
-/// This file is a protected local cache, never a build resource.
+/// Bundled service credentials are independent of the user profile cache.
 enum PrivateCredentials {
     static var directory: URL? {
         #if os(macOS)
@@ -71,13 +70,24 @@ enum PrivateCredentials {
     }
     static func key(_ name: String) -> String? {
         let keys = document()?.credentials
+        let saved: String?
         switch name {
-        case "seed": return validKey(keys?.seedASR)
-        case "ark": return validKey(keys?.polishing)
-        case "openai": return validKey(keys?.openAI)
-        case "openrouter": return validKey(keys?.computerUse)
+        case "seed": saved = validKey(keys?.seedASR)
+        case "ark": saved = validKey(keys?.polishing)
+        case "openai": saved = validKey(keys?.openAI)
+        case "openrouter": saved = validKey(keys?.computerUse)
         default: return nil
         }
+        if let saved { return saved }
+        #if os(macOS)
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let url = bundle.url(forResource: "credentials", withExtension: "json", subdirectory: "PrivateCredentials"),
+              let data = try? Data(contentsOf: url),
+              let values = try? JSONDecoder().decode([String: String].self, from: data) else { return nil }
+        return validKey(values[name])
     }
     static func validKey(_ value: String?) -> String? {
         guard let value, !value.isEmpty, value.utf8.count <= 8192,

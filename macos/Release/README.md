@@ -1,6 +1,12 @@
 # vvhisper updates
 
-## JSON profile releases
+## Bundled service releases
+
+Starting with 0.3.14 (23), Seed and Ark defaults are generated into ignored build
+resources with owner authorization for release. User profile keys override defaults;
+user profiles are never packaged. Never commit or log generated credentials.
+
+## Historical JSON profile releases
 
 Starting with 0.3.11 (20), provider keys come from an imported user-owned JSON
 profile and are excluded from app bundles. Never package or publish the profile.
@@ -26,7 +32,7 @@ Keep a secure backup using Sparkle's documented key management process.
 2. Build a Developer ID signed and notarized bundle:
 
    ```sh
-   APP_VERSION=0.3.13 BUILD_NUMBER=22 SIGNING_MODE=release \
+   APP_VERSION=0.3.14 BUILD_NUMBER=23 SIGNING_MODE=release \
    CODESIGN_IDENTITY='Developer ID Application: Haolin Fei (Q9MD524YL5)' \
    NOTARY_PROFILE=VVHISPER_NOTARY ./create_app_bundle.sh
    ```
@@ -37,8 +43,8 @@ Keep a secure backup using Sparkle's documented key management process.
 4. Review the archive and appcast. For builds containing the GPL audio driver,
    include its corresponding source (see THIRD_PARTY_NOTICES.md); do not publish
    Apple's PacketLogger without a separate redistribution review.
-5. Publish a normal GitHub Release tagged `v0.3.13` with both generated assets:
-   `vvhisper-0.3.13-22.zip` and `appcast.xml`. The feed URL is the stable
+5. Publish a normal GitHub Release tagged `v0.3.14` with both generated assets:
+   `vvhisper-0.3.14-23.zip` and `appcast.xml`. The feed URL is the stable
    `releases/latest/download/appcast.xml` redirect. Each archive uses an immutable
    version-tagged URL. Keep every published archive available.
 6. On a separate older signed installation, check, download, install and relaunch.

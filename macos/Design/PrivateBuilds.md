@@ -1,3 +1,11 @@
+## Bundled release credentials (2026-12-03)
+
+The owner explicitly authorized bundled provider keys for iOS, Android and macOS,
+including TestFlight and the public macOS release. This supersedes earlier rules
+prohibiting credential-bearing publication. Generate ignored credential resources;
+never commit or log key values or include user profiles. Preserve existing settings
+and legacy credential stores. Development-only Mac installation rules still apply.
+
 # Private builds (2026-11-24)
 
 vvhisper is a personal-use app. macOS, iOS (host and keyboard) and Android bundle
