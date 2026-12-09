@@ -1,8 +1,9 @@
 # User-owned JSON profiles
 
 Version 2 uses `format: "vvhisper"`, `version: 2`, `settings`, `credentials`, and
-`profile`. No provider keys are bundled in the app. Import a profile to enable
-cloud dictation. Legacy Keychain/Keystore entries remain untouched.
+`profile`. No provider keys are bundled in the app. On iOS and Android, enter keys in
+Voice Input → API Keys or import a profile to enable cloud dictation. Key fields
+load existing profile values and save to the same local cache used by sync/export. Legacy Keychain/Keystore entries remain untouched.
 
 - `credentials`: `seedASR`, `polishing`, `openAI`, `computerUse` (optional strings).
 - `settings`: `polishDictation`, `sentencePunctuation` (optional booleans).

@@ -142,3 +142,26 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## SenseVoiceSmall local speech recognition
+
+SenseVoiceSmall is developed by [FunAudioLLM](https://huggingface.co/FunAudioLLM/SenseVoiceSmall).
+The on-demand FP16 Core ML conversion is from
+[FluidInference](https://huggingface.co/FluidInference/sensevoice-small-coreml), pinned
+in `SenseVoiceModelCache.swift`. Weights retain their upstream model license; they
+are not bundled in the app or covered by the adapter's code license.
+
+The native tensor contract, preprocessing scale, and CTC decoding follow
+[FluidAudio](https://github.com/FluidInference/FluidAudio), revision
+`5be40c5efd544dfa8dcc6feea22c8068e5a10763` (Apache-2.0).
+The adapted implementation adds validated/cancellable downloads, finite-output
+checks and long-clip segmentation. SenseVoice uses the adapter; the SDK is linked separately for Parakeet. Its license and the
+attribution notice are included in `Resources/ThirdParty` and the application resource bundle.
+
+## Parakeet runtime
+
+Parakeet uses [FluidAudio](https://github.com/FluidInference/FluidAudio)
+(Apache-2.0). Its exact revision is in Package.swift. Runtime licenses and model
+attribution are included under Resources/ThirdParty. NVIDIA Parakeet v3 weights
+are CC-BY-4.0, converted to Core ML by FluidInference. They download separately
+with a pinned revision and SHA-256 manifest under Resources/LocalASR.

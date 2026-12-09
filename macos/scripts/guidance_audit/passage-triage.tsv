@@ -1,0 +1,1477 @@
+file	first_line_before_pruning	last_line_before_pruning	heuristic_candidate_not_a_disposition
+.claude/skills/viberemote-release/SKILL.md	1	7	manual review
+.claude/skills/viberemote-release/SKILL.md	9	9	manual review
+.claude/skills/viberemote-release/SKILL.md	11	14	code restatement candidate
+.claude/skills/viberemote-release/SKILL.md	16	17	code restatement candidate
+.claude/skills/viberemote-release/SKILL.md	19	19	manual review
+.claude/skills/viberemote-release/SKILL.md	21	28	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	30	30	manual review
+.claude/skills/viberemote-release/SKILL.md	32	50	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	52	52	manual review
+.claude/skills/viberemote-release/SKILL.md	54	61	code restatement candidate
+.claude/skills/viberemote-release/SKILL.md	63	63	manual review
+.claude/skills/viberemote-release/SKILL.md	65	75	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	77	77	manual review
+.claude/skills/viberemote-release/SKILL.md	79	88	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	90	97	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	99	99	manual review
+.claude/skills/viberemote-release/SKILL.md	101	105	code restatement candidate
+.claude/skills/viberemote-release/SKILL.md	107	107	manual review
+.claude/skills/viberemote-release/SKILL.md	109	120	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	122	122	manual review
+.claude/skills/viberemote-release/SKILL.md	124	135	mechanical candidate
+.claude/skills/viberemote-release/SKILL.md	137	137	manual review
+.claude/skills/viberemote-release/SKILL.md	139	141	judgment or evidence candidate
+.claude/skills/viberemote-release/SKILL.md	143	143	manual review
+.claude/skills/viberemote-release/SKILL.md	145	153	mechanical candidate
+AGENTS.md	1	1	manual review
+AGENTS.md	3	7	mechanical candidate
+AGENTS.md	9	9	manual review
+AGENTS.md	11	11	mechanical candidate
+AGENTS.md	13	15	mechanical candidate
+AGENTS.md	17	36	judgment or evidence candidate
+AGENTS.md	38	39	mechanical candidate
+AGENTS.md	41	41	manual review
+AGENTS.md	43	51	mechanical candidate
+AGENTS.md	53	53	manual review
+AGENTS.md	55	62	mechanical candidate
+AGENTS.md	64	64	manual review
+AGENTS.md	66	72	mechanical candidate
+AGENTS.md	75	75	manual review
+AGENTS.md	77	84	mechanical candidate
+AGENTS.md	87	87	manual review
+AGENTS.md	89	95	mechanical candidate
+AGENTS.md	97	97	manual review
+AGENTS.md	99	106	mechanical candidate
+AGENTS.md	109	111	manual review
+AGENTS.md	113	113	manual review
+AGENTS.md	115	118	mechanical candidate
+AGENTS.md	120	122	code restatement candidate
+AGENTS.md	124	129	mechanical candidate
+AGENTS.md	131	133	code restatement candidate
+AGENTS.md	135	136	manual review
+AGENTS.md	138	138	manual review
+AGENTS.md	140	149	mechanical candidate
+AGENTS.md	151	156	mechanical candidate
+AGENTS.md	158	161	mechanical candidate
+AGENTS.md	163	166	mechanical candidate
+AGENTS.md	168	168	judgment or evidence candidate
+AGENTS.md	170	178	mechanical candidate
+AGENTS.md	180	180	manual review
+AGENTS.md	182	189	mechanical candidate
+AGENTS.md	191	191	manual review
+AGENTS.md	193	197	judgment or evidence candidate
+AGENTS.md	199	207	mechanical candidate
+AGENTS.md	209	209	manual review
+AGENTS.md	211	217	mechanical candidate
+AGENTS.md	219	219	manual review
+AGENTS.md	221	227	mechanical candidate
+AGENTS.md	229	235	mechanical candidate
+AGENTS.md	237	243	judgment or evidence candidate
+AGENTS.md	245	245	manual review
+AGENTS.md	247	255	judgment or evidence candidate
+AGENTS.md	257	263	judgment or evidence candidate
+AGENTS.md	265	265	manual review
+AGENTS.md	267	267	manual review
+AGENTS.md	269	277	judgment or evidence candidate
+AGENTS.md	279	280	mechanical candidate
+AGENTS.md	282	317	mechanical candidate
+AGENTS.md	319	319	manual review
+AGENTS.md	321	321	mechanical candidate
+AGENTS.md	323	332	mechanical candidate
+AGENTS.md	335	337	code restatement candidate
+AGENTS.md	339	340	mechanical candidate
+AGENTS.md	342	345	code restatement candidate
+AGENTS.md	347	351	code restatement candidate
+AGENTS.md	353	355	code restatement candidate
+AGENTS.md	357	363	mechanical candidate
+AGENTS.md	365	369	mechanical candidate
+AGENTS.md	371	377	mechanical candidate
+AGENTS.md	379	381	code restatement candidate
+AGENTS.md	383	383	manual review
+AGENTS.md	385	389	judgment or evidence candidate
+AGENTS.md	391	431	judgment or evidence candidate
+AGENTS.md	433	436	mechanical candidate
+AGENTS.md	438	438	manual review
+AGENTS.md	440	454	mechanical candidate
+AGENTS.md	456	462	mechanical candidate
+AGENTS.md	464	473	mechanical candidate
+AGENTS.md	475	496	mechanical candidate
+AGENTS.md	498	500	mechanical candidate
+AGENTS.md	502	507	code restatement candidate
+AGENTS.md	509	519	mechanical candidate
+AGENTS.md	521	558	mechanical candidate
+AGENTS.md	560	569	mechanical candidate
+AGENTS.md	571	572	code restatement candidate
+AGENTS.md	574	606	mechanical candidate
+AGENTS.md	608	608	manual review
+AGENTS.md	610	610	manual review
+AGENTS.md	612	617	mechanical candidate
+AGENTS.md	619	619	manual review
+AGENTS.md	621	624	manual review
+AGENTS.md	626	638	mechanical candidate
+AGENTS.md	640	640	code restatement candidate
+AGENTS.md	642	645	mechanical candidate
+AGENTS.md	647	655	mechanical candidate
+AGENTS.md	657	660	mechanical candidate
+AGENTS.md	662	662	manual review
+AGENTS.md	664	668	mechanical candidate
+AGENTS.md	670	670	code restatement candidate
+AGENTS.md	672	725	judgment or evidence candidate
+AGENTS.md	727	727	manual review
+AGENTS.md	729	744	mechanical candidate
+AGENTS.md	746	754	code restatement candidate
+AGENTS.md	756	761	mechanical candidate
+AGENTS.md	763	767	mechanical candidate
+AGENTS.md	769	776	mechanical candidate
+AGENTS.md	778	778	manual review
+AGENTS.md	780	786	mechanical candidate
+AGENTS.md	788	791	mechanical candidate
+AGENTS.md	793	798	judgment or evidence candidate
+AGENTS.md	800	805	judgment or evidence candidate
+AGENTS.md	807	814	mechanical candidate
+AGENTS.md	816	825	judgment or evidence candidate
+AGENTS.md	827	827	manual review
+AGENTS.md	829	834	judgment or evidence candidate
+AGENTS.md	836	836	manual review
+AGENTS.md	838	848	mechanical candidate
+AGENTS.md	850	855	mechanical candidate
+AGENTS.md	857	857	manual review
+AGENTS.md	859	862	mechanical candidate
+AGENTS.md	864	874	judgment or evidence candidate
+AGENTS.md	876	876	code restatement candidate
+AGENTS.md	878	881	code restatement candidate
+AGENTS.md	883	883	code restatement candidate
+AGENTS.md	885	889	mechanical candidate
+AGENTS.md	891	891	manual review
+AGENTS.md	893	898	mechanical candidate
+AGENTS.md	900	901	code restatement candidate
+AGENTS.md	903	903	manual review
+AGENTS.md	905	920	judgment or evidence candidate
+AGENTS.md	922	922	manual review
+AGENTS.md	924	933	mechanical candidate
+AGENTS.md	935	939	mechanical candidate
+AGENTS.md	941	941	mechanical candidate
+AGENTS.md	943	944	manual review
+AGENTS.md	946	962	judgment or evidence candidate
+AGENTS.md	964	964	manual review
+AGENTS.md	966	975	code restatement candidate
+AGENTS.md	977	979	code restatement candidate
+AGENTS.md	981	981	manual review
+AGENTS.md	983	994	judgment or evidence candidate
+AGENTS.md	996	996	manual review
+AGENTS.md	998	1000	code restatement candidate
+AGENTS.md	1002	1002	manual review
+AGENTS.md	1004	1010	judgment or evidence candidate
+AGENTS.md	1012	1012	manual review
+AGENTS.md	1014	1026	mechanical candidate
+AGENTS.md	1028	1028	manual review
+AGENTS.md	1030	1038	judgment or evidence candidate
+AGENTS.md	1040	1040	manual review
+AGENTS.md	1042	1055	mechanical candidate
+AGENTS.md	1057	1063	mechanical candidate
+AGENTS.md	1065	1071	mechanical candidate
+AGENTS.md	1073	1133	judgment or evidence candidate
+AGENTS.md	1135	1135	manual review
+AGENTS.md	1137	1142	judgment or evidence candidate
+AGENTS.md	1144	1144	manual review
+AGENTS.md	1146	1148	mechanical candidate
+AGENTS.md	1150	1158	mechanical candidate
+AGENTS.md	1160	1167	mechanical candidate
+AGENTS.md	1170	1170	manual review
+AGENTS.md	1172	1199	judgment or evidence candidate
+AGENTS.md	1201	1229	judgment or evidence candidate
+AGENTS.md	1231	1245	mechanical candidate
+AGENTS.md	1247	1253	mechanical candidate
+AGENTS.md	1255	1259	mechanical candidate
+AGENTS.md	1261	1264	mechanical candidate
+AGENTS.md	1266	1288	judgment or evidence candidate
+AGENTS.md	1290	1291	mechanical candidate
+AGENTS.md	1293	1300	mechanical candidate
+AGENTS.md	1302	1307	mechanical candidate
+AGENTS.md	1309	1309	manual review
+AGENTS.md	1311	1315	mechanical candidate
+AGENTS.md	1317	1317	manual review
+AGENTS.md	1319	1345	mechanical candidate
+AGENTS.md	1347	1347	manual review
+AGENTS.md	1349	1394	judgment or evidence candidate
+AGENTS.md	1396	1396	manual review
+AGENTS.md	1398	1458	mechanical candidate
+AGENTS.md	1460	1460	manual review
+AGENTS.md	1462	1529	judgment or evidence candidate
+AGENTS.md	1531	1531	manual review
+AGENTS.md	1533	1541	mechanical candidate
+AGENTS.md	1543	1601	judgment or evidence candidate
+AGENTS.md	1603	1603	manual review
+AGENTS.md	1605	1627	mechanical candidate
+AGENTS.md	1629	1629	manual review
+AGENTS.md	1631	1672	judgment or evidence candidate
+AGENTS.md	1674	1674	manual review
+AGENTS.md	1676	1707	mechanical candidate
+AGENTS.md	1709	1709	manual review
+AGENTS.md	1711	1723	mechanical candidate
+AGENTS.md	1725	1725	manual review
+AGENTS.md	1727	1748	judgment or evidence candidate
+AGENTS.md	1750	1750	manual review
+AGENTS.md	1752	1755	judgment or evidence candidate
+AGENTS.md	1757	1757	manual review
+AGENTS.md	1759	1770	mechanical candidate
+AGENTS.md	1772	1779	mechanical candidate
+AGENTS.md	1781	1781	manual review
+AGENTS.md	1783	1789	judgment or evidence candidate
+AGENTS.md	1791	1791	manual review
+AGENTS.md	1793	1804	judgment or evidence candidate
+AGENTS.md	1806	1810	mechanical candidate
+AGENTS.md	1812	1812	manual review
+AGENTS.md	1814	1819	mechanical candidate
+AGENTS.md	1821	1821	manual review
+AGENTS.md	1823	1826	mechanical candidate
+README.md	1	1	manual review
+README.md	3	3	manual review
+README.md	5	8	mechanical candidate
+README.md	10	10	manual review
+README.md	12	16	manual review
+README.md	18	20	manual review
+README.md	22	27	code restatement candidate
+README.md	29	33	code restatement candidate
+README.md	35	35	manual review
+README.md	37	39	manual review
+README.md	41	43	manual review
+android/Design/IOSParity.md	1	1	manual review
+android/Design/IOSParity.md	3	5	manual review
+android/Design/IOSParity.md	7	19	mechanical candidate
+android/Design/IOSParity.md	21	21	manual review
+android/Design/IOSParity.md	23	30	manual review
+android/Design/IOSParity.md	32	33	manual review
+android/README.md	1	14	manual review
+android/README.md	16	19	code restatement candidate
+android/README.md	23	23	manual review
+android/README.md	25	25	manual review
+android/README.md	27	30	mechanical candidate
+android/README.md	32	37	manual review
+android/README.md	39	39	manual review
+android/README.md	41	49	mechanical candidate
+android/README.md	51	51	manual review
+android/README.md	53	60	manual review
+android/README.md	62	62	manual review
+android/README.md	64	68	mechanical candidate
+android/README.md	70	76	mechanical candidate
+android/README.md	78	78	manual review
+android/README.md	80	80	manual review
+android/README.md	82	82	mechanical candidate
+android/README.md	84	84	manual review
+android/README.md	86	86	manual review
+android/README.md	88	91	manual review
+android/README.md	93	93	manual review
+android/README.md	95	99	manual review
+android/README.md	101	101	manual review
+android/README.md	103	103	manual review
+android/README.md	105	105	mechanical candidate
+android/README.md	107	107	code restatement candidate
+android/README.md	109	111	manual review
+android/README.md	113	113	manual review
+android/README.md	115	115	manual review
+android/README.md	117	119	judgment or evidence candidate
+android/README.md	121	121	mechanical candidate
+android/README.md	123	123	manual review
+android/README.md	125	125	manual review
+android/README.md	127	133	judgment or evidence candidate
+android/README.md	135	139	mechanical candidate
+android/README.md	141	141	manual review
+android/README.md	143	147	manual review
+android/README.md	149	149	mechanical candidate
+android/README.md	151	151	manual review
+android/README.md	153	156	mechanical candidate
+android/README.md	158	167	manual review
+android/README.md	169	172	manual review
+android/README.md	174	174	manual review
+android/README.md	176	183	mechanical candidate
+android/README.md	185	191	mechanical candidate
+android/README.md	193	193	manual review
+android/README.md	195	200	manual review
+android/README.md	202	208	manual review
+android/README.md	210	215	manual review
+android/README.md	217	221	manual review
+android/README.md	223	224	manual review
+android/README.md	226	226	manual review
+android/README.md	228	236	judgment or evidence candidate
+android/README.md	238	241	mechanical candidate
+android/README.md	243	243	manual review
+android/README.md	245	251	code restatement candidate
+android/README.md	253	253	manual review
+android/README.md	255	259	code restatement candidate
+android/README.md	261	268	mechanical candidate
+android/README.md	270	273	mechanical candidate
+android/README.md	275	275	manual review
+android/README.md	277	283	mechanical candidate
+android/README.md	285	287	manual review
+ios/AGENTS.md	1	1	mechanical candidate
+ios/AGENTS.md	3	10	mechanical candidate
+ios/AGENTS.md	12	12	manual review
+ios/AGENTS.md	14	18	mechanical candidate
+ios/AGENTS.md	20	20	manual review
+ios/AGENTS.md	22	22	manual review
+ios/AGENTS.md	24	29	mechanical candidate
+ios/AGENTS.md	31	31	manual review
+ios/AGENTS.md	33	41	mechanical candidate
+ios/AGENTS.md	43	43	manual review
+ios/AGENTS.md	45	48	mechanical candidate
+ios/AGENTS.md	50	50	manual review
+ios/AGENTS.md	52	59	mechanical candidate
+ios/AGENTS.md	61	61	manual review
+ios/AGENTS.md	63	69	mechanical candidate
+ios/AGENTS.md	72	72	manual review
+ios/AGENTS.md	74	79	mechanical candidate
+ios/AGENTS.md	81	81	manual review
+ios/AGENTS.md	83	90	mechanical candidate
+ios/AGENTS.md	93	95	mechanical candidate
+ios/AGENTS.md	97	113	mechanical candidate
+ios/AGENTS.md	115	115	manual review
+ios/AGENTS.md	117	126	mechanical candidate
+ios/AGENTS.md	128	128	manual review
+ios/AGENTS.md	130	136	mechanical candidate
+ios/AGENTS.md	138	138	manual review
+ios/AGENTS.md	140	169	mechanical candidate
+ios/AGENTS.md	171	171	manual review
+ios/AGENTS.md	173	177	mechanical candidate
+ios/AGENTS.md	179	186	mechanical candidate
+ios/AGENTS.md	188	192	judgment or evidence candidate
+ios/AGENTS.md	194	199	mechanical candidate
+ios/AGENTS.md	201	206	mechanical candidate
+ios/AGENTS.md	208	222	mechanical candidate
+ios/AGENTS.md	224	444	judgment or evidence candidate
+ios/AGENTS.md	446	453	mechanical candidate
+ios/AGENTS.md	455	485	judgment or evidence candidate
+ios/AGENTS.md	488	619	judgment or evidence candidate
+ios/AGENTS.md	621	632	mechanical candidate
+ios/AGENTS.md	634	634	manual review
+ios/AGENTS.md	636	644	judgment or evidence candidate
+ios/AGENTS.md	646	651	mechanical candidate
+ios/AGENTS.md	653	657	mechanical candidate
+ios/AGENTS.md	659	664	manual review
+ios/AGENTS.md	666	667	manual review
+ios/AGENTS.md	669	678	mechanical candidate
+ios/AGENTS.md	680	686	mechanical candidate
+ios/AGENTS.md	689	689	manual review
+ios/AGENTS.md	691	697	mechanical candidate
+ios/AGENTS.md	699	706	mechanical candidate
+ios/AGENTS.md	708	726	judgment or evidence candidate
+ios/AGENTS.md	728	731	mechanical candidate
+ios/Design/AppStoreReadiness.md	1	3	manual review
+ios/Design/AppStoreReadiness.md	5	5	manual review
+ios/Design/AppStoreReadiness.md	7	7	manual review
+ios/Design/AppStoreReadiness.md	9	9	manual review
+ios/Design/AppStoreReadiness.md	11	11	manual review
+ios/Design/AppStoreReadiness.md	13	13	manual review
+ios/Design/AppStoreReadiness.md	15	20	judgment or evidence candidate
+ios/Design/AppStoreReadiness.md	22	22	manual review
+ios/Design/AppStoreReadiness.md	24	24	manual review
+ios/Design/AppStoreReadiness.md	26	26	mechanical candidate
+ios/Design/AppStoreReadiness.md	28	28	manual review
+ios/Design/AppStoreReadiness.md	30	34	manual review
+ios/Design/AppStoreReadiness.md	36	36	manual review
+ios/Design/AppStoreReadiness.md	38	43	manual review
+ios/Design/KeyboardTouchAccuracy.md	1	1	manual review
+ios/Design/KeyboardTouchAccuracy.md	3	4	manual review
+ios/Design/KeyboardTouchAccuracy.md	6	9	mechanical candidate
+ios/Design/KeyboardTouchAccuracy.md	11	11	manual review
+ios/Design/KeyboardTouchAccuracy.md	13	23	mechanical candidate
+ios/Design/KeyboardTouchAccuracy.md	25	31	judgment or evidence candidate
+ios/Design/KeyboardTouchAccuracy.md	33	37	manual review
+ios/Design/KeyboardTouchAccuracy.md	39	42	manual review
+ios/Design/KeyboardTouchAccuracy.md	44	44	manual review
+ios/Design/KeyboardTouchAccuracy.md	46	49	manual review
+ios/Design/KeyboardTouchAccuracy.md	51	56	mechanical candidate
+ios/Design/KeyboardTouchAccuracy.md	58	62	mechanical candidate
+ios/Design/KeyboardTouchAccuracy.md	64	64	manual review
+ios/Design/KeyboardTouchAccuracy.md	66	71	mechanical candidate
+ios/Design/MobileParity.md	1	2	manual review
+ios/Design/MobileParity.md	4	4	manual review
+ios/Design/MobileParity.md	6	7	manual review
+ios/Design/MobileParity.md	9	26	judgment or evidence candidate
+ios/Design/MobileParity.md	28	28	judgment or evidence candidate
+ios/Design/MobileParity.md	30	44	judgment or evidence candidate
+ios/Design/MobileParity.md	46	47	code restatement candidate
+ios/Design/Prototypes/QUIET_KEYS.md	1	1	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	3	5	code restatement candidate
+ios/Design/Prototypes/QUIET_KEYS.md	7	7	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	9	13	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	15	18	mechanical candidate
+ios/Design/Prototypes/QUIET_KEYS.md	20	20	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	22	29	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	31	34	mechanical candidate
+ios/Design/Prototypes/QUIET_KEYS.md	36	39	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	41	41	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	43	48	mechanical candidate
+ios/Design/Prototypes/QUIET_KEYS.md	50	50	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	52	57	manual review
+ios/Design/Prototypes/QUIET_KEYS.md	59	61	judgment or evidence candidate
+ios/Design/Prototypes/QUIET_KEYS.md	63	68	mechanical candidate
+ios/Design/Prototypes/QUIET_KEYS.md	70	79	mechanical candidate
+ios/Design/Prototypes/QUIET_KEYS.md	81	83	manual review
+ios/Design/Prototypes/README.md	1	1	manual review
+ios/Design/Prototypes/README.md	3	6	manual review
+ios/Design/Prototypes/README.md	8	10	mechanical candidate
+ios/Design/Prototypes/README.md	12	12	manual review
+ios/Design/Prototypes/README.md	14	18	code restatement candidate
+ios/Design/Prototypes/README.md	20	24	manual review
+ios/Design/Prototypes/README.md	26	26	manual review
+ios/Design/Prototypes/README.md	28	43	mechanical candidate
+ios/Design/Prototypes/README.md	45	46	manual review
+ios/Design/Prototypes/README.md	48	48	manual review
+ios/Design/Prototypes/README.md	50	58	manual review
+ios/Design/Prototypes/README.md	60	62	manual review
+ios/Design/Prototypes/README.md	64	64	manual review
+ios/Design/Prototypes/README.md	66	69	manual review
+ios/Design/Prototypes/README.md	71	75	manual review
+ios/Design/Prototypes/README.md	77	82	manual review
+ios/Design/Prototypes/README.md	84	84	manual review
+ios/Design/Prototypes/README.md	86	88	code restatement candidate
+ios/Design/Prototypes/README.md	90	94	manual review
+ios/Design/Prototypes/README.md	96	99	code restatement candidate
+ios/Design/Research/SenseVoice.md	1	1	manual review
+ios/Design/Research/SenseVoice.md	3	4	mechanical candidate
+ios/Design/Research/SenseVoice.md	6	6	manual review
+ios/Design/Research/SenseVoice.md	8	14	manual review
+ios/Design/Research/SenseVoice.md	16	23	mechanical candidate
+ios/Design/Research/SenseVoice.md	25	33	mechanical candidate
+ios/Design/Research/SenseVoice.md	35	39	mechanical candidate
+ios/Design/Research/SenseVoice.md	41	46	judgment or evidence candidate
+ios/Design/Research/SenseVoice.md	48	52	mechanical candidate
+ios/Design/Research/SenseVoice.md	54	54	manual review
+ios/Design/Research/SenseVoice.md	56	67	mechanical candidate
+ios/Design/Research/SenseVoice.md	69	74	manual review
+ios/Design/Research/SenseVoice.md	76	79	manual review
+ios/Design/Research/SenseVoice.md	81	81	manual review
+ios/Design/Research/SenseVoice.md	83	88	mechanical candidate
+ios/Design/Research/SenseVoice.md	90	95	manual review
+ios/Design/Research/SenseVoice.md	97	99	judgment or evidence candidate
+ios/Design/Research/SenseVoice.md	101	109	manual review
+ios/Design/Research/SenseVoice.md	111	113	manual review
+ios/Design/Research/SenseVoice.md	115	115	manual review
+ios/Design/Research/SenseVoice.md	117	122	manual review
+ios/Design/Research/SenseVoice.md	124	129	mechanical candidate
+ios/Design/Research/SenseVoice.md	131	141	judgment or evidence candidate
+ios/Design/Skins/Aqua.md	1	1	manual review
+ios/Design/Skins/Aqua.md	3	7	code restatement candidate
+ios/Design/Skins/Aqua.md	9	9	manual review
+ios/Design/Skins/Aqua.md	11	12	manual review
+ios/Design/Skins/Aqua.md	14	17	manual review
+ios/Design/Skins/Aqua.md	19	19	manual review
+ios/Design/Skins/Aqua.md	21	23	code restatement candidate
+ios/Design/Skins/Aqua.md	25	36	code restatement candidate
+ios/Design/Skins/Aqua.md	38	42	manual review
+ios/Design/Skins/Aqua.md	44	46	mechanical candidate
+ios/Design/Skins/Aqua.md	48	48	manual review
+ios/Design/Skins/Aqua.md	50	55	code restatement candidate
+ios/Design/Skins/README.md	1	1	manual review
+ios/Design/Skins/README.md	3	7	mechanical candidate
+ios/Design/Skins/README.md	9	9	manual review
+ios/Design/Skins/README.md	11	31	judgment or evidence candidate
+ios/Design/Skins/README.md	33	36	code restatement candidate
+ios/Design/Skins/README.md	38	38	manual review
+ios/Design/Skins/README.md	40	49	manual review
+ios/Design/Skins/README.md	51	59	mechanical candidate
+ios/Design/Skins/README.md	61	67	mechanical candidate
+ios/Design/Skins/README.md	69	71	manual review
+ios/Design/Skins/README.md	73	73	manual review
+ios/Design/Skins/README.md	75	80	code restatement candidate
+ios/Design/Skins/README.md	82	86	mechanical candidate
+ios/README.md	1	1	manual review
+ios/README.md	3	6	mechanical candidate
+ios/README.md	9	12	code restatement candidate
+ios/README.md	16	16	manual review
+ios/README.md	18	23	manual review
+ios/README.md	25	25	manual review
+ios/README.md	27	31	mechanical candidate
+ios/README.md	33	40	mechanical candidate
+ios/README.md	42	51	mechanical candidate
+ios/README.md	53	53	manual review
+ios/README.md	55	60	mechanical candidate
+ios/README.md	62	67	mechanical candidate
+ios/README.md	69	72	mechanical candidate
+ios/README.md	74	81	mechanical candidate
+ios/README.md	83	93	mechanical candidate
+ios/README.md	95	95	manual review
+ios/README.md	97	107	mechanical candidate
+ios/README.md	109	117	judgment or evidence candidate
+ios/README.md	119	119	manual review
+ios/README.md	121	124	manual review
+ios/README.md	126	130	mechanical candidate
+ios/README.md	132	135	code restatement candidate
+ios/README.md	137	148	code restatement candidate
+ios/README.md	150	150	manual review
+ios/README.md	152	157	manual review
+ios/README.md	159	165	manual review
+ios/README.md	167	170	mechanical candidate
+ios/README.md	172	179	judgment or evidence candidate
+ios/README.md	181	181	manual review
+ios/README.md	183	187	mechanical candidate
+ios/README.md	189	192	manual review
+ios/README.md	194	194	manual review
+ios/README.md	196	200	manual review
+ios/README.md	202	206	mechanical candidate
+ios/README.md	208	208	manual review
+ios/README.md	210	216	judgment or evidence candidate
+ios/README.md	218	218	manual review
+ios/README.md	220	223	mechanical candidate
+ios/README.md	225	229	manual review
+ios/README.md	231	239	code restatement candidate
+ios/README.md	241	242	code restatement candidate
+ios/README.md	245	245	manual review
+ios/README.md	247	249	manual review
+ios/README.md	251	254	mechanical candidate
+ios/README.md	256	260	code restatement candidate
+ios/README.md	262	268	judgment or evidence candidate
+ios/README.md	270	273	manual review
+ios/README.md	275	275	manual review
+ios/README.md	277	280	mechanical candidate
+ios/README.md	282	283	mechanical candidate
+ios/README.md	285	287	manual review
+ios/README.md	289	293	mechanical candidate
+ios/README.md	295	299	judgment or evidence candidate
+ios/README.md	301	301	manual review
+ios/README.md	303	309	code restatement candidate
+ios/README.md	311	314	manual review
+ios/README.md	316	321	manual review
+ios/README.md	323	323	manual review
+ios/README.md	325	331	mechanical candidate
+ios/README.md	333	337	mechanical candidate
+ios/README.md	339	344	mechanical candidate
+ios/README.md	346	352	judgment or evidence candidate
+ios/README.md	354	360	code restatement candidate
+ios/README.md	362	362	manual review
+ios/README.md	364	367	judgment or evidence candidate
+ios/README.md	369	376	mechanical candidate
+ios/README.md	378	384	code restatement candidate
+ios/README.md	386	386	manual review
+ios/README.md	388	392	mechanical candidate
+ios/README.md	394	401	mechanical candidate
+ios/README.md	403	411	mechanical candidate
+ios/README.md	413	422	judgment or evidence candidate
+ios/README.md	424	424	manual review
+ios/README.md	426	430	manual review
+ios/README.md	432	432	manual review
+ios/README.md	434	441	mechanical candidate
+ios/README.md	443	451	manual review
+ios/README.md	453	454	manual review
+ios/README.md	456	465	code restatement candidate
+ios/README.md	467	467	manual review
+ios/README.md	469	477	manual review
+ios/README.md	479	483	mechanical candidate
+ios/README.md	485	497	judgment or evidence candidate
+ios/README.md	499	499	manual review
+ios/README.md	501	506	manual review
+ios/README.md	508	511	mechanical candidate
+ios/README.md	513	518	manual review
+ios/README.md	520	530	judgment or evidence candidate
+ios/README.md	533	533	manual review
+ios/README.md	535	550	mechanical candidate
+ios/README.md	552	564	code restatement candidate
+ios/README.md	566	573	mechanical candidate
+ios/README.md	575	576	manual review
+ios/README.md	578	588	manual review
+ios/README.md	590	590	manual review
+ios/README.md	592	598	manual review
+ios/README.md	600	605	mechanical candidate
+ios/README.md	607	622	code restatement candidate
+ios/README.md	624	624	manual review
+ios/README.md	626	641	manual review
+ios/README.md	643	648	judgment or evidence candidate
+ios/README.md	650	657	judgment or evidence candidate
+ios/README.md	659	666	judgment or evidence candidate
+ios/README.md	668	670	manual review
+ios/README.md	672	688	judgment or evidence candidate
+ios/README.md	690	708	judgment or evidence candidate
+ios/README.md	710	722	judgment or evidence candidate
+ios/README.md	724	740	code restatement candidate
+ios/README.md	742	742	manual review
+ios/README.md	744	771	judgment or evidence candidate
+ios/README.md	773	777	manual review
+ios/README.md	779	785	code restatement candidate
+ios/README.md	787	793	judgment or evidence candidate
+ios/README.md	795	799	manual review
+ios/README.md	801	801	manual review
+ios/README.md	803	805	code restatement candidate
+ios/README.md	807	807	manual review
+ios/README.md	809	811	code restatement candidate
+ios/README.md	813	819	code restatement candidate
+ios/README.md	821	828	mechanical candidate
+ios/README.md	830	830	manual review
+ios/README.md	832	838	manual review
+ios/README.md	840	846	mechanical candidate
+ios/README.md	848	853	mechanical candidate
+ios/README.md	855	861	judgment or evidence candidate
+ios/README.md	863	865	mechanical candidate
+ios/README.md	867	867	manual review
+ios/README.md	869	881	judgment or evidence candidate
+ios/README.md	883	885	mechanical candidate
+ios/README.md	887	887	manual review
+ios/README.md	889	892	manual review
+ios/README.md	894	894	manual review
+ios/README.md	896	901	code restatement candidate
+ios/README.md	903	903	manual review
+ios/README.md	905	918	mechanical candidate
+ios/README.md	920	920	manual review
+ios/README.md	922	923	manual review
+ios/README.md	925	927	manual review
+ios/README.md	929	929	manual review
+ios/README.md	931	940	judgment or evidence candidate
+ios/README.md	942	942	manual review
+ios/README.md	944	948	code restatement candidate
+ios/README.md	950	950	manual review
+ios/README.md	952	957	code restatement candidate
+ios/README.md	959	960	code restatement candidate
+ios/README.md	962	964	manual review
+ios/README.md	966	966	mechanical candidate
+ios/README.md	968	970	manual review
+ios/README.md	972	978	manual review
+ios/README.md	980	982	code restatement candidate
+ios/README.md	984	984	manual review
+ios/README.md	986	989	mechanical candidate
+ios/README.md	991	999	manual review
+ios/README.md	1001	1004	judgment or evidence candidate
+ios/README.md	1006	1010	code restatement candidate
+ios/README.md	1012	1014	manual review
+ios/README.md	1016	1016	manual review
+ios/README.md	1018	1022	mechanical candidate
+ios/README.md	1024	1026	manual review
+ios/README.md	1028	1028	manual review
+ios/README.md	1030	1035	mechanical candidate
+ios/README.md	1037	1038	manual review
+ios/README.md	1040	1040	manual review
+ios/README.md	1042	1046	manual review
+ios/README.md	1048	1051	code restatement candidate
+ios/README.md	1053	1053	manual review
+ios/README.md	1055	1059	judgment or evidence candidate
+ios/README.md	1061	1065	mechanical candidate
+ios/README.md	1067	1070	manual review
+ios/README.md	1072	1077	judgment or evidence candidate
+ios/README.md	1079	1082	code restatement candidate
+ios/README.md	1084	1084	manual review
+ios/README.md	1086	1091	code restatement candidate
+ios/README.md	1093	1098	mechanical candidate
+ios/README.md	1100	1103	code restatement candidate
+ios/README.md	1105	1109	judgment or evidence candidate
+ios/README.md	1111	1111	manual review
+ios/README.md	1113	1116	manual review
+ios/README.md	1118	1125	judgment or evidence candidate
+ios/README.md	1127	1131	judgment or evidence candidate
+ios/README.md	1133	1134	manual review
+ios/README.md	1136	1140	manual review
+ios/README.md	1143	1143	manual review
+ios/README.md	1145	1149	manual review
+ios/README.md	1151	1152	manual review
+ios/README.md	1154	1159	code restatement candidate
+ios/README.md	1161	1164	code restatement candidate
+ios/README.md	1166	1171	judgment or evidence candidate
+ios/README.md	1174	1174	manual review
+ios/README.md	1176	1181	manual review
+ios/README.md	1183	1187	judgment or evidence candidate
+ios/README.md	1189	1192	manual review
+ios/README.md	1194	1196	manual review
+ios/README.md	1198	1198	manual review
+ios/README.md	1200	1204	manual review
+ios/README.md	1206	1210	mechanical candidate
+ios/README.md	1212	1216	judgment or evidence candidate
+ios/README.md	1218	1221	mechanical candidate
+ios/README.md	1223	1229	judgment or evidence candidate
+ios/README.md	1231	1231	manual review
+ios/README.md	1233	1237	manual review
+ios/README.md	1239	1244	manual review
+ios/README.md	1246	1251	judgment or evidence candidate
+ios/README.md	1253	1253	manual review
+ios/README.md	1255	1259	manual review
+ios/README.md	1261	1266	judgment or evidence candidate
+ios/README.md	1268	1271	manual review
+ios/README.md	1273	1276	code restatement candidate
+ios/README.md	1278	1278	manual review
+ios/README.md	1280	1287	manual review
+ios/README.md	1289	1296	code restatement candidate
+ios/README.md	1298	1298	manual review
+ios/README.md	1300	1303	mechanical candidate
+ios/README.md	1305	1312	manual review
+ios/README.md	1314	1318	judgment or evidence candidate
+ios/README.md	1320	1333	judgment or evidence candidate
+ios/README.md	1335	1338	manual review
+ios/README.md	1340	1340	manual review
+ios/README.md	1342	1348	mechanical candidate
+ios/README.md	1350	1354	mechanical candidate
+ios/README.md	1356	1364	judgment or evidence candidate
+ios/README.md	1366	1366	manual review
+ios/README.md	1368	1373	manual review
+ios/README.md	1375	1378	manual review
+ios/README.md	1380	1385	judgment or evidence candidate
+ios/README.md	1387	1387	manual review
+ios/README.md	1389	1401	mechanical candidate
+ios/README.md	1403	1403	manual review
+ios/README.md	1405	1409	manual review
+ios/README.md	1411	1417	mechanical candidate
+ios/README.md	1419	1419	manual review
+ios/README.md	1421	1423	manual review
+ios/README.md	1425	1429	manual review
+ios/README.md	1431	1439	judgment or evidence candidate
+ios/README.md	1441	1445	manual review
+ios/README.md	1447	1451	manual review
+ios/README.md	1453	1456	manual review
+ios/README.md	1458	1458	manual review
+ios/README.md	1460	1464	manual review
+ios/README.md	1466	1469	mechanical candidate
+ios/README.md	1471	1475	judgment or evidence candidate
+ios/README.md	1477	1477	manual review
+ios/README.md	1479	1479	manual review
+ios/README.md	1481	1488	mechanical candidate
+ios/README.md	1490	1493	manual review
+ios/README.md	1495	1495	manual review
+ios/README.md	1497	1504	mechanical candidate
+ios/README.md	1506	1506	manual review
+ios/README.md	1508	1512	manual review
+macos/Design/AppIcon.md	1	1	manual review
+macos/Design/AppIcon.md	3	3	manual review
+macos/Design/AppIcon.md	5	5	code restatement candidate
+macos/Design/AppIcon.md	7	7	code restatement candidate
+macos/Design/AppIcon.md	9	11	manual review
+macos/Design/AppIcon.md	13	13	code restatement candidate
+macos/Design/AppIcon.md	15	15	manual review
+macos/Design/AppIcon.md	17	17	code restatement candidate
+macos/Design/ComputerUseRouting.md	1	1	manual review
+macos/Design/ComputerUseRouting.md	3	5	manual review
+macos/Design/ComputerUseRouting.md	7	7	manual review
+macos/Design/ComputerUseRouting.md	9	14	code restatement candidate
+macos/Design/ComputerUseRouting.md	16	20	mechanical candidate
+macos/Design/ComputerUseRouting.md	22	22	manual review
+macos/Design/ComputerUseRouting.md	24	45	judgment or evidence candidate
+macos/Design/ComputerUseRouting.md	47	55	mechanical candidate
+macos/Design/ComputerUseRouting.md	57	57	manual review
+macos/Design/ComputerUseRouting.md	59	63	manual review
+macos/Design/ComputerUseRouting.md	65	67	mechanical candidate
+macos/Design/ComputerUseRouting.md	69	76	judgment or evidence candidate
+macos/Design/ComputerUseRouting.md	78	90	mechanical candidate
+macos/Design/ComputerUseRouting.md	92	109	judgment or evidence candidate
+macos/Design/ComputerUseRouting.md	111	111	manual review
+macos/Design/ComputerUseRouting.md	113	115	manual review
+macos/Design/ComputerUseRouting.md	117	146	judgment or evidence candidate
+macos/Design/ComputerUseRouting.md	148	153	code restatement candidate
+macos/Design/ComputerUseRouting.md	155	155	manual review
+macos/Design/ComputerUseRouting.md	157	161	manual review
+macos/Design/ConfigurationSync.md	1	1	manual review
+macos/Design/ConfigurationSync.md	3	7	manual review
+macos/Design/ConfigurationSync.md	9	9	manual review
+macos/Design/ConfigurationSync.md	11	17	mechanical candidate
+macos/Design/ConfigurationSync.md	19	22	manual review
+macos/Design/ConfigurationSync.md	24	29	mechanical candidate
+macos/Design/ConfigurationSync.md	31	31	manual review
+macos/Design/ConfigurationSync.md	33	37	manual review
+macos/Design/ConfigurationSync.md	39	44	mechanical candidate
+macos/Design/ConfigurationSync.md	46	50	mechanical candidate
+macos/Design/ConfigurationSync.md	52	52	manual review
+macos/Design/ConfigurationSync.md	54	54	manual review
+macos/Design/ConfigurationSync.md	56	65	manual review
+macos/Design/ConfigurationSync.md	67	72	code restatement candidate
+macos/Design/ConfigurationSync.md	74	78	mechanical candidate
+macos/Design/ConfigurationSync.md	80	80	manual review
+macos/Design/ConfigurationSync.md	82	88	judgment or evidence candidate
+macos/Design/ConfigurationSync.md	90	100	manual review
+macos/Design/CrossPlatformDelivery.md	1	1	manual review
+macos/Design/CrossPlatformDelivery.md	3	6	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	8	9	manual review
+macos/Design/CrossPlatformDelivery.md	11	11	manual review
+macos/Design/CrossPlatformDelivery.md	13	20	judgment or evidence candidate
+macos/Design/CrossPlatformDelivery.md	22	22	manual review
+macos/Design/CrossPlatformDelivery.md	24	25	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	27	30	code restatement candidate
+macos/Design/CrossPlatformDelivery.md	32	34	code restatement candidate
+macos/Design/CrossPlatformDelivery.md	36	38	manual review
+macos/Design/CrossPlatformDelivery.md	40	41	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	43	43	manual review
+macos/Design/CrossPlatformDelivery.md	45	45	manual review
+macos/Design/CrossPlatformDelivery.md	47	49	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	51	51	manual review
+macos/Design/CrossPlatformDelivery.md	53	69	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	71	76	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	78	80	manual review
+macos/Design/CrossPlatformDelivery.md	82	86	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	88	88	manual review
+macos/Design/CrossPlatformDelivery.md	90	91	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	93	95	manual review
+macos/Design/CrossPlatformDelivery.md	97	101	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	103	103	manual review
+macos/Design/CrossPlatformDelivery.md	105	108	judgment or evidence candidate
+macos/Design/CrossPlatformDelivery.md	110	112	mechanical candidate
+macos/Design/CrossPlatformDelivery.md	114	114	manual review
+macos/Design/CrossPlatformDelivery.md	116	118	judgment or evidence candidate
+macos/Design/CrossPlatformDelivery.md	120	124	judgment or evidence candidate
+macos/Design/CrossPlatformDelivery.md	126	126	manual review
+macos/Design/CrossPlatformDelivery.md	128	131	judgment or evidence candidate
+macos/Design/DictationFailureFeedback.md	1	1	manual review
+macos/Design/DictationFailureFeedback.md	3	6	manual review
+macos/Design/DictationFailureFeedback.md	8	12	manual review
+macos/Design/DictationFailureFeedback.md	14	23	manual review
+macos/Design/DictationFailureFeedback.md	25	29	manual review
+macos/Design/DictationFailureFeedback.md	31	35	judgment or evidence candidate
+macos/Design/DictationFailureFeedback.md	37	42	judgment or evidence candidate
+macos/Design/DictationLatency.md	1	1	manual review
+macos/Design/DictationLatency.md	3	5	manual review
+macos/Design/DictationLatency.md	7	7	manual review
+macos/Design/DictationLatency.md	9	27	mechanical candidate
+macos/Design/DictationLatency.md	29	29	manual review
+macos/Design/DictationLatency.md	31	35	mechanical candidate
+macos/Design/DictationLatency.md	37	43	manual review
+macos/Design/DictationLatency.md	45	50	mechanical candidate
+macos/Design/DictationLatency.md	52	58	mechanical candidate
+macos/Design/DictationLatency.md	60	60	manual review
+macos/Design/DictationLatency.md	62	68	manual review
+macos/Design/DictationLatency.md	70	75	manual review
+macos/Design/DictationLatency.md	77	79	manual review
+macos/Design/DictationLatency.md	81	81	manual review
+macos/Design/DictationLatency.md	83	90	mechanical candidate
+macos/Design/LocalASR.md	1	1	manual review
+macos/Design/LocalASR.md	3	6	manual review
+macos/Design/LocalASR.md	8	15	mechanical candidate
+macos/Design/LocalASR.md	17	23	mechanical candidate
+macos/Design/LocalASR.md	25	30	mechanical candidate
+macos/Design/LocalASR.md	32	34	mechanical candidate
+macos/Design/LocalASR.md	36	36	manual review
+macos/Design/LocalASR.md	38	40	manual review
+macos/Design/LocalASR.md	42	44	manual review
+macos/Design/LocalASR.md	46	48	manual review
+macos/Design/LocalASR.md	50	50	manual review
+macos/Design/LocalASR.md	52	59	mechanical candidate
+macos/Design/LocalASR.md	61	62	manual review
+macos/Design/NamingCompatibility.md	1	1	manual review
+macos/Design/NamingCompatibility.md	3	6	code restatement candidate
+macos/Design/NamingCompatibility.md	8	8	manual review
+macos/Design/NamingCompatibility.md	10	17	judgment or evidence candidate
+macos/Design/NamingCompatibility.md	19	21	mechanical candidate
+macos/Design/PrivateBuilds.md	1	1	manual review
+macos/Design/PrivateBuilds.md	3	7	mechanical candidate
+macos/Design/PrivateBuilds.md	9	9	manual review
+macos/Design/PrivateBuilds.md	11	14	mechanical candidate
+macos/Design/PrivateBuilds.md	16	20	mechanical candidate
+macos/Design/PrivateBuilds.md	22	28	mechanical candidate
+macos/Design/PrivateBuilds.md	30	34	mechanical candidate
+macos/Design/PrivateBuilds.md	36	36	mechanical candidate
+macos/Design/PrivateBuilds.md	38	42	manual review
+macos/Design/ProductDirection.md	1	1	manual review
+macos/Design/ProductDirection.md	3	3	manual review
+macos/Design/ProductDirection.md	5	5	manual review
+macos/Design/ProductDirection.md	7	9	manual review
+macos/Design/ProductDirection.md	11	14	mechanical candidate
+macos/Design/ProductDirection.md	16	16	manual review
+macos/Design/ProductDirection.md	18	18	manual review
+macos/Design/ProductDirection.md	20	20	manual review
+macos/Design/ProductDirection.md	22	27	manual review
+macos/Design/ProductDirection.md	29	29	manual review
+macos/Design/ProductDirection.md	31	35	manual review
+macos/Design/ProductDirection.md	37	40	mechanical candidate
+macos/Design/ProductDirection.md	42	44	manual review
+macos/Design/ProductDirection.md	46	46	manual review
+macos/Design/ProductDirection.md	48	48	manual review
+macos/Design/ProductDirection.md	50	59	manual review
+macos/Design/ProductDirection.md	61	66	mechanical candidate
+macos/Design/ProductDirection.md	68	69	manual review
+macos/Design/RemoteModels/README.md	1	1	manual review
+macos/Design/RemoteModels/README.md	3	6	code restatement candidate
+macos/Design/RemoteModels/README.md	8	9	manual review
+macos/Design/RemoteModels/README.md	11	11	manual review
+macos/Design/RemoteModels/README.md	13	15	code restatement candidate
+macos/Design/RemoteModels/README.md	17	19	code restatement candidate
+macos/Design/RemoteModels/README.md	21	27	manual review
+macos/Design/RemoteModels/README.md	29	31	manual review
+macos/Design/RemoteModels/README.md	33	35	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	3	3	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	5	11	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	13	15	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	17	17	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	19	23	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	25	27	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	29	34	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	36	39	judgment or evidence candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	41	42	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	44	44	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	46	47	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	49	51	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	53	57	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	59	59	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	61	62	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	64	66	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	68	68	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	70	70	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	72	80	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	82	82	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	84	88	manual review
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	90	90	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	3	3	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	5	10	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	12	17	judgment or evidence candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	19	19	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	21	51	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	53	57	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	59	59	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	61	63	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	65	69	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	71	76	manual review
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	78	79	manual review
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	3	4	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	6	7	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	9	22	manual review
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	24	24	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	26	26	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	28	29	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	31	31	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	33	34	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	36	36	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	38	39	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	41	41	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	1	1	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	3	3	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	5	5	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	7	14	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	16	16	judgment or evidence candidate
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	18	18	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	20	20	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	22	22	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	24	31	manual review
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	33	34	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	36	36	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	3	3	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	5	5	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	7	7	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	9	9	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	11	11	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	13	13	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	15	18	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	20	20	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	22	22	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	24	24	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	26	26	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	28	28	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	30	30	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	32	32	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	3	7	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	9	9	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	11	33	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	35	35	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	37	43	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	45	46	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	48	48	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	50	55	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	57	61	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	63	63	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	65	70	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	3	7	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	9	9	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	11	11	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	13	23	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	25	25	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	27	29	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	31	42	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	44	49	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	51	53	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	55	55	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	57	61	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	63	64	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	66	66	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	68	68	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	70	77	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	79	85	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	87	90	judgment or evidence candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	92	92	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	94	97	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	99	108	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	110	116	judgment or evidence candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	118	118	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	120	123	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	125	130	code restatement candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	132	140	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	142	142	manual review
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	144	156	mechanical candidate
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	158	159	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	1	1	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	3	3	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	5	5	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	7	7	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	9	9	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	11	11	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	13	13	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	15	15	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	17	17	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	19	19	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	21	21	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	23	23	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	25	25	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	27	27	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	29	29	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	31	31	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	33	36	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	38	38	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	40	40	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	42	45	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	47	47	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	49	49	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	51	52	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	54	54	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	56	56	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	58	59	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	61	61	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	63	63	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	65	65	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	67	67	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	69	72	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	74	74	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	76	76	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	78	78	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	80	80	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	82	82	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	84	84	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	86	86	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	88	88	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	90	90	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	92	92	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	94	94	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	96	106	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	108	108	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	110	110	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	112	112	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	114	114	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	116	116	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	118	118	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	120	126	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	128	128	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	130	130	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	132	132	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	134	134	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	136	136	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	138	138	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	140	143	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	145	145	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	147	147	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	149	157	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	160	160	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	162	162	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	164	164	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	166	166	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	168	168	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	170	170	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	172	172	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	174	174	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	176	182	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	184	184	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	186	186	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	188	188	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	190	190	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	192	192	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	194	194	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	197	197	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	199	199	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	201	201	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	203	206	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	208	208	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	210	210	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	212	212	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	214	214	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	216	216	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	218	218	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	220	220	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	222	230	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	232	232	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	235	235	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	237	240	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	242	242	manual review
+macos/Design/Research/FirstGenerationMicrophoneControl.md	244	250	code restatement candidate
+macos/Design/Research/FirstGenerationMicrophoneControl.md	252	254	manual review
+macos/Design/Research/README.md	1	1	manual review
+macos/Design/Research/README.md	3	3	code restatement candidate
+macos/Design/Research/README.md	5	5	manual review
+macos/Design/Research/README.md	7	12	manual review
+macos/Design/Research/README.md	14	14	manual review
+macos/Design/Research/README.md	16	19	manual review
+macos/Design/Research/README.md	21	21	manual review
+macos/Design/Research/README.md	23	26	code restatement candidate
+macos/Design/Research/README.md	28	28	manual review
+macos/Design/Research/README.md	30	30	manual review
+macos/Design/Research/README.md	32	32	manual review
+macos/Design/Research/README.md	34	34	code restatement candidate
+macos/Design/Research/README.md	36	36	manual review
+macos/Design/Research/README.md	38	38	manual review
+macos/Design/Research/README.md	40	40	code restatement candidate
+macos/Design/Research/README.md	42	46	judgment or evidence candidate
+macos/Design/Research/README.md	48	48	code restatement candidate
+macos/Design/Research/README.md	50	50	manual review
+macos/Design/Research/README.md	52	52	manual review
+macos/Design/Research/README.md	54	54	code restatement candidate
+macos/Design/Research/README.md	56	56	manual review
+macos/Design/Research/README.md	58	58	code restatement candidate
+macos/Design/Research/README.md	60	60	manual review
+macos/Design/Research/README.md	62	67	code restatement candidate
+macos/Design/Research/README.md	69	69	manual review
+macos/Design/Research/README.md	71	71	manual review
+macos/Design/Research/README.md	73	77	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	1	1	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	3	3	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	5	10	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	12	14	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	16	16	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	18	22	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	24	24	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	26	29	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	31	39	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	41	43	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	45	53	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	55	56	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	58	58	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	60	63	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	65	68	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	70	73	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	75	78	judgment or evidence candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	80	80	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	82	94	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	96	98	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	100	104	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	106	106	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	108	119	code restatement candidate
+macos/Design/Research/SecondGenerationMicrophoneControl.md	121	122	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	124	124	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	126	131	manual review
+macos/Design/Research/SecondGenerationMicrophoneControl.md	133	133	manual review
+macos/Design/Research/Soundcore/Microphone.md	1	1	manual review
+macos/Design/Research/Soundcore/Microphone.md	3	5	manual review
+macos/Design/Research/Soundcore/Microphone.md	7	7	manual review
+macos/Design/Research/Soundcore/Microphone.md	9	13	manual review
+macos/Design/Research/Soundcore/Microphone.md	15	21	manual review
+macos/Design/Research/Soundcore/Microphone.md	23	29	judgment or evidence candidate
+macos/Design/Research/Soundcore/Microphone.md	31	40	judgment or evidence candidate
+macos/Design/Research/Soundcore/Microphone.md	42	42	manual review
+macos/Design/Research/Soundcore/Microphone.md	44	51	mechanical candidate
+macos/Design/Research/Soundcore/Microphone.md	53	69	mechanical candidate
+macos/Design/Research/Soundcore/Microphone.md	71	71	manual review
+macos/Design/Research/Soundcore/Microphone.md	73	75	manual review
+macos/Design/Research/Soundcore/Microphone.md	77	81	judgment or evidence candidate
+macos/Design/Research/Soundcore/Microphone.md	83	83	manual review
+macos/Design/Research/Soundcore/Microphone.md	85	91	manual review
+macos/Design/Research/Soundcore/Microphone.md	93	99	mechanical candidate
+macos/Design/Research/Soundcore/Microphone.md	101	107	manual review
+macos/Design/Research/Soundcore/Microphone.md	109	109	manual review
+macos/Design/Research/Soundcore/Microphone.md	111	116	mechanical candidate
+macos/Design/Research/Soundcore/Microphone.md	118	122	mechanical candidate
+macos/Design/Research/Soundcore/Microphone.md	124	130	code restatement candidate
+macos/Design/Research/Soundcore/Microphone.md	132	134	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	1	1	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	3	4	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	6	19	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	21	25	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	27	30	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	32	33	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	35	35	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	37	41	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	43	48	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	50	54	judgment or evidence candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	56	58	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	60	60	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	62	66	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	68	78	judgment or evidence candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	80	85	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	87	91	mechanical candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	93	93	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	95	101	manual review
+macos/Design/Research/Soundcore/ReferenceParity.md	103	107	judgment or evidence candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	109	114	judgment or evidence candidate
+macos/Design/Research/Soundcore/ReferenceParity.md	116	127	judgment or evidence candidate
+macos/Design/SenseVoice.md	1	1	manual review
+macos/Design/SenseVoice.md	3	7	mechanical candidate
+macos/Design/SenseVoice.md	9	15	mechanical candidate
+macos/Design/SenseVoice.md	17	17	manual review
+macos/Design/SenseVoice.md	19	34	mechanical candidate
+macos/Design/SenseVoice.md	36	36	manual review
+macos/Design/SenseVoice.md	38	42	manual review
+macos/Design/SenseVoice.md	44	46	manual review
+macos/Design/SenseVoice.md	48	50	manual review
+macos/Design/SenseVoice.md	52	55	code restatement candidate
+macos/Design/UserProfiles.md	1	1	manual review
+macos/Design/UserProfiles.md	3	6	code restatement candidate
+macos/Design/UserProfiles.md	8	13	code restatement candidate
+macos/Design/UserProfiles.md	15	19	mechanical candidate
+macos/Design/UserProfiles.md	21	26	mechanical candidate
+macos/Design/UserProfiles.md	28	31	mechanical candidate
+macos/Design/UserProfiles.md	33	36	mechanical candidate
+macos/Design/VolcengineCredentials.md	1	1	manual review
+macos/Design/VolcengineCredentials.md	3	3	manual review
+macos/Design/VolcengineCredentials.md	5	5	manual review
+macos/Design/VolcengineCredentials.md	7	10	code restatement candidate
+macos/Design/VolcengineCredentials.md	12	12	manual review
+macos/Design/VolcengineCredentials.md	14	14	mechanical candidate
+macos/Design/VolcengineCredentials.md	16	16	judgment or evidence candidate
+macos/Design/VolcengineCredentials.md	18	18	code restatement candidate
+macos/Design/VolcengineCredentials.md	20	21	code restatement candidate
+macos/Design/VolcengineCredentials.md	23	23	code restatement candidate
+macos/Design/VolcengineCredentials.md	25	25	manual review
+macos/Design/VolcengineCredentials.md	27	30	code restatement candidate
+macos/Design/VolcengineCredentials.md	32	32	mechanical candidate
+macos/Design/VolcengineCredentials.md	34	34	manual review
+macos/Design/VolcengineCredentials.md	36	40	judgment or evidence candidate
+macos/Design/VolcengineCredentials.md	42	42	manual review
+macos/Design/VolcengineCredentials.md	44	44	manual review
+macos/Design/VolcengineCredentials.md	46	48	code restatement candidate
+macos/Design/VolcengineCredentials.md	50	50	judgment or evidence candidate
+macos/README.md	1	1	manual review
+macos/README.md	3	6	code restatement candidate
+macos/README.md	10	13	manual review
+macos/README.md	15	18	manual review
+macos/README.md	20	20	manual review
+macos/README.md	22	25	manual review
+macos/README.md	27	31	mechanical candidate
+macos/README.md	33	33	manual review
+macos/README.md	35	40	manual review
+macos/README.md	42	42	manual review
+macos/README.md	44	47	manual review
+macos/README.md	49	51	manual review
+macos/README.md	53	59	manual review
+macos/README.md	61	65	mechanical candidate
+macos/README.md	67	71	manual review
+macos/README.md	73	77	mechanical candidate
+macos/README.md	79	85	mechanical candidate
+macos/README.md	87	87	manual review
+macos/README.md	89	89	manual review
+macos/README.md	91	95	code restatement candidate
+macos/README.md	97	98	manual review
+macos/README.md	100	100	manual review
+macos/README.md	102	135	mechanical candidate
+macos/README.md	137	137	manual review
+macos/README.md	139	139	manual review
+macos/README.md	141	149	mechanical candidate
+macos/README.md	151	151	manual review
+macos/README.md	153	156	manual review
+macos/README.md	158	158	mechanical candidate
+macos/README.md	160	160	manual review
+macos/README.md	162	165	manual review
+macos/README.md	167	171	manual review
+macos/README.md	173	173	manual review
+macos/README.md	175	180	manual review
+macos/README.md	182	186	mechanical candidate
+macos/README.md	188	190	manual review
+macos/README.md	192	192	manual review
+macos/README.md	194	197	manual review
+macos/README.md	199	204	manual review
+macos/README.md	206	209	mechanical candidate
+macos/README.md	211	214	mechanical candidate
+macos/README.md	216	218	manual review
+macos/README.md	220	222	manual review
+macos/README.md	224	228	mechanical candidate
+macos/README.md	230	233	mechanical candidate
+macos/README.md	235	235	manual review
+macos/README.md	237	248	mechanical candidate
+macos/README.md	250	253	mechanical candidate
+macos/README.md	255	259	manual review
+macos/README.md	261	261	manual review
+macos/README.md	263	268	manual review
+macos/README.md	270	270	manual review
+macos/README.md	272	283	judgment or evidence candidate
+macos/README.md	285	289	mechanical candidate
+macos/README.md	291	294	manual review
+macos/README.md	296	299	manual review
+macos/README.md	301	301	manual review
+macos/README.md	303	318	manual review
+macos/README.md	320	323	mechanical candidate
+macos/README.md	325	327	mechanical candidate
+macos/README.md	329	331	manual review
+macos/README.md	333	333	manual review
+macos/README.md	335	339	manual review
+macos/README.md	341	367	mechanical candidate
+macos/README.md	369	375	mechanical candidate
+macos/README.md	377	377	manual review
+macos/README.md	379	379	code restatement candidate
+macos/README.md	381	383	code restatement candidate
+macos/README.md	385	395	mechanical candidate
+macos/README.md	397	397	manual review
+macos/README.md	399	401	code restatement candidate
+macos/README.md	403	405	mechanical candidate
+macos/README.md	407	411	mechanical candidate
+macos/README.md	413	413	mechanical candidate
+macos/README.md	415	418	code restatement candidate
+macos/README.md	420	424	judgment or evidence candidate
+macos/README.md	426	426	mechanical candidate
+macos/README.md	428	432	code restatement candidate
+macos/README.md	434	436	mechanical candidate
+macos/README.md	438	439	code restatement candidate
+macos/README.md	441	446	code restatement candidate
+macos/README.md	448	449	code restatement candidate
+macos/README.md	451	451	manual review
+macos/README.md	453	457	mechanical candidate
+macos/README.md	459	462	manual review
+macos/README.md	464	464	manual review
+macos/README.md	466	470	code restatement candidate
+macos/README.md	472	472	manual review
+macos/README.md	474	474	manual review
+macos/README.md	476	480	mechanical candidate
+macos/README.md	482	488	mechanical candidate
+macos/README.md	490	496	judgment or evidence candidate
+macos/README.md	498	501	manual review
+macos/README.md	503	507	mechanical candidate
+macos/README.md	509	518	code restatement candidate
+macos/README.md	520	525	judgment or evidence candidate
+macos/README.md	527	532	code restatement candidate
+macos/README.md	534	539	code restatement candidate
+macos/README.md	541	541	manual review
+macos/README.md	543	547	manual review
+macos/README.md	549	549	manual review
+macos/README.md	551	555	mechanical candidate
+macos/README.md	557	557	manual review
+macos/README.md	559	562	manual review
+macos/README.md	564	564	judgment or evidence candidate
+macos/README.md	566	566	judgment or evidence candidate
+macos/README.md	568	568	manual review
+macos/README.md	570	572	mechanical candidate
+macos/README.md	574	574	manual review
+macos/README.md	576	577	manual review
+macos/README.md	579	579	manual review
+macos/README.md	581	584	mechanical candidate
+macos/README.md	586	593	mechanical candidate
+macos/README.md	595	599	code restatement candidate
+macos/README.md	601	604	manual review
+macos/Release/README.md	1	1	manual review
+macos/Release/README.md	3	3	manual review
+macos/Release/README.md	5	7	mechanical candidate
+macos/Release/README.md	9	9	manual review
+macos/Release/README.md	11	14	mechanical candidate
+macos/Release/README.md	16	16	manual review
+macos/Release/README.md	18	21	mechanical candidate
+macos/Release/README.md	23	26	mechanical candidate
+macos/Release/README.md	28	28	manual review
+macos/Release/README.md	30	32	mechanical candidate
+macos/Release/README.md	34	38	code restatement candidate
+macos/Release/README.md	40	52	mechanical candidate
+macos/Release/README.md	54	57	mechanical candidate
+macos/Release/README.md	59	59	manual review
+macos/Release/README.md	61	68	code restatement candidate
+macos/Release/README.md	70	70	manual review
+macos/Release/README.md	72	76	mechanical candidate
+macos/Release/README.md	78	81	mechanical candidate
+macos/Release/README.md	83	85	manual review
+macos/Release/README.md	87	91	code restatement candidate
+macos/Release/README.md	93	102	mechanical candidate
+macos/Release/README.md	104	112	mechanical candidate
+macos/Release/README.md	114	116	manual review
+macos/Resources/PrivateCredentials/README.md	1	4	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	3	10	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	12	16	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	18	25	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	27	27	manual review
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	29	39	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	41	41	manual review
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	43	49	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	51	51	manual review
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	53	56	code restatement candidate
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	58	59	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	3	7	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	9	9	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	11	15	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	17	22	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	24	26	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	28	28	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	30	43	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	45	47	code restatement candidate
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	49	49	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	51	56	manual review
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	58	61	manual review
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	3	4	code restatement candidate
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	6	10	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	12	19	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	21	23	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	25	27	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	3	5	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	7	10	code restatement candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	12	12	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	14	16	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	18	23	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	25	29	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	31	31	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	33	36	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	38	42	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	44	44	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	46	50	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	52	52	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	54	58	code restatement candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	60	60	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	62	70	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	72	72	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	74	81	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	83	86	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	88	93	mechanical candidate
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	95	95	manual review
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	97	99	mechanical candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	3	3	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	5	6	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	8	8	mechanical candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	10	10	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	12	12	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	14	14	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	16	16	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	18	19	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	21	21	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	23	23	manual review
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	25	31	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	33	33	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	3	7	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	9	9	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	11	12	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	14	17	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	19	24	mechanical candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	26	26	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	28	34	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	36	37	code restatement candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	39	41	code restatement candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	43	43	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	45	50	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	52	55	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	57	60	manual review
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	62	67	code restatement candidate
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	69	71	mechanical candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	1	1	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	3	4	code restatement candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	6	6	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	8	10	judgment or evidence candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	12	12	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	14	14	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	16	16	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	18	21	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	23	23	code restatement candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	25	25	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	27	27	mechanical candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	29	29	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	31	31	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	33	33	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	35	35	manual review
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	37	37	code restatement candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	39	39	mechanical candidate
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	41	41	code restatement candidate
+macos/scripts/benchmarks/README.md	1	1	manual review
+macos/scripts/benchmarks/README.md	3	5	mechanical candidate
+macos/scripts/benchmarks/README.md	7	8	mechanical candidate
+website/README.md	1	1	manual review
+website/README.md	3	3	manual review
+website/README.md	5	10	manual review
+website/README.md	12	12	manual review
+website/README.md	14	16	manual review
+website/README.md	18	18	code restatement candidate
+website/README.md	20	20	manual review
+website/README.md	22	25	manual review
+website/README.md	27	31	mechanical candidate
+website/README.md	33	33	manual review
+website/README.md	35	41	code restatement candidate
+website/README.md	43	43	manual review
+website/README.md	45	45	code restatement candidate
+website/README.md	47	52	manual review
+website/README.md	54	54	manual review
+website/README.md	56	58	code restatement candidate

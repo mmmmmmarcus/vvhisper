@@ -142,7 +142,7 @@ For the baseline Mac experience:
   microphone is sufficient; no Siri Remote is required.
 - Microphone permission for Mac-microphone dictation, Accessibility for text insertion
   and computer actions, and Speech Recognition permission when using the Apple service.
-- Any credentials or setup needed by the selected service: Apple and WhisperKit dictation
+- Any credentials or setup needed by the selected service: SenseVoiceSmall and Parakeet dictation
   need no API key; OpenAI and Seed ASR use your own keys. Computer Use requires its chosen
   OpenRouter key for model-backed tasks (see [Computer Use](#computer-use)).
 - To build from source: Xcode Command Line Tools, plus full Xcode to compile the app icon
@@ -193,8 +193,20 @@ the way it pressed.
 
 Choose **Dictation** on the Siri pill (in any profile) to have vvhisper transcribe the
 remote's microphone instead of holding a key for a third-party dictation app; Settings ›
-Dictation picks the service (Apple, WhisperKit on device, OpenAI, or Seed ASR from
+Dictation picks the service (SenseVoiceSmall or Parakeet TDT 0.6B v3 on device, OpenAI, or Seed ASR from
 ByteDance/Volcengine) and the language, and stores your own API keys in the keychain.
+
+**SenseVoiceSmall (On Device)** recognizes Chinese, English and mixed speech automatically
+with live drafts while you speak and a complete final transcription on release.
+Download its local model once in Dictation Settings
+(~450 MB); first preparation can take a minute or two. Recognition runs entirely on the
+Mac. **Polish Dictation still uses the cloud when enabled**; turn it off for fully local
+finalization. See [SenseVoice setup and implementation](Design/SenseVoice.md).
+
+For SenseVoice and Parakeet, **Streaming Output** defaults on. The local model
+periodically recognizes the growing recording; only words agreed on by successive
+previews appear. After release, a fresh full transcription replaces the draft and
+optional polishing runs once. Turn the toggle off for release-only recognition.
 
 With Seed ASR and **Streaming Output** on, the words stream into the focused editor as you
 speak. Text already typed is never deleted while you hold Siri; when you let go, the whole clip is recognized once more by the accurate recognizer and
@@ -585,3 +597,8 @@ sentence, independently of polishing. It defaults on. Turn it off for casual mes
 such as `Thanks` instead of `Thanks.`; commas remain. Longer and multi-sentence dictation
 keep their punctuation. Short means up to 120 Unicode scalars and 20 words (40 scalars
 when Chinese characters are present). The rule is applied after polishing.
+
+Parakeet TDT 0.6B v3 supports English and European languages, not Chinese.
+Select a local service in Dictation Settings and download its model once. They use
+the existing optional cloud polishing step; disable it for fully local operation.
+Apple, WhisperKit and Qwen are no longer offered in the picker. See [local model setup](Design/LocalASR.md).

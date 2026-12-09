@@ -16,13 +16,14 @@ struct PortableConfiguration: Codable, Equatable, Sendable {
         var polishing: String?
         var openAI: String? = nil
         var computerUse: String? = nil
+        var gemini: String? = nil
     }
     static let maximumBytes = 4_194_304
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumBytes else { throw ConfigurationError.invalidFile }
         guard var value = try? JSONDecoder().decode(Self.self, from: data),
               value.format == "vvhisper", (1...2).contains(value.version) else { throw ConfigurationError.invalidFile }
-        for key in [value.credentials?.seedASR, value.credentials?.polishing, value.credentials?.openAI, value.credentials?.computerUse].compactMap({ $0 }) {
+        for key in [value.credentials?.seedASR, value.credentials?.polishing, value.credentials?.openAI, value.credentials?.computerUse, value.credentials?.gemini].compactMap({ $0 }) {
             guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   key.utf8.count <= 8192, !key.contains(where: { $0.isWhitespace || $0.isNewline }) else {
                 throw ConfigurationError.invalidFile

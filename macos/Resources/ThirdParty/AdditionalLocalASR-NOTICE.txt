@@ -1,0 +1,7 @@
+Parakeet TDT 0.6B v3 uses FluidAudio, copyright its contributors, Apache-2.0 (FluidAudio-LICENSE.txt).
+Runtime source: https://github.com/FluidInference/FluidAudio/tree/5be40c5efd544dfa8dcc6feea22c8068e5a10763
+Core ML conversion: https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml
+Original model by NVIDIA: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+Parakeet weights are licensed CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/
+The Core ML conversion changes the model's representation for Apple hardware.
+Weights download separately; revisions and hashes are recorded in Resources/LocalASR.

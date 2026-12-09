@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.3
 
 import PackageDescription
 
@@ -11,6 +11,7 @@ let package = Package(
         .executable(name: "vvhisperHelper", targets: ["vvhisperHelper"])
     ],
     dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio", revision: "5be40c5efd544dfa8dcc6feea22c8068e5a10763", traits: []),
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
         // On-device Whisper for vvhisper Dictation; only its WhisperKit library is linked.
         .package(url: "https://github.com/argmaxinc/WhisperKit", exact: "1.1.1"),
@@ -44,7 +45,8 @@ let package = Package(
         .executableTarget(
             name: "vvhisper",
             dependencies: ["HelperProtocol", "NativeTouch", "RemoteAudioProtocol", .product(name: "Sparkle", package: "Sparkle"),
-                           .product(name: "WhisperKit", package: "WhisperKit")],
+                           .product(name: "WhisperKit", package: "WhisperKit"),
+                           .product(name: "FluidAudio", package: "FluidAudio")],
             path: ".",
             exclude: [
                 "SharedAudio", "NativeTouch", "scripts",
@@ -87,9 +89,9 @@ let package = Package(
                 "ListEditingController.swift",
                 "MediaKeyInterceptor.swift", "PacketLoggerButtons.swift", "AdvancedMenu.swift",
                 "SystemVolume.swift", "AgentLocalActions.swift", "AgentDecision.swift", "AgentConversationModel.swift", "AgentConversationAliases.swift", "AgentConversationSections.swift", "AgentConversationTraversal.swift", "AgentConversationAttributes.swift", "AgentConversationActions.swift", "ComputerUseAgent.swift", "AgentPanel.swift", "AgentDock.swift",
-                "SharedConfiguration/PrivateCredentials.swift", "SharedConfiguration/PortableConfiguration.swift", "SharedConfiguration/EncryptedConfiguration.swift", "SharedConfiguration/ConfigurationFile.swift", "SharedConfiguration/ConfigurationSync.swift", "ConfigurationTransfer.swift", "Dictation.swift", "DictationEngines.swift", "DictationPane.swift", "DictationStreaming.swift", "DictationDraftUnderline.swift", "DictationPolisher.swift", "DictationLatency.swift", "DictationSentencePunctuation.swift", "DictationDictionary.swift", "DictationFillers.swift", "DictationHotkey.swift", "DictationBridgeAudio.swift", "AutoComputerUse.swift"
+                "SharedConfiguration/PrivateCredentials.swift", "SharedConfiguration/PortableConfiguration.swift", "SharedConfiguration/EncryptedConfiguration.swift", "SharedConfiguration/ConfigurationFile.swift", "SharedConfiguration/ConfigurationSync.swift", "ConfigurationTransfer.swift", "Dictation.swift", "DictationEngines.swift", "SenseVoiceDictation.swift", "SenseVoiceModelCache.swift", "AdditionalLocalASR.swift", "LocalASRModelCache.swift", "LocalDictationStreaming.swift", "DictationPane.swift", "DictationStreaming.swift", "DictationDraftUnderline.swift", "DictationPolisher.swift", "DictationLatency.swift", "DictationSentencePunctuation.swift", "DictationDictionary.swift", "DictationFillers.swift", "DictationHotkey.swift", "DictationBridgeAudio.swift", "AutoComputerUse.swift"
             ],
-            resources: [.copy("Resources/PrivateCredentials"), .copy("Resources/SiriRemote.png"), .copy("Resources/SiriRemoteFirstGeneration.png"),
+            resources: [.copy("Resources/LocalASR"), .copy("Resources/ThirdParty"), .copy("Resources/PrivateCredentials"), .copy("Resources/SiriRemote.png"), .copy("Resources/SiriRemoteFirstGeneration.png"),
                         .copy("Resources/RemoteModels"), .copy("Resources/OnboardingSky.png"), .copy("Resources/CaretBubble.png"), .copy("Resources/CaretBubble.svg")],
             linkerSettings: [
                 .linkedFramework("IOKit"),
@@ -120,5 +122,6 @@ let package = Package(
             dependencies: ["vvhisper", "HelperProtocol", "RemoteAudioProtocol", "SharedAudio"],
             path: "Tests/vvhisperTests"
         )
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )

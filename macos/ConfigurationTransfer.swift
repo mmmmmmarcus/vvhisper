@@ -9,6 +9,7 @@ enum MacConfiguration {
         let value = ConfigurationSync(defaults: .standard, transfersCredentials: true, read: { role in
             switch role {
             case .seedASR: return PrivateCredentials.key("seed")
+            case .gemini: return PrivateCredentials.key("gemini")
             case .polishing: return PrivateCredentials.key("ark")
             case .openAI: return PrivateCredentials.key("openai")
             case .computerUse: return PrivateCredentials.key("openrouter")
@@ -18,7 +19,7 @@ enum MacConfiguration {
             }
         }, write: { role, value in
             switch role {
-            case .seedASR, .polishing, .openAI, .computerUse: try PrivateCredentials.setKey(value, role: role)
+            case .seedASR, .polishing, .gemini, .openAI, .computerUse: try PrivateCredentials.setKey(value, role: role)
             case .profile: try PrivateCredentials.applyProfile(value, defaults: .standard)
             case .polishDictation, .sentencePunctuation:
                 guard let value, ["true", "false"].contains(value) else { throw ConfigurationError.storage }

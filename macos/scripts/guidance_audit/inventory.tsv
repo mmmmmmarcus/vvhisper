@@ -1,0 +1,74 @@
+file	bytes_before_pruning	role	git_tracked
+.claude/skills/viberemote-release/SKILL.md	8235	auto-load or skill	true
+AGENTS.md	146553	auto-load or skill	true
+README.md	2317	mixed	true
+android/Design/IOSParity.md	3141	reference	false
+android/MATERIAL_SYMBOLS.md	307	legal, attribution or upstream	false
+android/README.md	21100	mixed	true
+ios/AGENTS.md	53275	auto-load or skill	true
+ios/Design/AppStoreReadiness.md	5381	reference	false
+ios/Design/KeyboardTouchAccuracy.md	4281	reference	true
+ios/Design/MobileParity.md	4156	reference	true
+ios/Design/Prototypes/QUIET_KEYS.md	5115	reference	true
+ios/Design/Prototypes/README.md	6067	reference	true
+ios/Design/Research/SenseVoice.md	9239	reference	false
+ios/Design/Skins/Aqua.md	3336	reference	false
+ios/Design/Skins/README.md	5441	reference	false
+ios/README.md	97251	mixed	true
+ios/THIRD_PARTY_NOTICES.md	6030	legal, attribution or upstream	true
+ios/Typing/Resources/Rime/Licenses/THIRD_PARTY_NOTICES.md	5076	legal, attribution or upstream	true
+ios/Typing/Resources/Rime/Licenses/third-party-notices/README.md	525	legal, attribution or upstream	true
+macos/Design/AppIcon.md	2205	reference	true
+macos/Design/ComputerUseRouting.md	11799	reference	true
+macos/Design/ConfigurationSync.md	5789	reference	true
+macos/Design/CrossPlatformDelivery.md	6696	reference	true
+macos/Design/DictationFailureFeedback.md	2484	reference	true
+macos/Design/DictationLatency.md	5954	reference	true
+macos/Design/LocalASR.md	3632	reference	false
+macos/Design/NamingCompatibility.md	1425	reference	true
+macos/Design/PrivateBuilds.md	2640	reference	true
+macos/Design/ProductDirection.md	4335	reference	true
+macos/Design/RemoteModels/README.md	1933	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/bir-trigger-followup.md	5301	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/cli-transport-followup.md	4989	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/firmware-paths.md	5562	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/lock-read-and-ack.md	3483	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/unlock-entry-and-fwu.md	3848	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/unlock-notification-entry.md	4296	reference	true
+macos/Design/Research/FirstGenerationMicEvidence/unlock-storage-risk.md	9366	reference	true
+macos/Design/Research/FirstGenerationMicrophoneControl.md	25405	reference	true
+macos/Design/Research/README.md	6909	reference	true
+macos/Design/Research/SecondGenerationMicrophoneControl.md	8471	reference	true
+macos/Design/Research/Soundcore/Microphone.md	8907	reference	true
+macos/Design/Research/Soundcore/ReferenceParity.md	9068	reference	true
+macos/Design/SenseVoice.md	3259	reference	false
+macos/Design/UserProfiles.md	2386	reference	true
+macos/Design/VolcengineCredentials.md	4541	reference	true
+macos/README.md	37484	mixed	true
+macos/Release/README.md	7181	reference	true
+macos/Release/notes/0.3.10.md	1059	public release history	true
+macos/Release/notes/0.3.11.md	772	public release history	true
+macos/Release/notes/0.3.12.md	681	public release history	true
+macos/Release/notes/0.3.13.md	621	public release history	true
+macos/Release/notes/0.3.14.md	496	public release history	true
+macos/Release/notes/0.3.3.md	828	public release history	true
+macos/Release/notes/0.3.4.md	835	public release history	true
+macos/Release/notes/0.3.5.md	1536	public release history	true
+macos/Release/notes/0.3.6.md	1140	public release history	true
+macos/Release/notes/0.3.7.md	1465	public release history	true
+macos/Release/notes/0.3.8.md	797	public release history	true
+macos/Release/notes/0.3.9.md	748	public release history	true
+macos/Resources/PrivateCredentials/README.md	273	reference	true
+macos/THIRD_PARTY_NOTICES.md	8387	legal, attribution or upstream	true
+macos/Vendor/AgentDesktop/README.md	924	legal, attribution or upstream	true
+macos/scripts/benchmarks/2026-10-10/DESKTOP-COMPARISON.md	3506	reference	true
+macos/scripts/benchmarks/2026-10-10/HYBRID.md	3629	reference	true
+macos/scripts/benchmarks/2026-10-10/JEV-RESULTS.md	1460	reference	true
+macos/scripts/benchmarks/2026-10-10/RESULTS.md	5603	reference	true
+macos/scripts/benchmarks/2026-10-11/JEV-DIRECTION.md	4396	reference	true
+macos/scripts/benchmarks/2026-10-11/ORDERED.md	4162	reference	true
+macos/scripts/benchmarks/2026-10-22/PERFORMANCE.md	5525	reference	true
+macos/scripts/benchmarks/README.md	432	reference	true
+output/aqua-v1/README.md	2760	generated output	false
+output/aqua/README.md	1409	generated output	false
+website/README.md	2488	mixed	true

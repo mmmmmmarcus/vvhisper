@@ -159,7 +159,7 @@ final class DictationTests: XCTestCase {
         defaults.set("not-a-provider", forKey: "dictationProvider")
         defaults.set("", forKey: "dictationWhisperModel")
         let fallback = DictationSettings.load(from: defaults)
-        XCTAssertEqual(fallback.provider, .apple)
+        XCTAssertEqual(fallback.provider, .senseVoice)
         XCTAssertEqual(fallback.whisperModel, WhisperModelCatalog.defaultModel)
     }
 

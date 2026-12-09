@@ -954,6 +954,7 @@ enum SeedStreamVerifier {
 /// The streaming half of one hold: its session, its typewriter, and how the stream ended.
 @MainActor
 final class DictationLiveHold {
+    var localPreview: LocalDictationPreview?
     var session: SeedStreamingSession?
     let typewriter: DictationTypewriter
     let startedAt = Date()
@@ -1026,6 +1027,7 @@ final class DictationLiveHold {
     }
 
     func cancel() {
+        localPreview?.stop()
         session?.cancel()
         if !ended { failure = "cancelled"; end() }
     }

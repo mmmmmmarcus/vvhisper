@@ -75,6 +75,59 @@ final class DictationPolisherTests: XCTestCase {
         XCTAssertEqual(result?.text, "Finished.")
     }
 
+    func testGeminiUsesSeparateEndpointAndSameDictionaryContract() async throws {
+        let request = try DictationPolisher.request("我用 cloud review code", key: "gemini-test",
+            dictionary: ["Claude"], provider: .gemini)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(request.url?.host, "generativelanguage.googleapis.com")
+        XCTAssertEqual(body["model"] as? String, "gemini-3.5-flash-lite")
+        XCTAssertEqual(body["reasoning_effort"] as? String, "minimal")
+        XCTAssertNil(body["thinking"])
+        XCTAssertNil(body["tools"])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertEqual(messages.first?["content"], DictationPolisher.instruction)
+        let content = try XCTUnwrap(messages.last?["content"]?.data(using: .utf8))
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: content) as? [String: Any])
+        XCTAssertEqual(payload["dictionary"] as? [String], ["Claude"])
+        let data = try answer("我用 Claude review code")
+        let result = await DictationPolisher.polish("我用 cloud review code", enabled: true,
+            key: "gemini-test", provider: .gemini) { request in
+            XCTAssertEqual(request.url?.host, "generativelanguage.googleapis.com")
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        XCTAssertEqual(result.text, "我用 Claude review code")
+        XCTAssertNil(result.notice)
+    }
+
+    func testPolishingModelDefaultsAndPersistence() throws {
+        let name = "vvhisper.polish-model-tests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var settings = DictationSettings.load(from: defaults)
+        XCTAssertEqual(settings.polishModel, .doubao)
+        settings.polishModel = .gemini
+        settings.save(to: defaults)
+        XCTAssertEqual(DictationSettings.load(from: defaults).polishModel, .gemini)
+        defaults.set("unknown-model", forKey: "dictationPolishModel")
+        XCTAssertEqual(DictationSettings.load(from: defaults).polishModel, .doubao)
+    }
+
+    func testGeminiCredentialRoundTripAndMergeConflict() throws {
+        let document = PortableConfiguration(settings: .init(),
+            credentials: .init(polishing: "doubao-test", gemini: "gemini-test"))
+        let decoded = try PortableConfiguration.decode(document.encoded())
+        XCTAssertEqual(decoded.credentials?.gemini, "gemini-test")
+        XCTAssertEqual(decoded.credentials?.polishing, "doubao-test")
+        var remote = document
+        remote.credentials?.gemini = "different-test"
+        XCTAssertThrowsError(try ConfigurationMerge.merge(local: document, file: remote,
+            baseline: [:], resolution: .automatic))
+        let merged = try ConfigurationMerge.merge(local: document, file: remote,
+            baseline: [:], resolution: .file)
+        XCTAssertEqual(merged.credentials?.gemini, "different-test")
+        XCTAssertEqual(merged.credentials?.polishing, "doubao-test")
+    }
+
     private func answer(_ text: String, finish: String = "stop") throws -> Data {
         let content = String(data: try JSONSerialization.data(withJSONObject: ["text": text]), encoding: .utf8)!
         return try JSONSerialization.data(withJSONObject: ["choices": [["finish_reason": finish, "message": ["content": content]]]])

@@ -4,13 +4,16 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
-python3 "$ROOT_DIR/scripts/prepare-private-credentials.py"
 
 APP_NAME="vvhisper"
 VOICE_BRIDGE_NAME="vvhisperVoiceBridge"
 HELPER_NAME="vvhisperHelper"
 CONFIGURATION="${CONFIGURATION:-release}"
-MACOS_DEPLOYMENT_TARGET="${MACOS_DEPLOYMENT_TARGET:-27.0}"
+EXPECTED_DEPLOYMENT_TARGET="27.0"
+if [ "${MACOS_DEPLOYMENT_TARGET:-$EXPECTED_DEPLOYMENT_TARGET}" != "$EXPECTED_DEPLOYMENT_TARGET" ]; then
+    echo "Error: vvhisper requires macOS $EXPECTED_DEPLOYMENT_TARGET; remove the deployment target override." >&2
+    exit 1
+fi
 # This application targets Apple Silicon only. Reject old universal overrides.
 if [ "${ARCHS:-arm64}" != "arm64" ]; then
     echo "Error: vvhisper supports arm64 only; remove the ARCHS override." >&2
@@ -20,6 +23,7 @@ if ! command -v xcrun >/dev/null 2>&1 || ! xcrun --show-sdk-path --sdk macosx >/
     echo "Error: macOS SDK not found. Install Xcode Command Line Tools." >&2
     exit 1
 fi
+python3 "$ROOT_DIR/scripts/prepare-private-credentials.py"
 
 case "${KEEP_BUILD_CACHE:-0}" in
     0)
@@ -33,7 +37,7 @@ case "${KEEP_BUILD_CACHE:-0}" in
 esac
 
 echo "Building $APP_NAME ($CONFIGURATION) for arm64"
-triple="arm64-apple-macosx${MACOS_DEPLOYMENT_TARGET}"
+triple="arm64-apple-macosx${EXPECTED_DEPLOYMENT_TARGET}"
 build_args=(--configuration "$CONFIGURATION" --triple "$triple" --scratch-path "$scratch_path")
 for product in "$APP_NAME" "$VOICE_BRIDGE_NAME" "$HELPER_NAME"; do
     swift build "${build_args[@]}" --product "$product"
@@ -59,6 +63,7 @@ fi
 rm -rf "$ROOT_DIR/.build/vvhisper_vvhisper.bundle"
 mkdir -p "$ROOT_DIR/.build"
 ditto "$resource_bundle" "$ROOT_DIR/.build/vvhisper_vvhisper.bundle"
+
 
 python3 scripts/stage-sparkle.py "$scratch_path" "$ROOT_DIR/.build/Sparkle.framework"
 

@@ -10,6 +10,8 @@ struct DictationNotice: Equatable, Sendable {
 
     static func failure(_ detail: String) -> Self {
         let text = detail.lowercased()
+        if text.contains("local model") { return .localModel }
+        if text.contains("sensevoice") { return .senseVoice }
         if text.contains("accessibility") {
             return .init(title: "Allow text insertion", message: "Allow vvhisper in Accessibility settings.", code: "DICT-ACCESS", accessibilityPermission: true)
         }
@@ -31,6 +33,8 @@ struct DictationNotice: Equatable, Sendable {
         return .init(title: "Dictation couldn’t finish", message: "Check your connection and try again.", code: "DICT-RECOGNITION")
     }
 
+    static let localModel = Self(title: "Local model unavailable", message: "Open Dictation Settings to prepare the local model.", code: "DICT-LOCAL")
+    static let senseVoice = Self(title: "SenseVoice unavailable", message: "Open Dictation Settings to prepare the local model.", code: "DICT-SENSEVOICE")
     static let noSpeech = Self(title: "No speech recognized", message: "Check your microphone and speak again.", code: "DICT-NO-SPEECH")
     static let polishing = Self(title: "Polishing unavailable", message: "Kept your words. Check your profile or connection.", code: "DICT-POLISH")
     static let helper = Self(title: "Helper setup failed", message: "Open Settings to repair the helper.", code: "HELPER-SETUP")

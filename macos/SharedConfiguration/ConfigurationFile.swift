@@ -104,6 +104,7 @@ enum ConfigurationMerge {
     static func values(_ document: PortableConfiguration) -> [String: String] {
         var values: [String: String] = [:]
         values["seedASR"] = document.credentials?.seedASR
+        values["gemini"] = document.credentials?.gemini
         values["polishing"] = document.credentials?.polishing
         values["polishDictation"] = document.settings.polishDictation.map(String.init)
         values["sentencePunctuation"] = document.settings.sentencePunctuation.map(String.init)
@@ -130,7 +131,7 @@ enum ConfigurationMerge {
             case .automatic:
                 let old = baseline[field]
                 if old == nil {
-                    if ["seedASR", "polishing", "openAI", "computerUse"].contains(field) { throw ConfigurationError.conflict }
+                    if ["seedASR", "polishing", "gemini", "openAI", "computerUse"].contains(field) { throw ConfigurationError.conflict }
                     result[field] = remote
                 } else {
                     let localChanged = old != ConfigurationFile.digest(Data(local.utf8))
@@ -142,7 +143,7 @@ enum ConfigurationMerge {
         }
         return PortableConfiguration(settings: .init(polishDictation: result["polishDictation"].map { $0 == "true" },
                                                      sentencePunctuation: result["sentencePunctuation"].map { $0 == "true" }),
-                                     credentials: .init(seedASR: result["seedASR"], polishing: result["polishing"], openAI: result["openAI"], computerUse: result["computerUse"]),
+                                     credentials: .init(seedASR: result["seedASR"], polishing: result["polishing"], openAI: result["openAI"], computerUse: result["computerUse"], gemini: result["gemini"]),
                                      profile: try Dictionary(uniqueKeysWithValues: result.filter { $0.key.hasPrefix("profile.") }.map {
                                          (String($0.key.dropFirst(8)), try JSONDecoder().decode(ProfileValue.self, from: Data($0.value.utf8)))
                                      }))

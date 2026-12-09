@@ -73,6 +73,7 @@ enum PrivateCredentials {
         let saved: String?
         switch name {
         case "seed": saved = validKey(keys?.seedASR)
+        case "gemini": saved = validKey(keys?.gemini)
         case "ark": saved = validKey(keys?.polishing)
         case "openai": saved = validKey(keys?.openAI)
         case "openrouter": saved = validKey(keys?.computerUse)
@@ -99,6 +100,7 @@ enum PrivateCredentials {
         var keys = doc.credentials ?? .init()
         switch role {
         case .seedASR: keys.seedASR = value
+        case .gemini: keys.gemini = value
         case .polishing: keys.polishing = value
         case .openAI: keys.openAI = value
         case .computerUse: keys.computerUse = value

@@ -3,8 +3,8 @@ import Combine
 
 @MainActor
 final class ConfigurationSync: ObservableObject {
-    enum Role: String, CaseIterable { case seedASR, polishing, openAI, computerUse, profile, polishDictation, sentencePunctuation
-        var isKey: Bool { [.seedASR, .polishing, .openAI, .computerUse].contains(self) }
+    enum Role: String, CaseIterable { case seedASR, polishing, gemini, openAI, computerUse, profile, polishDictation, sentencePunctuation
+        var isKey: Bool { [.seedASR, .polishing, .gemini, .openAI, .computerUse].contains(self) }
     }
     private static let bookmarkKey = "configuration.file.bookmark.v1"
     private static let passwordKey = "configuration.file.passwordID.v1"
@@ -118,13 +118,14 @@ final class ConfigurationSync: ObservableObject {
     func document(includeKeys: Bool) throws -> PortableConfiguration {
         try PortableConfiguration(settings: .init(polishDictation: readLocal(.polishDictation) == "true",
                                               sentencePunctuation: readLocal(.sentencePunctuation) == "true"),
-                              credentials: includeKeys && transfersCredentials ? .init(seedASR: readLocal(.seedASR), polishing: readLocal(.polishing), openAI: readLocal(.openAI), computerUse: readLocal(.computerUse)) : nil,
+                              credentials: includeKeys && transfersCredentials ? .init(seedASR: readLocal(.seedASR), polishing: readLocal(.polishing), openAI: readLocal(.openAI), computerUse: readLocal(.computerUse), gemini: readLocal(.gemini)) : nil,
                               profile: readLocal(.profile).flatMap { try JSONDecoder().decode([String: ProfileValue].self, from: Data($0.utf8)) })
     }
     func apply(_ document: PortableConfiguration) throws {
         _ = try PortableConfiguration.decode(document.encoded())
         var values: [(Role, String?)] = []
         if transfersCredentials, let v = document.credentials?.seedASR { values.append((.seedASR, v)) }
+        if transfersCredentials, let v = document.credentials?.gemini { values.append((.gemini, v)) }
         if transfersCredentials, let v = document.credentials?.polishing { values.append((.polishing, v)) }
         if let v = document.settings.polishDictation { values.append((.polishDictation, String(v))) }
         if let v = document.settings.sentencePunctuation { values.append((.sentencePunctuation, String(v))) }

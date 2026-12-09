@@ -11,12 +11,23 @@ import WhisperKit
 
 /// Which service turns a Siri hold into text. Raw values are persisted.
 enum DictationProvider: String, CaseIterable, Sendable {
-    case apple, whisperKit, openAI, seedASR
+    case apple, whisperKit, senseVoice, qwen, parakeet, openAI, seedASR
+
+    /// Legacy raw values remain readable for profile compatibility.
+    static let selectable: [Self] = [.senseVoice, .parakeet, .openAI, .seedASR]
+    var availableProvider: Self { self == .apple || self == .whisperKit || self == .qwen ? .senseVoice : self }
+    var supportsLocalStreaming: Bool { self == .senseVoice || self == .parakeet }
+    var additionalLocalModel: AdditionalLocalModel? {
+        switch self { case .parakeet: return .parakeet; default: return nil }
+    }
 
     var title: String {
         switch self {
         case .apple: return "Apple (On Device)"
         case .whisperKit: return "WhisperKit (On Device)"
+        case .senseVoice: return "SenseVoiceSmall (On Device)"
+        case .qwen: return "Qwen3-ASR (Removed)"
+        case .parakeet: return AdditionalLocalModel.parakeet.title
         case .openAI: return "OpenAI"
         case .seedASR: return "Seed ASR (ByteDance)"
         }

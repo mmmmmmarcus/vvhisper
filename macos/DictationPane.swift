@@ -10,12 +10,72 @@ final class DictationSettingsStore: ObservableObject {
     /// Settings and the menu edit one live value, so either surface cannot save a stale input.
     static let shared = DictationSettingsStore()
     @Published var settings = DictationSettings.load() {
-        didSet { if settings != oldValue { settings.save() } }
+        didSet {
+            if settings != oldValue { settings.save() }
+            if settings.provider != oldValue.provider { prepareCachedSenseVoice(); prepareCachedAdditionalModel() }
+        }
     }
     @Published private(set) var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @Published private(set) var whisperProgress: Double?
     @Published private(set) var whisperError: String?
     @Published private(set) var whisperRevision = 0
+    @Published private(set) var senseVoiceProgress: Double?
+    @Published private(set) var senseVoiceReady = false
+    @Published private(set) var senseVoiceError: String?
+    @Published private(set) var senseVoiceCancelling = false
+    private var senseVoiceTask: Task<Void, Never>?
+    private var senseVoiceGeneration = UUID()
+    @Published private(set) var localProgress: [AdditionalLocalModel: Double] = [:]
+    @Published private(set) var localReady: Set<AdditionalLocalModel> = []
+    @Published private(set) var localErrors: [AdditionalLocalModel: String] = [:]
+    @Published private(set) var localCancelling: Set<AdditionalLocalModel> = []
+    private var localTasks: [AdditionalLocalModel: Task<Void, Never>] = [:]
+    private var localGenerations: [AdditionalLocalModel: UUID] = [:]
+
+    private func prepareCachedAdditionalModel() {
+        guard let model = settings.provider.additionalLocalModel,
+              !localReady.contains(model), localTasks[model] == nil,
+              localErrors[model] == nil,
+              (try? LocalASRModelCache(model).isInstalled) == true else { return }
+        prepareLocalModel(model, allowDownload: false)
+    }
+
+    func prepareLocalModel(_ model: AdditionalLocalModel, allowDownload: Bool = true) {
+        guard localTasks[model] == nil else { return }
+        let generation = UUID()
+        localGenerations[model] = generation
+        localProgress[model] = 0
+        localErrors[model] = nil
+        localCancelling.remove(model)
+        localTasks[model] = Task {
+            defer {
+                localProgress[model] = nil
+                localTasks[model] = nil
+                localCancelling.remove(model)
+            }
+            do {
+                try await model.engine.prepare(allowDownload: allowDownload) { fraction in
+                    Task { @MainActor in
+                        guard self.localGenerations[model] == generation, self.localTasks[model] != nil, !self.localCancelling.contains(model) else { return }
+                        self.localProgress[model] = fraction
+                    }
+                }
+                try Task.checkCancellation()
+                localReady.insert(model)
+            } catch {
+                if !Task.isCancelled {
+                    localErrors[model] = "Couldn't prepare the model. Try again."
+                    DictationNoticePresenter.shared.show(.localModel)
+                }
+            }
+        }
+    }
+
+    func cancelLocalModel(_ model: AdditionalLocalModel) {
+        localCancelling.insert(model)
+        localTasks[model]?.cancel()
+    }
+
     /// The inputs the hotkey can record, kept current while the pane is open.
     @Published private(set) var microphones: [DictationAudioDevice.Microphone] = []
     /// What "Same as System" records right now.
@@ -30,6 +90,8 @@ final class DictationSettingsStore: ObservableObject {
     func refresh() {
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         whisperRevision += 1
+        prepareCachedSenseVoice()
+        prepareCachedAdditionalModel()
         refreshMicrophones()
     }
 
@@ -61,6 +123,49 @@ final class DictationSettingsStore: ObservableObject {
         } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func prepareCachedSenseVoice() {
+        guard settings.provider == .senseVoice, SenseVoiceModelCache.isInstalled,
+              !senseVoiceReady, senseVoiceProgress == nil, senseVoiceError == nil else { return }
+        prepareSenseVoice(allowDownload: false)
+    }
+
+    func prepareSenseVoice(allowDownload: Bool = true) {
+        guard senseVoiceTask == nil else { return }
+        let generation = UUID()
+        senseVoiceGeneration = generation
+        senseVoiceProgress = 0
+        senseVoiceError = nil
+        senseVoiceCancelling = false
+        senseVoiceTask = Task {
+            defer {
+                senseVoiceProgress = nil
+                senseVoiceCancelling = false
+                senseVoiceTask = nil
+            }
+            do {
+                try await SenseVoiceDictationEngine.shared.prepare(allowDownload: allowDownload) { fraction in
+                    Task { @MainActor in
+                        guard self.senseVoiceGeneration == generation, self.senseVoiceProgress != nil,
+                              !self.senseVoiceCancelling else { return }
+                        self.senseVoiceProgress = fraction
+                    }
+                }
+                try Task.checkCancellation()
+                senseVoiceReady = true
+            } catch {
+                if !Task.isCancelled {
+                    senseVoiceError = "Couldn't prepare SenseVoice. Try again."
+                    DictationNoticePresenter.shared.show(.failure("Couldn't prepare SenseVoice. Try again in Settings."))
+                }
+            }
+        }
+    }
+
+    func cancelSenseVoicePreparation() {
+        senseVoiceCancelling = true
+        senseVoiceTask?.cancel()
     }
 
     func downloadWhisperModel() {
@@ -110,6 +215,8 @@ final class AudioDeviceWatcher: @unchecked Sendable {
 }
 
 struct DictationPane: View {
+    @State private var geminiKey = ""
+    @State private var geminiKeySaved = PrivateCredentials.key("gemini") != nil
     /// Read only: the profiles whose Siri is set to Dictation. The Siri button's own choice in
     /// Settings › Controls is the one switch (per profile), so this pane carries no second toggle.
     let profiles: [String]
@@ -140,7 +247,7 @@ struct DictationPane: View {
             Section {
                 SettingsRow(title: "Service") {
                     Picker("", selection: $store.settings.provider) {
-                        ForEach(DictationProvider.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(DictationProvider.selectable, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
@@ -153,6 +260,9 @@ struct DictationPane: View {
                         Text("Chinese + English")
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.dictation.bilingualLanguage")
+                    } else if store.settings.provider == .senseVoice || store.settings.provider.additionalLocalModel != nil {
+                        Text("Automatic").foregroundStyle(.secondary)
+                            .accessibilityIdentifier("settings.dictation.senseVoiceLanguage")
                     } else {
                         Picker("", selection: $store.settings.language) {
                             ForEach(DictationLanguage.choices, id: \.id) { Text($0.title).tag($0.id) }
@@ -163,6 +273,14 @@ struct DictationPane: View {
                     }
                 }
                 providerRows
+                if store.settings.provider.supportsLocalStreaming {
+                    SettingsRow(title: "Streaming Output", subtitle: "Show a live draft; finalize after release.") {
+                        Toggle("", isOn: $store.settings.localStreaming)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .accessibilityIdentifier("settings.dictation.localStreaming")
+                    }
+                }
             } header: {
                 Text("Service")
             }
@@ -175,6 +293,36 @@ struct DictationPane: View {
             Section {
                 Toggle("Polish Dictation", isOn: $store.settings.polishDictation)
                     .accessibilityIdentifier("settings.dictation.polish")
+                SettingsRow(title: "Polishing Model") {
+                    Picker("", selection: $store.settings.polishModel) {
+                        ForEach(DictationPolishModel.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("settings.dictation.polishModel")
+                }
+                if store.settings.polishModel == .gemini {
+                    VStack(alignment: .leading) {
+                        Text("Gemini API Key")
+                        HStack {
+                        SecureField("API Key", text: $geminiKey)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("Gemini API Key")
+                            .accessibilityIdentifier("settings.dictation.geminiKey")
+                        Button("Save") {
+                            let key = geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                            do {
+                                try PrivateCredentials.setKey(key, role: .gemini)
+                                geminiKey = ""
+                                geminiKeySaved = true
+                            } catch { DictationNoticePresenter.shared.show(.polishing) }
+                        }
+                        .disabled(PrivateCredentials.validKey(geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                        }
+                        Text(geminiKeySaved ? "Key saved" : "Add a Google AI Studio key")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .contain)
+                }
             } footer: {
                 Text("Correct grammar and spelling while preserving your meaning.")
             }
@@ -248,6 +396,61 @@ struct DictationPane: View {
                     Text("Installed").foregroundStyle(.secondary)
                 } else {
                     Button("Download", action: store.downloadWhisperModel)
+                }
+            }
+        case .senseVoice:
+            SettingsRow(title: "Model", subtitle: "Polishing uses the cloud when enabled.") {
+                Text("SenseVoiceSmall (450 MB)").foregroundStyle(.secondary)
+            }
+            SettingsRow(title: "Local Model", subtitle: store.senseVoiceError) {
+                if let progress = store.senseVoiceProgress {
+                    if store.senseVoiceCancelling {
+                        Text("Cancelling…").foregroundStyle(.secondary)
+                    } else {
+                        if progress >= 1 {
+                            ProgressView().controlSize(.small)
+                            Text("Preparing…").foregroundStyle(.secondary)
+                        } else {
+                            ProgressView(value: progress).frame(width: 140)
+                        }
+                        Button("Cancel", action: store.cancelSenseVoicePreparation)
+                    }
+                } else if store.senseVoiceReady {
+                    Text("Ready").foregroundStyle(.secondary)
+                } else {
+                    Button(store.senseVoiceError == nil && SenseVoiceModelCache.isInstalled ? "Prepare" : "Download") {
+                        store.prepareSenseVoice()
+                    }
+                    .accessibilityIdentifier("settings.dictation.prepareSenseVoice")
+                }
+            }
+        case .qwen, .parakeet:
+            if let model = store.settings.provider.additionalLocalModel {
+                SettingsRow(title: "Model", subtitle: model.detail) {
+                    Text("On Device").foregroundStyle(.secondary)
+                }
+                SettingsRow(title: "Local Model", subtitle: store.localErrors[model] ?? "Polishing uses the cloud when enabled.") {
+                    if let progress = store.localProgress[model] {
+                        if store.localCancelling.contains(model) {
+                            Text("Cancelling…").foregroundStyle(.secondary)
+                        } else {
+                            if progress >= 1 {
+                                ProgressView().controlSize(.small)
+                                Text("Preparing…").foregroundStyle(.secondary)
+                            } else {
+                                ProgressView(value: progress).frame(width: 140)
+                            }
+                            Button("Cancel") { store.cancelLocalModel(model) }
+                                .accessibilityIdentifier("settings.dictation.cancelLocalModel")
+                        }
+                    } else if store.localReady.contains(model) {
+                        Text("Ready").foregroundStyle(.secondary)
+                    } else {
+                        Button((try? LocalASRModelCache(model).isInstalled) == true && store.localErrors[model] == nil ? "Prepare" : "Download") {
+                            store.prepareLocalModel(model)
+                        }
+                        .accessibilityIdentifier("settings.dictation.prepareLocalModel")
+                    }
                 }
             }
         case .openAI:

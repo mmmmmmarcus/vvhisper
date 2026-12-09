@@ -99,6 +99,16 @@ final class DictationPolishWait {
     }
 }
 
+enum DictationPolishModel: String, CaseIterable, Sendable {
+    case doubao, gemini
+    var title: String { self == .doubao ? "Doubao Seed 2.0 Mini" : "Gemini 3.5 Flash-Lite" }
+    var modelID: String { self == .doubao ? "doubao-seed-2-0-mini-260428" : "gemini-3.5-flash-lite" }
+    var endpoint: String { self == .doubao
+        ? "https://ark.cn-beijing.volces.com/api/v3/chat/completions"
+        : "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" }
+    var credential: String { self == .doubao ? "ark" : "gemini" }
+}
+
 /// A text-only editing pass. No tools, editor context, or agent execution is permitted.
 enum DictationPolisher {
     struct Result: Sendable {
@@ -135,22 +145,24 @@ enum DictationPolisher {
 
     static let model = "doubao-seed-2-0-mini-260428"
 
-    static func request(_ text: String, key: String, dictionary: [String] = []) throws -> URLRequest {
+    static func request(_ text: String, key: String, dictionary: [String] = [], provider: DictationPolishModel = .doubao) throws -> URLRequest {
         let words = dictionary.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         let content = words.isEmpty ? text : String(decoding: try JSONSerialization.data(withJSONObject:
             ["transcript": text, "dictionary": words], options: [.sortedKeys]), as: UTF8.self)
-        var request = URLRequest(url: URL(string: "https://ark.cn-beijing.volces.com/api/v3/chat/completions")!)
+        var request = URLRequest(url: URL(string: provider.endpoint)!)
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": model, "stream": false,
-            "thinking": ["type": "disabled"],
+        var body: [String: Any] = [
+            "model": provider.modelID, "stream": false,
             "max_tokens": min(8192, max(1024, text.utf16.count * 2)),
             "response_format": ["type": "json_object"],
             "messages": [["role": "system", "content": instruction], ["role": "user", "content": content]]
-        ])
+        ]
+        if provider == .doubao { body["thinking"] = ["type": "disabled"] }
+        else { body["reasoning_effort"] = "minimal" }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }
 
@@ -169,7 +181,7 @@ enum DictationPolisher {
     }
     private struct Text: Decodable { let text: String }
 
-    static func polish(_ text: String, enabled: Bool, key: String?, dictionary: [String] = [],
+    static func polish(_ text: String, enabled: Bool, key: String?, dictionary: [String] = [], provider: DictationPolishModel = .doubao,
                        load: (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }) async -> Result {
         guard enabled, !text.isEmpty else { return Result(text: text, notice: nil) }
         guard let key, !key.isEmpty else {
@@ -177,7 +189,7 @@ enum DictationPolisher {
         }
         do {
             try Task.checkCancellation()
-            let (data, response) = try await load(request(text, key: key, dictionary: dictionary))
+            let (data, response) = try await load(request(text, key: key, dictionary: dictionary, provider: provider))
             try Task.checkCancellation()
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let polished = Self.response(data, original: text) else {

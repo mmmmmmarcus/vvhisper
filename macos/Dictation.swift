@@ -13,8 +13,9 @@ import RemoteAudioProtocol
 
 /// The user's dictation choices. Private credentials are bundled; preferences live in defaults.
 struct DictationSettings: Equatable, Sendable {
-    var provider: DictationProvider = .apple
+    var provider: DictationProvider = .senseVoice
     var polishDictation = true
+    var polishModel: DictationPolishModel = .doubao
     var sentencePunctuation = true
     /// A BCP-47 identifier, or empty for automatic.
     var language = ""
@@ -26,6 +27,8 @@ struct DictationSettings: Equatable, Sendable {
     /// Seed ASR only: recognize while Siri is held and type partial text as it arrives,
     /// correcting it as recognition firms up. Off falls back to one transcription on release.
     var seedStreaming = true
+    /// Native local models periodically preview the growing recording.
+    var localStreaming = true
     var seedStreamResourceID = SeedStreamFrame.defaultResourceID
     /// Seed ASR only: Volcengine's `enable_ddc` (语义顺滑) drops filler words (嗯, 啊, 那个),
     /// stutters and repeated phrases from the result. Default on (2026-11-12, user's request).
@@ -48,6 +51,7 @@ struct DictationSettings: Equatable, Sendable {
         static let openAIModel = "dictationOpenAIModel"
         static let seedAppID = "dictationSeedAppID"
         static let seedResourceID = "dictationSeedResourceID"
+        static let localStreaming = "dictationLocalStreaming"
         static let seedStreaming = "dictationSeedStreaming"
         static let seedStreamResourceID = "dictationSeedStreamResourceID"
         static let seedRemoveFillers = "dictationSeedRemoveFillers"
@@ -71,15 +75,17 @@ struct DictationSettings: Equatable, Sendable {
     static func load(from defaults: UserDefaults = .standard) -> DictationSettings {
         var settings = DictationSettings()
         settings.sentencePunctuation = defaults.object(forKey: DictationSentencePunctuation.preferenceKey) as? Bool ?? true
+        settings.polishModel = defaults.string(forKey: "dictationPolishModel").flatMap(DictationPolishModel.init(rawValue:)) ?? .doubao
         settings.polishDictation = defaults.object(forKey: "dictationPolish") as? Bool ?? true
         if let raw = defaults.string(forKey: Key.provider), let provider = DictationProvider(rawValue: raw) {
-            settings.provider = provider
+            settings.provider = provider.availableProvider
         }
         settings.language = defaults.string(forKey: Key.language) ?? ""
         settings.whisperModel = defaults.string(forKey: Key.whisperModel).flatMap { $0.isEmpty ? nil : $0 } ?? WhisperModelCatalog.defaultModel
         settings.openAIModel = defaults.string(forKey: Key.openAIModel).flatMap { $0.isEmpty ? nil : $0 } ?? OpenAIDictationEngine.defaultModel
         settings.seedAppID = defaults.string(forKey: Key.seedAppID) ?? ""
         settings.seedResourceID = defaults.string(forKey: Key.seedResourceID).flatMap { $0.isEmpty ? nil : $0 } ?? SeedASRDictationEngine.defaultResourceID
+        settings.localStreaming = defaults.object(forKey: Key.localStreaming) as? Bool ?? true
         settings.seedStreaming = defaults.object(forKey: Key.seedStreaming) as? Bool ?? true
         settings.seedStreamResourceID = defaults.string(forKey: Key.seedStreamResourceID).flatMap { $0.isEmpty ? nil : $0 } ?? SeedStreamFrame.defaultResourceID
         settings.seedRemoveFillers = defaults.object(forKey: Key.seedRemoveFillers) as? Bool ?? true
@@ -95,6 +101,7 @@ struct DictationSettings: Equatable, Sendable {
 
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(sentencePunctuation, forKey: DictationSentencePunctuation.preferenceKey)
+        defaults.set(polishModel.rawValue, forKey: "dictationPolishModel")
         defaults.set(polishDictation, forKey: "dictationPolish")
         defaults.set(provider.rawValue, forKey: Key.provider)
         defaults.set(language, forKey: Key.language)
@@ -102,6 +109,7 @@ struct DictationSettings: Equatable, Sendable {
         defaults.set(openAIModel, forKey: Key.openAIModel)
         defaults.set(seedAppID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.seedAppID)
         defaults.set(seedResourceID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.seedResourceID)
+        defaults.set(localStreaming, forKey: Key.localStreaming)
         defaults.set(seedStreaming, forKey: Key.seedStreaming)
         defaults.set(seedStreamResourceID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.seedStreamResourceID)
         defaults.set(seedRemoveFillers, forKey: Key.seedRemoveFillers)
@@ -133,7 +141,7 @@ enum DictationKeychain {
         switch provider {
         case .openAI: return "com.viberemote.dictation.openai"
         case .seedASR: return "com.viberemote.dictation.seedasr"
-        case .apple, .whisperKit: return nil
+        case .apple, .whisperKit, .senseVoice, .qwen, .parakeet: return nil
         }
     }
 
@@ -142,7 +150,7 @@ enum DictationKeychain {
         return PrivateCredentials.key(provider == .seedASR ? "seed" : "openai")
     }
 
-    static func polishKey() -> String? { PrivateCredentials.key("ark") }
+    static func polishKey(for model: DictationPolishModel = .doubao) -> String? { PrivateCredentials.key(model.credential) }
 
     private static func key(service: String) -> String? { try? configurationKey(service: service) }
 
@@ -891,13 +899,16 @@ final class DictationController: ObservableObject {
         self.captureSettings = settings
         latency.values["packetMilliseconds"] = Double(SeedStreamFrame.audioPacketBytes) / 32
         latency.labels["source"] = source == .macMicrophone ? "macMicrophone" : source == .soundcore ? "soundcore" : "siri"
-        let live = settings.provider == .seedASR && settings.seedStreaming ? startStream(settings) : nil
+        let live: DictationLiveHold?
+        if settings.provider.supportsLocalStreaming, settings.localStreaming { live = startLocalStream(settings) }
+        else { live = settings.provider == .seedASR && settings.seedStreaming ? startStream(settings) : nil }
         switch target.kind {
         case .editor: break
         case .pending: live?.route(.pending)
         case .computerUse: live?.route(.handoff { [weak self] text in self?.computerUse?.show(target.joined(text)) })
         }
         let session = live?.session
+        let localPreview = live?.localPreview
         let refinement = settings.provider == .seedASR ? DictationRefinementStream.make() : nil
         let refinementSession = refinement?.session
         let onSamples: @Sendable ([Float]) -> Void = { [weak self] samples in
@@ -912,6 +923,7 @@ final class DictationController: ObservableObject {
                 // or replace the finishing spinner after release/cancellation.
                 guard let self, self.latency === latency, self.recorder != nil,
                       self.phase == .recording else { return }
+                localPreview?.append(samples)
                 self.indicator.hear(rms: rms)
             }
         }
@@ -1005,6 +1017,19 @@ final class DictationController: ObservableObject {
         guard target.kind == .pending else { return }
         target.kind = .editor
         live?.route(.typewriter)
+    }
+
+    private func startLocalStream(_ settings: DictationSettings) -> DictationLiveHold {
+        let hold = DictationLiveHold(typewriter: DictationTypewriter(after: lastTypewriter))
+        let provider = settings.provider
+        hold.localPreview = LocalDictationPreview(recognize: { audio in
+            try await LocalDictationInference.shared.preview(audio, provider: provider)
+        }, onText: { [weak hold] text in
+            hold?.handle(.partial(SeedStreamResult(text: text, definiteUtterances: 0)))
+        })
+        hold.typewriter.onEmit = { [weak self] in self?.followCaret() }
+        lastTypewriter = hold.typewriter
+        return hold
     }
 
     private func startStream(_ settings: DictationSettings) -> DictationLiveHold? {
@@ -1132,6 +1157,7 @@ final class DictationController: ObservableObject {
             let audio = recorder.stop()
             latency.mark("captureStopped")
             guard monitor?.cancelled != true else { return }
+            live?.localPreview?.stop()
             live?.session?.finish()
             refinement?.session?.finish()
             await self.finish(audio, settings: settings, hold: hold, live: live, source: source,
@@ -1243,7 +1269,7 @@ final class DictationController: ObservableObject {
         var speculativeSource: String?
         var speculative: DictationBudgetTask<DictationPolisher.Result>?
         func speculate() {
-            guard speculative == nil, live.succeeded, let raw = live.latest?.text else { return }
+            guard live.localPreview == nil, speculative == nil, live.succeeded, let raw = live.latest?.text else { return }
             let clean = Self.finalText(raw, settings: settings)
             guard settings.polishDictation, (!settings.dictionary.isEmpty || !DictationShortText.skipsPolishing(clean)) else { return }
             speculativeSource = clean
@@ -1255,6 +1281,22 @@ final class DictationController: ObservableObject {
         speculate()
         var text: String?
         var route = "live"
+        if let preview = live.localPreview {
+            await preview.stopAndWait()
+            guard !Task.isCancelled else { return }
+            do {
+                // Always recognize the COMPLETE recording after release. A preview
+                // may omit its tail and must never stand in for the final result.
+                let accurate = try await Self.accurateText(nil, audio: audio, settings: settings, editorText: nil)
+                text = accurate.text
+                route = "local"
+            } catch {
+                guard !Task.isCancelled else { return }
+                await live.typewriter.finish(nil)
+                if hold == holdCount { fail("The local model could not finish this recording. Try again.") }
+                return
+            }
+        }
         if let refinement {
             await refinement.waitForEnd(timeout: 1.5)
             text = refinement.answer
@@ -1307,7 +1349,7 @@ final class DictationController: ObservableObject {
         let elapsed = Date().timeIntervalSince(released)
         let firstText = live.firstTextAt.map { String(format: "%.2f s", $0.timeIntervalSince(live.startedAt)) } ?? "none"
         let stopped = live.typewriter.stoppedReason
-        rmDebug(String(format: "🗣 Dictation seedASR %@: %.1f s audio (peak %.0f dBFS, floor %.0f dBFS), %d updates, first text %@ → %d chars, %d corrected%@, settled %.2f s after release%@%@",
+        rmDebug(String(format: "🗣 Dictation streaming %@: %.1f s audio (peak %.0f dBFS, floor %.0f dBFS), %d updates, first text %@ → %d chars, %d corrected%@, settled %.2f s after release%@%@",
                        route, audio.duration, DictationLevelMeter.peakDecibels(audio.samples),
                        DictationLevelMeter.floorDecibels(audio.samples), live.partials,
                        firstText, final.count, live.typewriter.deletedCharacters, live.typewriter.correctionMethod, elapsed,
@@ -1349,7 +1391,7 @@ final class DictationController: ObservableObject {
     private static func polishTask(_ text: String, settings: DictationSettings) -> DictationBudgetTask<DictationPolisher.Result> {
         DictationBudgetTask(seconds: 3, fallback: .init(text: text, notice: nil)) {
             await DictationPolisher.polish(text, enabled: settings.polishDictation && (!settings.dictionary.isEmpty || !DictationShortText.skipsPolishing(text)),
-                key: settings.polishDictation ? DictationKeychain.polishKey() : nil, dictionary: settings.dictionary.map(\.word))
+                key: settings.polishDictation ? DictationKeychain.polishKey(for: settings.polishModel) : nil, dictionary: settings.dictionary.map(\.word), provider: settings.polishModel)
         }
     }
 
@@ -1405,6 +1447,10 @@ final class DictationController: ObservableObject {
         case .whisperKit:
             await WhisperKitDictationEngine.shared.select(model: settings.whisperModel)
             return WhisperKitDictationEngine.shared
+        case .senseVoice:
+            return LocalDictationEngine(provider: .senseVoice)
+        case .qwen: return LocalDictationEngine(provider: .senseVoice)
+        case .parakeet: return LocalDictationEngine(provider: .parakeet)
         case .openAI:
             guard let key = DictationKeychain.key(for: .openAI) else { throw DictationError("OpenAI is unavailable in this build.") }
             return OpenAIDictationEngine(apiKey: key, model: settings.openAIModel,

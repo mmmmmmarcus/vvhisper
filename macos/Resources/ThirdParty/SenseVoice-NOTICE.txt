@@ -1,0 +1,15 @@
+SenseVoiceSmall recognition
+
+Model: FunAudioLLM/SenseVoiceSmall, converted to Core ML by FluidInference.
+The model is downloaded separately; its upstream model license applies.
+https://huggingface.co/FunAudioLLM/SenseVoiceSmall
+https://huggingface.co/FluidInference/sensevoice-small-coreml
+
+The native tensor adapter and CTC decoding follow FluidInference/FluidAudio,
+revision 5be40c5efd544dfa8dcc6feea22c8068e5a10763, licensed under Apache-2.0.
+https://github.com/FluidInference/FluidAudio
+See FluidAudio-LICENSE.txt alongside this notice.
+
+vvhisper modifications: focused native adapter, cancellable model setup with
+pinned artifact hashes, finite-output validation, and bounded long-clip splitting.
+The FluidAudio SDK itself is not linked.
