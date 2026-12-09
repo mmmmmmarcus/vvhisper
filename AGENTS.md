@@ -61,28 +61,11 @@ Keep the existing deadline, exact-source speculation reuse, cancellation and fal
 Disabling polishing disables dictionary correction. This supersedes older dictionary
 hotword/case-replacement behavior and the unconditional short-text polishing skip.
 
-## User-owned JSON profiles (2026-12-01)
+## User-owned profiles
 
-This supersedes private credential embedding and settings-only transfer. Builds must
-contain no provider credentials. Runtime reads an imported local profile cache.
-All platforms import/export the version-2 JSON profile; Apple hosts can link an
-iCloud Drive file for coordinated read/write with conflict detection. Profiles
-contain readable keys, dictionary, snippets and platform preferences. Never print,
-commit or include user profiles in release artifacts. Preserve legacy Keychain and
-Keystore entries. See `macos/Design/UserProfiles.md` (repository root).
-
-
-## Private credentials (2026-11-24)
-
-User chose personal-only builds with no backend. This supersedes credential-entry
-and credential-sync instructions below. Build scripts embed ignored, locally
-generated credentials; runtime reads PrivateCredentials (Android: bundled asset).
-No key entry/removal/export controls. Seed uses its new-console key, independent
-of preserved legacy App ID preferences. Settings transfer must not read, export,
-or apply credentials. Preserve existing Keychain/Keystore entries. Never print
-or commit keys or publish these private binaries. See macos/Design/PrivateBuilds.md
-(relative to repository root) for provisioning and verification limits.
-
+Version 2 JSON profiles are user data, never build inputs. Preserve import and export
+on all platforms, Apple file-link conflict handling, and legacy credential stores.
+See `macos/Design/UserProfiles.md` for the profile format.
 
 ## Dictation latency (2026-11-28)
 
@@ -279,43 +262,6 @@ The repository has three platform/site folders:
 Only `.github/`, `.gitattributes`, `.gitignore`, `AGENTS.md`, `LICENSE` and the overview
 `README.md` stay at the repository root. CI sets `working-directory: macos`.
 
-| Path (under `macos/`) | Role |
-|------|------|
-| `main.swift` | App entry point (`NSApplicationMain`-style bootstrap). |
-| `SiriRemoteApp.swift` | `AppDelegate`: wires managers, permissions, lifecycle. |
-| `MenuBarManager.swift` | Status-item menu, mapping ownership and settings-window state updates. |
-| `SettingsWindowController.swift` | Retained native settings window, SwiftUI remote diagram, read-only button callouts, Siri action pop-up, live status snapshot. |
-| `RemoteDetector.swift` | IOKit HID discovery of the remote; also defines `vvhisperLogPath` and `rmDebug`. |
-| `RemoteGeneration.swift` | Tells the 1st-gen remote from the 2nd/3rd-gen one and holds every behavioral difference between them. |
-| `ButtonProfiles.swift` | Per-app button profiles: `ButtonProfileSet` (General + app profiles, resolution, editing, seeds), `ButtonProfileStore`, `ButtonProfileLatch`, `InstalledApp` scan for Add App. |
-| `RemoteInputHandler.swift` | Opens HID interfaces, maps buttons, sends synthetic key events, performs the `0xAF` input-enable Feature write. |
-| `ListEditingController.swift` | Reads the focused editor through AX and plans native list/indent commands without rewriting its text. |
-| `RemoteHIDChannel.swift` | Direct HID-over-GATT (CoreBluetooth) path — see caveats below. |
-| `RemoteBatteryReader.swift` | Battery level via IOBluetooth/CoreBluetooth. |
-| `BluetoothAccessManager.swift` | Bluetooth TCC authorization state. |
-| `MediaKeyInterceptor.swift` | Intercepts system media keys the remote emits. |
-| `SystemVolume.swift` | CoreAudio volume read/set + revert guard. |
-| `MicrophoneBridgeManager.swift` | Orchestrates the mic bridge (both engines). The largest and most delicate file. |
-| `RemoteAudioProtocol/SiriRemotePacketParser.swift` | Shared, testable HID/ACL/L2CAP audio parser for both remote families. |
-| `VoiceBridgeHelper/main.swift` | **Separate executable** (`vvhisperVoiceBridge`): parses HCI/HID records, Opus-decodes, plays into the virtual audio device. |
-| `PrivilegedHelper/main.swift` | **Separate build product** (`vvhisperHelper`, installed as `VibeRemoteHelper` for launchd compatibility): root LaunchDaemon registered via `SMAppService`; performs privileged work over XPC. |
-| `HelperProtocol/HelperProtocol.swift` | Library target shared by the app and daemon: the XPC contract and shared identifiers. |
-| `PrivilegedHelperClient.swift` | App-side registration/status/XPC calls for the daemon. |
-| `Vendor/SiriRemoteVoiceControl/` | Prebuilt legacy helper binaries (compatibility fallbacks). |
-| `Tests/vvhisperTests/ModelTests.swift` | Unit tests (pure model/enum logic; no hardware). |
-| `build.sh` | SwiftPM build → arm64-only `vvhisper`, `vvhisperVoiceBridge`, `vvhisperHelper` binaries. |
-| `install.sh` | Developer-ID-signed build deployed over `/Applications/vvhisper.app`; checks signing continuity before atomically replacing the installed bundle. |
-| `build_audio_driver.sh` | Builds the branded `VibeRemoteAudio.driver` from upstream BlackHole source. |
-| `create_app_bundle.sh` | Runs `build.sh`, assembles `.app` (incl. driver + daemon plist), signs, optionally notarizes. |
-| `Dictation.swift`, `DictationEngines.swift`, `DictationPane.swift` | VibeRemote Dictation: recorder, typer, controller; Apple/WhisperKit/OpenAI/Seed ASR engines; Settings pane. |
-| `DictationBridgeAudio.swift`, `RemoteAudioProtocol/DictationAudioFile.swift`, `VoiceBridgeHelper/DictationAudioWriter.swift` | Direct dictation audio: the voice helper writes each decoded session to a private file; Dictation reads it instead of the loopback. |
-| `DictationStreaming.swift` | Streaming dictation: Volcengine SAUC frame codec and WebSocket session, the `bigmodel_nostream` refinement session, the typewriter that types and corrects partials, the per-hold live state, and the `--verify-seed-stream` check. |
-| `DictationDictionary.swift` | The dictation dictionary: entries (one word each), storage, Seed hotword budget/context, OpenAI prompt, and the local replacement pass. |
-| `DictationFillers.swift` | Local filler-word cleanup of Seed's final text (hesitations, clause fillers, stutters), applied when Remove Filler Words is on. |
-| `DictationHotkey.swift` | The alternative dictation hotkey: modifier choices, `DictationHotkeyGate` (hold/chord logic), and the global+local event monitor driving `DictationController` with the Mac's microphone. |
-| `AutoComputerUse.swift` | Auto Computer Use: its switch, the focused-text-field probe at Siri down, and `ComputerUseHandoff` (how a dictation hold fills and sends the Computer Use bar). |
-| `vvhisper.entitlements` | `com.apple.security.device.bluetooth` and `com.apple.security.device.audio-input` (Dictation records the virtual device under the hardened runtime). |
-
 ## Build, run, test
 
 Always build through SwiftPM / the scripts — never hand-invoke `swiftc`.
@@ -354,31 +300,11 @@ swift build -Xswiftc -warn-concurrency -Xswiftc -strict-concurrency=complete
 no helper until those scripts run; the app degrades gracefully (falls back to an existing
 BlackHole/Soundflower device and to admin prompts).
 
-**Use `./install.sh` when installing for real testing.** It signs with Haolin Fei's
-personal Developer ID (team `Q9MD524YL5`), stages on the destination volume, and verifies
-the source, staged and installed bundles before quitting `/Applications/vvhisper.app`.
-The installer rejects signing-team or designated-requirement changes, then atomically
-exchanges bundles and retains the previous bundle until validation and launch succeed.
-It never silently falls back to ad-hoc signing. A stable designated requirement lets
-macOS recognize the same app across builds; an ad-hoc build can require fresh approvals.
-
-```bash
-./install.sh                         # personal Developer ID, fixed installed path
-KEEP_BUILD_CACHE=1 ./install.sh       # optional incremental development only
-python3 -B -m unittest discover -s scripts/tests -p 'test_replace_app_bundle.py'
-```
-
-Do not replace this with `rm -rf` followed by a copy, or quit/launch by bundle ID or
-product name: a legacy company-signed development bundle can share `com.viberemote.app`.
-Do not run that legacy copy alongside the personal build. A company-to-personal migration
-requires one-time reapproval and helper migration; see `Release/README.md`. Repeated
-permission loss after matching personal-signed updates is a bug to investigate, not an
-expected reinstall step. `SIGNING_MODE=local ./create_app_bundle.sh` explicitly builds
-ad-hoc code for isolated development only; do not install it over the personal build.
-
-CI (`.github/workflows/ci.yml`, `xcode-27`, arm64 / macOS 27, inside `macos/`) runs: `swift build`, `swift test`,
-the strict-concurrency build, `bash -n` on both scripts, and `plutil -lint` on
-the entitlements. Keep all of these green.
+**Use `./install.sh` for testing on this Mac.** Never install a public or ad-hoc build
+here or quit or launch by bundle ID or product name. Diagnose repeated permission loss
+instead of treating it as an expected reinstall step. For an intentional signing-team
+migration, see `Release/README.md`. Use an isolated environment for release installation
+checks.
 
 ## Remote generations
 
