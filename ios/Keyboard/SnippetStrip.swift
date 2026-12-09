@@ -141,7 +141,7 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let record = records[indexPath.item]
         let text = String(record.abbreviation.prefix(80)) + "  " + record.preview
-        let width = (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold)]).width + 24
+        let width = (text as NSString).size(withAttributes: [.font: KeyboardPillStyle.font]).width + KeyboardPillStyle.leadingPadding + KeyboardPillStyle.trailingPadding
         return CGSize(width: min(max(44, ceil(width)), max(44, collection.bounds.width - 8)), height: bounds.height)
     }
     // Specify both delegate metrics: UIKit's horizontal flow placement must
@@ -155,23 +155,20 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
 }
 
 private final class SnippetCell: UICollectionViewCell {
-    private let capsule = UIView()
-    // systemGray5 merges into the existing dark keyboard backdrop. Keep the
-    // neutral capsule visible using the adjacent semantic gray in dark mode.
-    private let restingColor = UIColor { $0.userInterfaceStyle == .dark ? .systemGray4 : .systemGray5 }
+    private let capsule = KeyboardPillCapsule()
     private let label = UILabel()
     var onActivate: (() -> Void)?
     override init(frame: CGRect) {
         super.init(frame: frame)
-        capsule.backgroundColor = restingColor; capsule.layer.cornerRadius = 16; capsule.clipsToBounds = true
+        KeyboardPillStyle.configure(capsule)
         label.numberOfLines = 1; label.lineBreakMode = .byTruncatingTail; label.isAccessibilityElement = false
         contentView.addSubview(capsule); capsule.addSubview(label)
         isAccessibilityElement = true; accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func show(_ record: Snippet, matching: Bool) {
-        let text = NSMutableAttributedString(string: record.abbreviation, attributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: UIColor.label])
-        text.append(NSAttributedString(string: "  " + record.preview, attributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.secondaryLabel]))
+        let text = NSMutableAttributedString(string: record.abbreviation, attributes: [.font: KeyboardPillStyle.font, .foregroundColor: UIColor.label])
+        text.append(NSAttributedString(string: "  " + record.preview, attributes: [.font: KeyboardPillStyle.font, .foregroundColor: UIColor.secondaryLabel]))
         label.attributedText = text
         accessibilityLabel = "填入 Snippet，缩写" + record.abbreviation
         accessibilityHint = matching ? "用保存的完整内容替换刚输入的 @。" : "将完整内容插入当前输入框。"
@@ -179,10 +176,10 @@ private final class SnippetCell: UICollectionViewCell {
     }
     override func layoutSubviews() {
         super.layoutSubviews()
-        capsule.frame = CGRect(x: 0, y: (bounds.height - 32) / 2, width: bounds.width, height: 32)
-        label.frame = capsule.bounds.insetBy(dx: 10, dy: 0)
+        capsule.frame = KeyboardPillStyle.frame(in: bounds)
+        label.frame = KeyboardPillStyle.textFrame(in: capsule.bounds)
     }
-    override var isHighlighted: Bool { didSet { capsule.backgroundColor = isHighlighted ? .systemGray3 : restingColor } }
+    override var isHighlighted: Bool { didSet { KeyboardPillStyle.update(capsule, highlighted: isHighlighted) } }
     override func accessibilityActivate() -> Bool { onActivate?(); return onActivate != nil }
     func clear() { label.attributedText = nil; accessibilityLabel = nil; accessibilityHint = nil; onActivate = nil }
     override func prepareForReuse() { super.prepareForReuse(); clear() }

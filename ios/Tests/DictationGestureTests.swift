@@ -261,7 +261,7 @@ final class DictationGestureTests: XCTestCase {
         }
     }
 
-    func testLanguageHoverTranslatesOnlyOnReleaseAcrossFullLayouts() throws {
+    func testLanguageHoverDoesNotHighlightOrTranslateAcrossFullLayouts() throws {
         let savedMode = UserDefaults.standard.object(forKey: KeyboardLayoutMode.preferenceKey)
         defer { if let savedMode { UserDefaults.standard.set(savedMode, forKey: KeyboardLayoutMode.preferenceKey) }
                 else { UserDefaults.standard.removeObject(forKey: KeyboardLayoutMode.preferenceKey) } }
@@ -281,27 +281,26 @@ final class DictationGestureTests: XCTestCase {
                     preview(id, keyboard: keyboard)
                     let language = try key("language", in: keyboard)
                     let originalLanguage = language.accessibilityLabel
+                    let originalBackground = language.backgroundColor
                     let taps = keyboard.testingTapFeedbackCount
                     slide(source, into: language); slide(source, into: language)
-                    XCTAssertEqual(keyboard.testingTapFeedbackCount, taps + 1)
-                    XCTAssertEqual(language.dictationFeedback, .translate)
-                    XCTAssertEqual(language.backgroundColor, .systemIndigo)
+                    XCTAssertEqual(keyboard.testingTapFeedbackCount, taps)
+                    XCTAssertNil(language.dictationFeedback)
+                    XCTAssertEqual(language.backgroundColor, originalBackground)
                     XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording])
-                    XCTAssertNil(keyboard.testingVoiceCommands.last?.translate)
                     source.releasePress()
                     XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording, .finish])
-                    XCTAssertEqual(keyboard.testingVoiceCommands.last?.translate, true)
                     XCTAssertNil(language.dictationFeedback)
                     XCTAssertEqual(language.accessibilityLabel, originalLanguage)
-                    keyboard.receiveVoiceReply(reply(id, "翻译后的文字。", step: 3, final: true))
-                    XCTAssertEqual(proxy.editor.text, "keep 翻译后的文字。")
+                    keyboard.receiveVoiceReply(reply(id, "原来的文字。", step: 3, final: true))
+                    XCTAssertEqual(proxy.editor.text, "keep 原来的文字。")
                     XCTAssertNil(proxy.editor.markedTextRange)
                 }
             }
         }
     }
 
-    func testLeavingTranslationTargetDisarmsAndCancelOrSendTakePrecedence() throws {
+    func testPassingLanguageKeyKeepsCancelAndSendGestures() throws {
         for destination in ["space", "gap", "delete", "return", "changedField", "cancel"] {
             try withKeyboard { keyboard, proxy in
                 let (source, id) = try start(keyboard)
@@ -316,7 +315,6 @@ final class DictationGestureTests: XCTestCase {
                 else { slide(source, into: try key(destination, in: keyboard)) }
                 source.releasePress()
                 XCTAssertNil(language.dictationFeedback)
-                XCTAssertNil(keyboard.testingVoiceCommands.last?.translate)
                 let cancelled = ["delete", "changedField", "cancel"].contains(destination)
                 XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, cancelled ? .cancel : .finish)
                 let before = proxy.editor.text

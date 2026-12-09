@@ -20,10 +20,10 @@ final class DictationTextTests: XCTestCase {
         let session = DictationTextSession(id: UUID(), proxy: proxy)
         let first = reply(session, "we can", step: 1)
         XCTAssertEqual(session.receive(first, in: proxy, now: now), .partial)
-        XCTAssertEqual(proxy.editor.text, "Before:  after")
+        XCTAssertEqual(proxy.editor.text, "Before: we can after")
         // Polling the same IPC file is not a second recognition result.
         XCTAssertEqual(session.receive(first, in: proxy, now: now), .ignored)
-        XCTAssertEqual(proxy.writes, 0)
+        XCTAssertEqual(proxy.writes, 1)
         _ = session.receive(reply(session, "we can meet", step: 2), in: proxy, now: now)
         XCTAssertEqual(proxy.editor.text, "Before: we can after")
         XCTAssertNotNil(proxy.editor.markedTextRange)

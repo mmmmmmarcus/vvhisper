@@ -45,6 +45,8 @@
 	<key>VVLegacyKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.vvhisper.ios</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>vvhisper uses the microphone only during a dictation hold. Audio is sent to Seed ASR to type what you say.</string>
+	<string>vvhisper records only while you dictate. Cloud recognition sends audio to our speech service.</string>
+	<key>VVServiceURL</key>
+	<string>$(VV_SERVICE_URL)</string>
 </dict>
 </plist>

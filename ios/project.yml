@@ -7,6 +7,8 @@ settings:
     Debug:
       GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "DEBUG=1"]
   base:
+    VV_SERVICE_URL: ""
+    VV_ATTEST_ENVIRONMENT: production
     SWIFT_VERSION: '5.0'
     SWIFT_STRICT_CONCURRENCY: complete
     DEVELOPMENT_TEAM: Q9MD524YL5
@@ -16,7 +18,7 @@ settings:
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '12'
+    CURRENT_PROJECT_VERSION: '27'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Typing/RimeModule'
 targets:
   vvhisperIOS:
@@ -55,6 +57,10 @@ targets:
   vvhisperKeyboard:
     type: app-extension
     platform: iOS
+    preBuildScripts:
+      - name: Validate keyboard skins
+        script: python3 "$PROJECT_DIR/scripts/keyboard-skins.py"
+        basedOnDependencyAnalysis: false
     sources:
       - Keyboard
       - ASR

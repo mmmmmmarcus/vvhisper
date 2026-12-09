@@ -53,6 +53,15 @@ struct SnippetStore: Sendable {
         if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw SnippetError.contentRequired }
     }
 
+    func replaceProfile(_ data: Data) throws {
+        let records = try JSONDecoder().decode([Snippet].self, from: data)
+        var ids = Set<UUID>(), keys = Set<String>()
+        for record in records {
+            try Self.validateAbbreviation(record.abbreviation); try Self.validateContent(record.content)
+            guard ids.insert(record.id).inserted, keys.insert(record.key).inserted else { throw SnippetError.corrupt }
+        }
+        try locked { try write(records) }
+    }
     func load() throws -> [Snippet] { try locked { try read() } }
 
     @discardableResult
@@ -136,7 +145,7 @@ struct SnippetStore: Sendable {
 
 enum SnippetCopy {
     static let introduction = "保存常用内容，在键盘输入 @ 后点选填入。"
-    static let privacy = "这些 Snippet 保存在本机，不加入应用内同步、导出、剪贴板历史或 AI 请求。你选择填入后，内容会交给当前 App，由该 App 处理。你可以随时在这里修改或删除。"
+    static let privacy = "这些 Snippet 保存在本机，并包含在你导出或关联的 JSON 个人配置文件中，不加入剪贴板历史或 AI 请求。你选择填入后，内容会交给当前 App，由该 App 处理。你可以随时在这里修改或删除。"
     static let permission = "键盘需要「允许完全访问」，才能读取这里保存的 Snippet。这项权限也允许键盘联网，但本功能不会把保存的 Snippet 发送给 AI。"
     static let permissionDetail = "请在系统设置的键盘选项中，为 vvhisper 开启「允许完全访问」。" + permission
     static let unsafe = "无法确认 @ 的位置，请重新输入后选择。"

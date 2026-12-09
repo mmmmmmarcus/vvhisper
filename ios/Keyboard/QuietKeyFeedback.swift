@@ -9,6 +9,7 @@ import UIKit
     private let shade = CALayer()
     private let light = CAGradientLayer()
     private var recording = false
+    var isRecording: Bool { recording }
     private var dimBase = false
     private var mini = false
     private var level = 0.0
@@ -62,6 +63,9 @@ import UIKit
         recording = false; level = 0; render(animated: animated)
     }
     private func render(animated: Bool) {
+        // Gloss yields to the native recording base and semantic action feedback.
+        if let key = superview as? KeyControl { key.applyRecordingGloss(recording && !suppressed) }
+        if let key = superview as? KeyboardSwitcherButton { key.applyRecordingGloss(recording) }
         let dark = traitCollection.userInterfaceStyle == .dark
         let value = reducedMotion ? (level > 0 ? 0.24 : 0) : level
         let strength = mini ? min(1, value * 1.4) : QuietKeys.strength(level: value, position: position)
@@ -73,7 +77,7 @@ import UIKit
         let accessible = UIAccessibility.isReduceTransparencyEnabled || traitCollection.accessibilityContrast == .high
         baseOpacity = recording && !suppressed && !dark && !accessible ? 0.22 : 1
         if let cap = superview?.layer, !suppressed {
-            let fill = KeyboardMetrics.keyFill.resolvedColor(with: traitCollection)
+            let fill = ((superview as? KeyControl)?.restingFill ?? KeyboardMetrics.keyFill).resolvedColor(with: traitCollection)
             let alpha = fill.cgColor.alpha * baseOpacity
             let target = fill.withAlphaComponent(alpha).cgColor
             if cap.backgroundColor != target {

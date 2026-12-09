@@ -1,4 +1,7 @@
 import UIKit
+#if KEYBOARD_TESTING
+@testable import vvhisper
+#endif
 
 /// Visible keycaps stay fixed. Every gap inside the key surface belongs to the
 /// nearest key in its row, including the full side areas beside A and L.
@@ -68,6 +71,32 @@ final class KeyboardTouchSurface: UIView {
 
 /// UIButton's tracking must use the same ownership rule as the surrounding keys.
 final class KeyboardSwitcherButton: UIButton {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (button: KeyboardSwitcherButton, _: UITraitCollection) in button.applySkin() }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    var hasKeySurface = false
+    var nativeRadius: CGFloat = 7
+    let skinGloss = KeyboardSkinGloss()
+    override func layoutSubviews() { super.layoutSubviews(); applySkin() }
+    func applyRecordingGloss(_ active: Bool) {
+        skinGloss.isHidden = (active && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.retainWhileRecording != true) || !hasKeySurface || KeyboardSkinPaint.selected.palette(traitCollection)?.gradients == nil
+    }
+    func applySkin() {
+        guard hasKeySurface else { skinGloss.isHidden = true; return }
+        if skinGloss.superlayer == nil { layer.insertSublayer(skinGloss, at: 0) }
+        let skin = KeyboardSkinPaint.selected
+        let surface = skin.surface(traitCollection)
+        layer.cornerRadius = min(CGFloat(surface?.radius ?? Double(nativeRadius)), min(bounds.width, bounds.height) / 2)
+        layer.borderWidth = skin.palette(traitCollection)?.finish == nil ? CGFloat(surface?.borderWidth ?? 0) : 0
+        layer.cornerCurve = skin.palette(traitCollection)?.finish == nil ? .continuous : .circular
+        layer.borderColor = skin.color(\.border, traits: traitCollection, fallback: .clear).cgColor
+        backgroundColor = skin.id == "native" ? KeyboardMetrics.keyFill : KeyboardMetrics.keyFill.resolvedColor(with: traitCollection)
+        tintColor = KeyboardSkinPaint.text.resolvedColor(with: traitCollection)
+        skinGloss.configure(skin: skin, traits: traitCollection, role: \.function, bounds: bounds, radius: layer.cornerRadius, suppressed: dictating && skin.palette(traitCollection)?.finish?.retainWhileRecording != true)
+        quietFeedback.setNeedsLayout()
+    }
     weak var touchSurface: KeyboardTouchSurface?
     let quietFeedback = QuietKeyFeedback()
     private var dictating = false

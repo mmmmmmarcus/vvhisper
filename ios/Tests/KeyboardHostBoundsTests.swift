@@ -35,7 +35,7 @@ import CoreText
             }
             if let key = key as? KeyControl, key.value.count == 1, key.value.first?.isLetter == true, key.value.first?.isASCII == true {
                 let natural = KeyboardMetrics(width: keyboard.view.bounds.width, landscape: keyboard.testingLandscape == true)
-                XCTAssertEqual(key.label.font.pointSize, natural.fontSize * 2 / 3, accuracy: 0.001, "Letter ink is independent of the grant", file: file, line: line)
+                XCTAssertEqual(key.label.font.pointSize, natural.fontSize * 5 / 6, accuracy: 0.001, "Letter ink is independent of the grant", file: file, line: line)
                 XCTAssertGreaterThanOrEqual(rect.height, key.label.font.lineHeight, file: file, line: line)
             }
         }
@@ -641,8 +641,7 @@ import CoreText
                 let label = control.label
                 if control.value.count == 1 {
                     let metrics = KeyboardMetrics(width: keyboard.view.bounds.width)
-                    let alphabet = control.value.utf8.count == 1 && control.value.first?.isLetter == true
-                    XCTAssertEqual(label.font, alphabet ? metrics.alphabetFont : metrics.letterFont, id)
+                    XCTAssertEqual(label.font, metrics.characterFont, id)
                     XCTAssertGreaterThanOrEqual(key.bounds.height + 0.001, label.font.lineHeight + 4, id)
                     XCTAssertLessThanOrEqual((text as NSString).size(withAttributes: [.font: label.font!]).width,
                                              label.bounds.width + 0.5, "No width-driven font shrink: \(id)")
@@ -698,10 +697,9 @@ import CoreText
                 try XCTUnwrap(all.first { $0.accessibilityIdentifier == "keyboard.key." + name })
             }
             let enter = try XCTUnwrap(try key("return") as? KeyControl)
-            XCTAssertEqual(enter.label.text, "search")
-            XCTAssertEqual(enter.label.numberOfLines, 1)
-            let searchWidth = ("search" as NSString).size(withAttributes: [.font: enter.label.font!]).width
-            XCTAssertLessThanOrEqual(searchWidth, enter.label.bounds.width + 0.5)
+            XCTAssertNil(enter.label.text)
+            XCTAssertNotNil(enter.icon.image)
+            XCTAssertEqual(enter.accessibilityLabel, "search")
             // Probe both sides of a row gap, the side inset and the outer edge.
             func check(_ point: CGPoint, owner: UIView) {
                 XCTAssertTrue(keyboard.view.hitTest(point, with: nil) === owner)

@@ -2,13 +2,14 @@ import XCTest
 @testable import vvhisper
 
 final class VoiceTests: XCTestCase {
-    func testTranslationCommandRoundTripAndLegacyCompatibility() throws {
-        let command = VoiceCommand(id: UUID(), phase: .finish, updatedAt: Date(), translate: true)
+    func testCommandsIgnoreLegacyTranslationFlag() throws {
+        let command = VoiceCommand(id: UUID(), phase: .finish, updatedAt: Date())
         let encoded = try JSONEncoder().encode(command)
         XCTAssertEqual(try JSONDecoder().decode(VoiceCommand.self, from: encoded), command)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        legacy.removeValue(forKey: "translate")
-        XCTAssertNil(try JSONDecoder().decode(VoiceCommand.self, from: JSONSerialization.data(withJSONObject: legacy)).translate)
+        legacy["translate"] = true
+        XCTAssertEqual(try JSONDecoder().decode(VoiceCommand.self, from: JSONSerialization.data(withJSONObject: legacy)), command)
+        XCTAssertNil((try JSONSerialization.jsonObject(with: encoded) as? [String: Any])?["translate"])
     }
     func testHapticStrengthHasOffAndClampedSteppedValues() {
         XCTAssertEqual(KeyboardPreferences.normalizedStrength(-1), 0)

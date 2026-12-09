@@ -106,15 +106,13 @@ final class VerificationCodeTests: XCTestCase {
             let helpers = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.input-helpers" })
             XCTAssertTrue(helpers.isHidden)
             _ = try key("123", keyboard).accessibilityActivate(); keyboard.view.layoutIfNeeded()
+            XCTAssertTrue(helpers.isHidden)
+            let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+            XCTAssertTrue(empty.accessibilityActivate())
             XCTAssertFalse(helpers.isHidden)
-            let password = try XCTUnwrap(descendants(helpers).first { $0.accessibilityIdentifier == "keyboard.open-1password" } as? ClipPillButton)
-            XCTAssertNil(descendants(helpers).first { $0.accessibilityIdentifier == "keyboard.clipboard-history" })
-            let snippet = try XCTUnwrap(descendants(helpers).first { $0.accessibilityIdentifier == "keyboard.snippet" } as? ClipPillButton)
-            XCTAssertNotNil(snippet.menu); XCTAssertFalse(snippet.showsMenuAsPrimaryAction)
-            XCTAssertTrue(password.titleView.isHidden); XCTAssertNotNil(password.iconView.image)
-            XCTAssertEqual(password.iconView.image?.renderingMode, .alwaysTemplate)
-            XCTAssertEqual(password.iconView.image?.size, CGSize(width: 20, height: 20))
-            XCTAssertLessThan(password.convert(password.bounds, to: helpers).midX, helpers.bounds.width)
+            for id in ["keyboard.clipboard-history", "keyboard.snippet", "keyboard.open-1password", "keyboard.open-messages"] {
+                XCTAssertNil(descendants(helpers).first { $0.accessibilityIdentifier == id })
+            }
             XCTAssertNil(descendants(helpers).first { $0.accessibilityIdentifier == "keyboard.paste-code" })
             _ = try key("ABC", keyboard).accessibilityActivate()
             _ = try key("n", keyboard).accessibilityActivate()
@@ -142,6 +140,8 @@ final class VerificationCodeTests: XCTestCase {
     func testNewCopiedCodeIconPastesOnceAndHidesAfterUseOrClipboardChange() async throws {
         try await withKeyboard { keyboard, proxy in
             _ = try key("123", keyboard).accessibilityActivate()
+            let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+            XCTAssertTrue(empty.accessibilityActivate())
             let board = TestCodeClipboard()
             keyboard.copiedCodes = CopiedCodeMonitor(clipboard: board, defaults: nil, bootTime: { 100 })
             @MainActor func codePill() -> ClipPillButton? {

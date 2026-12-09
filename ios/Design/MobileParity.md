@@ -1,3 +1,6 @@
+> Current Android follow-up: [iOS feature parity, 2026-12-02](../../android/Design/IOSParity.md).
+> The table below records the 2026-11-20 state; translation and automatic English correction were subsequently removed.
+
 # Mobile keyboard delivery — 2026-11-20
 
 Source/build, installation and physical verification are separate. No transcript,

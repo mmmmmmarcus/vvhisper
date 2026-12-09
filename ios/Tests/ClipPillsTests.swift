@@ -124,7 +124,10 @@ import UIKit
         XCTAssertTrue(symbols.accessibilityActivate())
         // Chinese taps wait for the Pinyin engine; let the deferred tap land.
         let strip = try pillStrip(keyboard), deadline = Date().addingTimeInterval(5)
-        while strip.isHidden, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while !descendants(keyboard.view).contains(where: { ($0 as? KeyControl)?.value == "ABC" }), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(strip.isHidden, "Opening a palette never reveals shortcuts")
+        let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+        XCTAssertTrue(empty.accessibilityActivate())
         keyboard.view.layoutIfNeeded()
     }
 
@@ -240,7 +243,7 @@ import UIKit
                 XCTAssertEqual(strip.bounds.height, 44, accuracy: 0.01, "\(width)")
                 XCTAssertEqual(strip.frame.minX, 0); XCTAssertEqual(strip.bounds.width, width)
                 let ids = strip.pills.map { $0.accessibilityIdentifier ?? "" }
-                XCTAssertEqual(ids, ["keyboard.open-1password", "keyboard.open-messages", "keyboard.snippet", "keyboard.paste-code",
+                XCTAssertEqual(ids, ["keyboard.paste-code",
                                      "keyboard.clip.0", "keyboard.clip.1", "keyboard.clip.2", "keyboard.clip.3", "keyboard.clip.4"])
                 XCTAssertEqual(strip.clipButtons.compactMap { $0.clip?.kind }, [.number, .link, .text, .email, .phone, .number])
                 XCTAssertEqual(strip.clipButtons.first?.titleView.text, "482913")
@@ -254,7 +257,6 @@ import UIKit
                     XCTAssertEqual(pill.capsule.layer.cornerRadius, 16)
                     XCTAssertEqual(pill.capsule.layer.shadowOpacity, 0); XCTAssertEqual(pill.capsule.layer.borderWidth, 0)
                 }
-                for pill in [strip.onePassword, strip.messages, strip.snippet] { XCTAssertEqual(pill.frame.width, 44) }
                 XCTAssertFalse(strip.subviews.contains { $0.bounds.width <= 1 && $0.bounds.height > 10 }, "No divider")
                 // Clip pill internals: L11 / icon / 5 / label / R14.
                 for pill in strip.clipButtons {
@@ -268,7 +270,7 @@ import UIKit
                         XCTAssertEqual(pill.titleView.textColor.resolvedColor(with: traits), UIColor.label.resolvedColor(with: traits))
                     }
                 }
-                // Fills: light black 7% / 15%, dark white 14% / 26%; shortcuts brand colours.
+                // Fills: light black 7% / 15%, dark white 14% / 26%; neutral shortcut fills.
                 let light = UITraitCollection(userInterfaceStyle: .light), dark = UITraitCollection(userInterfaceStyle: .dark)
                 let clip = try XCTUnwrap(strip.clipButtons.last)
                 func rgba(_ color: UIColor?, _ traits: UITraitCollection) -> [CGFloat] {
@@ -282,15 +284,6 @@ import UIKit
                 XCTAssertEqual(rgba(clip.capsule.backgroundColor, light), [0, 0, 0, 0.15])
                 XCTAssertEqual(rgba(clip.capsule.backgroundColor, dark), [1, 1, 1, 0.26])
                 clip.isHighlighted = false
-                XCTAssertEqual(rgba(strip.onePassword.capsule.backgroundColor, dark), rgba(UIColor(red: 0x05 / 255.0, green: 0x72 / 255.0, blue: 0xEC / 255.0, alpha: 1), dark))
-                XCTAssertEqual(rgba(strip.messages.capsule.backgroundColor, light), rgba(UIColor(red: 0x34 / 255.0, green: 0xC7 / 255.0, blue: 0x59 / 255.0, alpha: 1), light))
-                XCTAssertEqual(rgba(strip.onePassword.iconView.tintColor, dark), [1, 1, 1, 1])
-                XCTAssertEqual(rgba(strip.messages.iconView.tintColor, light), [1, 1, 1, 1])
-                XCTAssertTrue(strip.onePassword.pressOverlay.isHidden)
-                strip.onePassword.isHighlighted = true
-                XCTAssertFalse(strip.onePassword.pressOverlay.isHidden)
-                XCTAssertEqual(rgba(strip.onePassword.pressOverlay.backgroundColor, light), [0, 0, 0, 0.15])
-                strip.onePassword.isHighlighted = false
                 // The strip itself paints nothing visible.
                 var alpha: CGFloat = 0
                 strip.backgroundColor?.resolvedColor(with: dark).getRed(nil, green: nil, blue: nil, alpha: &alpha)
@@ -331,13 +324,13 @@ import UIKit
             try XCTUnwrap(strip.clipButtons.last).sendActions(for: .touchUpInside)
             XCTAssertEqual(proxy.editor.text, original + original, "Repeated taps hit the same pill")
             XCTAssertEqual(keyboard.clipboardHistory.items, ["newest", original])
-            // Clearing history leaves only the shortcuts.
+            // Clearing history leaves no shortcut buttons behind.
             keyboard.clipboardHistory.clear(); keyboard.refreshCopiedCodeIndicator()
-            XCTAssertEqual(strip.pills.count, 3)
+            XCTAssertEqual(strip.pills.count, 0)
         }
     }
 
-    func testEmptyStateAndNoFullAccessShowOnlyShortcuts() async throws {
+    func testEmptyStateAndNoFullAccessHaveNoPills() async throws {
         try await withSavedPreferences {
             for fullAccess in [true, false] {
                 let (keyboard, _) = await makeKeyboard()
@@ -348,8 +341,7 @@ import UIKit
                 keyboard.refreshCopiedCodeIndicator(); keyboard.view.layoutIfNeeded()
                 let strip = try pillStrip(keyboard)
                 XCTAssertTrue(strip.clipButtons.isEmpty)
-                XCTAssertEqual(strip.pills.map { $0.accessibilityIdentifier ?? "" },
-                               ["keyboard.open-1password", "keyboard.open-messages", "keyboard.snippet"])
+                XCTAssertTrue(strip.pills.isEmpty)
                 XCTAssertNil(strip.scroll.layer.mask, "Nothing to fade")
                 XCTAssertFalse(descendants(strip).contains { ($0 as? UILabel).map { !$0.isHidden && !($0.text ?? "").isEmpty } ?? false },
                                "No hint text")
@@ -368,9 +360,14 @@ import UIKit
                 let strip = try pillStrip(keyboard), height = keyboard.view.bounds.height
                 XCTAssertTrue(empty.accessibilityActivate()); XCTAssertFalse(strip.isHidden)
                 XCTAssertTrue(strip.dismissible); XCTAssertTrue(empty.isHidden)
-                XCTAssertEqual(strip.onePassword.accessibilityCustomActions?.first?.name, "Hide shortcuts")
+                XCTAssertEqual(strip.accessibilityCustomActions?.first?.name, "Hide shortcuts")
                 strip.onDismiss?(); XCTAssertTrue(strip.isHidden); XCTAssertFalse(empty.isHidden)
-                try await openSymbols(keyboard); XCTAssertFalse(strip.dismissible); XCTAssertTrue(empty.isHidden)
+                try await openSymbols(keyboard); XCTAssertTrue(strip.dismissible); XCTAssertTrue(empty.isHidden)
+                strip.onDismiss?(); XCTAssertTrue(strip.isHidden); XCTAssertFalse(empty.isHidden)
+                let more = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "#+=" })
+                XCTAssertTrue(more.accessibilityActivate())
+                XCTAssertTrue(strip.isHidden); XCTAssertFalse(empty.isHidden)
+                XCTAssertTrue(empty.accessibilityActivate()); XCTAssertFalse(strip.isHidden)
                 XCTAssertEqual(proxy.editor.text, ""); XCTAssertEqual(keyboard.view.bounds.height, height)
             }
         }

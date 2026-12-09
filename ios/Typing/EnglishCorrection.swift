@@ -21,6 +21,7 @@ import UIKit
         let lower = word.lowercased()
         // The pronoun stays capitalized even mid-sentence. Keep other short words
         // and the all-caps acronym IM outside automatic spelling correction.
+        if let fixed = EnglishAutocorrection.replacement(for: word, prefix: "") { return [fixed] }
         if lower == "im" { return ["I'm"] }
         guard word.count >= 3 else { return [] }
         guard !Self.knownWords.contains(lower), !PinyinSpelling.isComplete(lower) else { return [] }

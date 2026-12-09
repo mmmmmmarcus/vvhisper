@@ -95,6 +95,17 @@ final class KeyboardViewController: UIInputViewController {
     var testingSnippetRead: (() async -> Result<[Snippet], Error>)?
     var testingSnippetBusy: Bool { snippetBusy }
     #endif
+    private struct SnippetCandidateQuery: Equatable {
+        let token: String
+        let language: KeyboardLanguage
+        let destination: KeyboardTextDestination
+        let contextRevision: Int
+        let typingGeneration: Int
+        let pinyinRevision: Int
+    }
+    private var snippetCandidateQuery: SnippetCandidateQuery?
+    private var snippetCandidateRecord: Snippet?
+    private var snippetCandidateTask: Task<Void, Never>?
     private var snippetComposing = false
     private var snippetLastTap = Date.distantPast
     var copiedCodes = CopiedCodeMonitor()
@@ -174,6 +185,7 @@ final class KeyboardViewController: UIInputViewController {
         !documentDetached && !isMiniMode && !showingEmoji && !snippetsOpen && snippetMatch == nil &&
             snippetRaw.token.isEmpty && cursorKey == nil && command == nil && activationRequest == nil && Date() >= errorUntil
     }
+    private var automaticCorrectionEnabled = true
     private var autoCorrectionEnabled = true
     private var smartSpacingEnabled = true
     private var editingSwipeDestination: KeyboardTextDestination?
@@ -220,9 +232,12 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (keyboard: KeyboardViewController, _: UITraitCollection) in
+            keyboard.refreshAuxiliaryAppearance()
+        }
         isMiniMode = KeyboardLayoutMode.load() == .mini
         metrics = KeyboardMetrics(width: 466, mini: isMiniMode, tablet: tabletLayout)
-        view.backgroundColor = .clear
+        view.backgroundColor = KeyboardSkinPaint.background
         view.isMultipleTouchEnabled = true
         let modeGesture = KeyboardModeGesture(target: nil, action: nil)
         modeGesture.onPair = { [weak self] points in self?.beginModeChord(at: points) }
@@ -248,6 +263,9 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.onPress = { [weak self] in self?.tapFeedback.prepare() }
         candidatePanel.onSelect = { [weak self] candidate in
             guard let self, !self.typingPending else { return }
+            if candidate.identifier.hasPrefix("candidate.snippet.") {
+                self.selectSnippetCandidate(candidate); return
+            }
             if self.language == .english {
                 guard self.englishStripAllowed, self.hasDisplayableEnglishWords,
                       !self.englishTextChanging, !self.englishSelectionChanging else { return }
@@ -311,7 +329,7 @@ final class KeyboardViewController: UIInputViewController {
             activate: { [weak self] in self?.openHost(using: $0) }
         ))
         addChild(link); link.didMove(toParent: self)
-        link.view.backgroundColor = .clear
+        link.view.backgroundColor = KeyboardSkinPaint.background
         launchLink = link
         view.addSubview(link.view)
         view.addSubview(keyPreview)
@@ -912,8 +930,10 @@ final class KeyboardViewController: UIInputViewController {
             icon.widthAnchor.constraint(equalToConstant: 42),
             icon.heightAnchor.constraint(equalToConstant: 42)
         ])
-        button.tintColor = .label
+        button.tintColor = KeyboardSkinPaint.text
         if metrics.inlineAccessories || metrics.split {
+            button.hasKeySurface = true
+            button.nativeRadius = metrics.cornerRadius
             button.backgroundColor = KeyboardMetrics.keyFill
             button.layer.cornerRadius = metrics.cornerRadius
             button.layer.cornerCurve = .continuous
@@ -962,7 +982,7 @@ final class KeyboardViewController: UIInputViewController {
         if show { helperScroll.scroll.setContentOffset(.zero, animated: false) }
         shortcutsRevealed = show; pullingShortcuts = false
         updateHeader()
-        UIAccessibility.post(notification: .layoutChanged, argument: show ? helperScroll.onePassword as UIView : emptyStripe)
+        UIAccessibility.post(notification: .layoutChanged, argument: show ? helperScroll.accessibilityFocusTarget : emptyStripe)
     }
 
     private func pullShortcuts(distance: CGFloat, finished: Bool, commit: Bool) {
@@ -981,6 +1001,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeader() {
+        if !clipPillsAllowed { discardSnippetCandidate() }
         // Hidden modes discard English ownership. Returning to letters cannot
         // resurrect an old candidate or a pending tap from the prior header.
         if language == .english, !englishStripAllowed {
@@ -999,19 +1020,19 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.isHidden = showSnippets || showingEmoji || isMiniMode || voiceVisible || visibleCandidates.isEmpty
         if candidatePanel.isHidden { candidatePanel.setExpanded(false) }
         let hidePills = showingEmoji || isMiniMode || cursorKey != nil || voiceVisible || candidatePanel.isExpanded
-        let emptyLetters = page == 0 && !hidePills && !showSnippets && candidatePanel.isHidden
+        let emptyHeader = !hidePills && !showSnippets && candidatePanel.isHidden
             && pinyin.input.isEmpty && !typingPending
-        if !emptyLetters {
+        if !emptyHeader {
             // Back from the manual browser restores a deliberately revealed row.
-            if !snippetsOpen || hidePills || page != 0 { shortcutsRevealed = false }
+            if !snippetsOpen || hidePills { shortcutsRevealed = false }
             pullingShortcuts = false
         }
         if !pullingShortcuts, helperScroll.transform != .identity { helperScroll.transform = .identity }
-        emptyStripe.isHidden = !emptyLetters || shortcutsRevealed
+        emptyStripe.isHidden = !emptyHeader || shortcutsRevealed
         helperScroll.dismissible = shortcutsRevealed
         helperScroll.accessibilityElementsHidden = pullingShortcuts
         helperScroll.isHidden = showSnippets || hidePills || !candidatePanel.isHidden
-            || (page == 0 && !shortcutsRevealed && !pullingShortcuts)
+            || (!shortcutsRevealed && !pullingShortcuts)
         refreshCopiedCodeIndicator()
         if oldGeometry != [snippetStrip.isHidden, candidatePanel.isHidden, candidatePanel.isExpanded, helperScroll.isHidden] {
             view.setNeedsLayout()
@@ -1020,8 +1041,7 @@ final class KeyboardViewController: UIInputViewController {
             #endif
         }
         status.textColor = .label
-        let ready = hasFullAccess && voiceReady
-        launchLink?.view.isHidden = ready || !voiceVisible || command != nil || activationRequest != nil || !offersHostLaunch
+        launchLink?.view.isHidden = !voiceVisible || command != nil || activationRequest != nil || !offersHostLaunch
     }
     func setRecordingAppearance(_ recording: Bool, voiceVisible: Bool) {
         if recording { hideKeyPreview() }
@@ -1094,8 +1114,8 @@ final class KeyboardViewController: UIInputViewController {
         default: title = "return"
         }
         key.isPrimaryAction = title != "return"
-        key.label.text = isMiniMode || !key.isPrimaryAction ? nil : title
-        key.restingIcon = isMiniMode || !key.isPrimaryAction ? UIImage(systemName: type == .send ? "paperplane" : "return") : nil
+        key.label.text = nil
+        key.restingIcon = UIImage(systemName: type == .send ? "paperplane" : "return")
         key.icon.image = command?.phase == .recording ? UIImage(systemName: type == .send ? "paperplane" : "checkmark") : key.restingIcon
         key.accessibilityLabel = title
     }
@@ -1112,8 +1132,8 @@ final class KeyboardViewController: UIInputViewController {
         let ordinary = value.count == 1
         key.isEnabled = !value.isEmpty
         key.backgroundColor = KeyboardMetrics.keyFill
-        key.layer.cornerRadius = metrics.cornerRadius; key.layer.cornerCurve = .continuous
-        key.label.font = isAlphabetKey(value) ? metrics.alphabetFont : ordinary ? metrics.letterFont : .systemFont(ofSize: 18)
+        key.nativeRadius = metrics.cornerRadius; key.layer.cornerRadius = metrics.cornerRadius; key.layer.cornerCurve = .continuous
+        key.label.font = ordinary ? metrics.characterFont : .systemFont(ofSize: 18)
         key.label.textColor = .label
         key.labelOffset = ordinary ? -1.5 : -1
         var title = letterOutput(value)
@@ -1225,12 +1245,12 @@ final class KeyboardViewController: UIInputViewController {
                 if self.clearAllText() { self.deleteExpansion?.confirmClear() }
             }
         } else if value == "dictate" || (page == 0 && ordinary && value.first?.isASCII == true && value.first?.isLetter == true) {
-            key.accessibilityHint = "Hold to dictate. Slide to Delete to cancel, Return to send, or release over Language to translate."
+            key.accessibilityHint = "Hold to dictate. Slide to Delete to cancel, Return to send."
             key.onHold = { [weak self] in self?.beginHold() }
             if value == "dictate" {
                 key.label.widthAnchor.constraint(lessThanOrEqualTo: key.widthAnchor, constant: -8).isActive = true
                 key.accessibilityLabel = "Dictate"
-                key.accessibilityHint = "Hold to speak. Slide to Delete to cancel, Return to send, or release over Language to translate. Pinch out for the full keyboard. Double-tap with VoiceOver to start or finish."
+                key.accessibilityHint = "Hold to speak. Slide to Delete to cancel, Return to send. Pinch out for the full keyboard. Double-tap with VoiceOver to start or finish."
             }
         } else if page > 0, ordinary, !KeyboardSymbols.alternatives(for: value).isEmpty {
             key.accessibilityHint = "Hold and slide to choose an alternative symbol."
@@ -1272,7 +1292,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             self?.deleteDestination = nil
-            self?.endHold(translate: self?.dictationTargetKey?.dictationFeedback == .translate)
+            self?.endHold()
             self?.clearDictationTarget()
         }
         key.onCancel = { [weak self, weak key] in
@@ -1357,6 +1377,19 @@ final class KeyboardViewController: UIInputViewController {
         default: style = .unspecified
         }
         if overrideUserInterfaceStyle != style { overrideUserInterfaceStyle = style }
+        refreshAuxiliaryAppearance()
+    }
+
+    private func refreshAuxiliaryAppearance() {
+        let style = KeyboardSkinPaint.selected.auxiliaryStyle(traitCollection)
+        func refreshCapsules(in view: UIView) {
+            (view as? KeyboardPillCapsule)?.refreshSkin()
+            view.subviews.forEach { refreshCapsules(in: $0) }
+        }
+        for content in [helperScroll, emojiPanel, snippetStrip, status, emptyStripe] as [UIView] {
+            content.overrideUserInterfaceStyle = style
+            refreshCapsules(in: content)
+        }
     }
 
     private func showSymbolAlternatives(for key: KeyControl) {
@@ -1470,9 +1503,24 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     func applyKeyboardPreferences(_ preferences: KeyboardPreferences) {
+        let skin = KeyboardSkin.find(preferences.skinID)
+        if KeyboardSkinPaint.selected.id != skin.id {
+            KeyboardSkinPaint.selected = skin
+            view.backgroundColor = KeyboardSkinPaint.background
+            for key in keys { key.applySkin() }
+            candidatePanel.applySkin()
+            for button in touchSurface.controls.compactMap({ $0 as? KeyboardSwitcherButton }) {
+                button.tintColor = KeyboardSkinPaint.text
+                if metrics.inlineAccessories || metrics.split {
+                    button.applySkin()
+                }
+            }
+        }
+        refreshAuxiliaryAppearance()
         tapFeedback.configure(preferences)
-        if autoCorrectionEnabled != preferences.autoCorrectionEnabled || smartSpacingEnabled != preferences.smartSpacingEnabled {
+        if automaticCorrectionEnabled != preferences.automaticCorrectionEnabled || autoCorrectionEnabled != preferences.autoCorrectionEnabled || smartSpacingEnabled != preferences.smartSpacingEnabled {
             typingAssistance.clear()
+            automaticCorrectionEnabled = preferences.automaticCorrectionEnabled
             autoCorrectionEnabled = preferences.autoCorrectionEnabled
             smartSpacingEnabled = preferences.smartSpacingEnabled
             if pinyin.input.isEmpty && !typingPending { compositionAutoCorrection = autoCorrectionEnabled; renderCandidates() }
@@ -1486,6 +1534,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func tap(_ value: String) {
+        // Any key returns the global header to candidates or its empty reveal surface.
+        if shortcutsRevealed || pullingShortcuts {
+            shortcutsRevealed = false; pullingShortcuts = false; updateHeader()
+        }
         // A key invalidates an in-flight tap even before its store read returns.
         if snippetBusy { cancelSnippetTask() }
         if snippetExpansion != nil {
@@ -1649,7 +1701,7 @@ final class KeyboardViewController: UIInputViewController {
         insertingTypedText = true
         if language == .english && !englishTextChanging && !englishSelectionChanging {
             typingAssistance.insert(text, into: textDocumentProxy, correction: autoCorrectionEnabled, spacing: smartSpacingEnabled,
-                                    uppercase: capsLock || textDocumentProxy.autocapitalizationType == .allCharacters)
+                                    uppercase: capsLock || textDocumentProxy.autocapitalizationType == .allCharacters, automaticCorrection: automaticCorrectionEnabled)
             refreshEnglishShift()
         } else { typingAssistance.clear(); textDocumentProxy.insertText(text) }
         insertingTypedText = false
@@ -1772,6 +1824,13 @@ final class KeyboardViewController: UIInputViewController {
             visibleCandidates.insert(contentsOf: choices, at: min(1, visibleCandidates.count))
             if language == .english { visibleCandidates = Array(visibleCandidates.prefix(3)) }
         }
+        refreshSnippetCandidate()
+        if let record = snippetCandidateRecord, snippetCandidateQuery == currentSnippetCandidateQuery,
+           !visibleCandidates.isEmpty {
+            // Keep the ordinary default first: Space never expands a snippet.
+            visibleCandidates.insert(.init(text: record.preview, identifier: "candidate.snippet." + record.id.uuidString,
+                                           action: .english("")), at: 1)
+        }
         candidateListGeneration &+= 1; candidateFetchPending = false
         nextCandidateOffset = pinyin.candidateOffset + pinyin.candidates.count
         hasMoreCandidates = !pinyin.isLastPage && !pinyin.input.isEmpty
@@ -1807,6 +1866,7 @@ final class KeyboardViewController: UIInputViewController {
         return SnippetDestination.capture(textDocumentProxy, composing: snippetIsComposing)
     }
     @objc func clearSnippetSession() {
+        discardSnippetCandidate()
         shortcutsRevealed = false; pullingShortcuts = false
         snippetEpoch = UUID(); cancelSnippetTask(); snippetTask = nil
         snippetExpansion?.cancel(); snippetExpansion = nil; snippetOperation = nil
@@ -1831,6 +1891,7 @@ final class KeyboardViewController: UIInputViewController {
             // Polls must not continually dismiss the permission information layer.
             guard snippetAccess != false else { return }
             snippetAccess = false
+            discardSnippetCandidate()
             cancelSnippetTask(); snippetExpansion?.cancel(); snippetExpansion = nil
             snippetEpoch = UUID(); snippetRaw.clear(); snippetMatch = nil; snippetOperation = nil
             snippetReadGeneration = -1
@@ -1855,6 +1916,7 @@ final class KeyboardViewController: UIInputViewController {
         return await Task.detached { Result { try store.load() } }.value
     }
     private func invalidateSnippetContext() {
+        discardSnippetCandidate()
         let hadMatch = snippetMatch != nil, hadTap = snippetBusy
         cancelSnippetTask()
         snippetMatch = nil; snippetRaw.clear(); snippetReadGeneration = -1
@@ -1865,6 +1927,7 @@ final class KeyboardViewController: UIInputViewController {
         if let input { snippetComposing = input.markedTextRange != nil }
         guard !insertingTypedText else { return }
         snippetContextRevision &+= 1
+        discardSnippetCandidate()
         if let expansion = snippetExpansion {
             expansion.willChange(selection: selection)
             return
@@ -1878,6 +1941,7 @@ final class KeyboardViewController: UIInputViewController {
         checkSnippetPermission()
         guard !insertingTypedText else { return }
         snippetContextRevision &+= 1
+        discardSnippetCandidate()
         if let expansion = snippetExpansion { expansion.changed(snippetDestination, selection: selection); return }
         if selection || snippetBusy || (snippetMatch != nil && snippetDestination != snippetMatch?.destination) {
             invalidateSnippetContext(); return
@@ -1911,6 +1975,94 @@ final class KeyboardViewController: UIInputViewController {
         renderCandidates(); refreshSnippetMatch()
         return true
     }
+    private var currentSnippetCandidateQuery: SnippetCandidateQuery? {
+        guard clipPillsAllowed, englishHeaderAvailable, page == 0, !typingPending,
+              !englishTextChanging, !englishSelectionChanging, snippetExpansion == nil,
+              KeyboardDocumentIdentity.read(textDocumentProxy) != nil,
+              TypingAssistance.isProseField(textDocumentProxy), textDocumentProxy.selectedText?.isEmpty != false else { return nil }
+        let token: String
+        if language == .english {
+            token = typingAssistance.word
+            guard !token.isEmpty, typingAssistance.displayWords(in: textDocumentProxy).first == token else { return nil }
+        } else {
+            guard sameTypingDestination else { return nil }
+            token = pinyin.input
+        }
+        guard !token.isEmpty, token.allSatisfy(SnippetStore.validCharacter) else { return nil }
+        return SnippetCandidateQuery(token: token, language: language, destination: KeyboardTextDestination(textDocumentProxy),
+                                     contextRevision: snippetContextRevision, typingGeneration: typingGeneration, pinyinRevision: pinyin.revision)
+    }
+
+    private func discardSnippetCandidate() {
+        snippetCandidateTask?.cancel(); snippetCandidateTask = nil
+        snippetCandidateQuery = nil; snippetCandidateRecord = nil
+        if visibleCandidates.contains(where: { $0.identifier.hasPrefix("candidate.snippet.") }) {
+            visibleCandidates.removeAll { $0.identifier.hasPrefix("candidate.snippet.") }
+            candidatePanel.show(visibleCandidates, hasMore: hasMoreCandidates, english: language == .english)
+        }
+    }
+
+    private func refreshSnippetCandidate() {
+        guard let query = currentSnippetCandidateQuery else { discardSnippetCandidate(); return }
+        guard query != snippetCandidateQuery else { return }
+        discardSnippetCandidate(); snippetCandidateQuery = query
+        let epoch = snippetEpoch, store = snippetStore
+        snippetCandidateTask = Task { [weak self] in
+            // Coalesce fast typing before touching the protected store.
+            do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            let result = await self.readSnippets(store)
+            guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetCandidateQuery == query,
+                  self.currentSnippetCandidateQuery == query, !self.snippetBusy else { return }
+            if case .success(let records) = result {
+                self.snippetCandidateRecord = records.first { $0.key == query.token.lowercased() }
+            }
+            self.renderCandidates()
+        }
+    }
+
+    private func selectSnippetCandidate(_ candidate: PinyinCandidates.Candidate) {
+        guard !candidatePanel.isHidden, !snippetBusy, let query = snippetCandidateQuery,
+              currentSnippetCandidateQuery == query, let displayed = snippetCandidateRecord,
+              candidate.identifier == "candidate.snippet." + displayed.id.uuidString,
+              candidate.text == displayed.preview else { return }
+        let epoch = snippetEpoch, store = snippetStore, operation = UUID()
+        cancelSnippetTask(); snippetOperation = operation
+        snippetTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.snippetOperation == operation { self.snippetOperation = nil } }
+            let result = await self.readSnippets(store)
+            guard !Task.isCancelled, self.snippetEpoch == epoch, self.snippetOperation == operation,
+                  !self.candidatePanel.isHidden, self.currentSnippetCandidateQuery == query else { return }
+            guard case .success(let records) = result,
+                  let record = records.first(where: { $0.id == displayed.id && $0.revision == displayed.revision && $0.key == query.token.lowercased() }) else {
+                self.discardSnippetCandidate(); self.renderCandidates(); return
+            }
+            self.discardSnippetCandidate()
+            self.wordEdits.clear(); self.doubleSpace.reset(); self.pasteGeneration += 1
+            if query.language == .chinese {
+                // The ordinary Rime commit path replaces only our owned marked span.
+                self.candidatePanel.setExpanded(false)
+                self.sendTyping(.english(record.content)); self.playTapFeedback()
+                return
+            }
+            guard let destination = self.snippetDestination, destination.before.hasSuffix(query.token) else { return }
+            self.typingAssistance.clear()
+            let expansion = SnippetExpansion(destination: destination)
+            self.snippetExpansion = expansion
+            let completed = await expansion.run(token: query.token, content: record.content, proxy: self.textDocumentProxy,
+                permitted: { [weak self] in
+                    guard let self else { return false }
+                    return self.clipPillsAllowed && self.snippetEpoch == epoch && self.snippetOperation == operation &&
+                        !self.documentDetached && self.language == query.language && self.englishHeaderAvailable
+                }, composing: { [weak self] in self?.snippetIsComposing != false })
+            guard self.snippetEpoch == epoch, self.snippetOperation == operation else { return }
+            self.snippetExpansion = nil
+            if completed { self.playTapFeedback() }
+            self.refreshEnglishShift(); self.renderCandidates()
+        }
+    }
+
     private func refreshSnippetMatch() {
         guard !snippetsOpen, !snippetBusy, snippetMatchRead == nil, snippetRaw.token == "@",
               snippetReadGeneration != snippetRaw.generation else { return }
@@ -1985,7 +2137,7 @@ final class KeyboardViewController: UIInputViewController {
         // Keep the raw segment literal, but suppress this generation's match.
         snippetReadGeneration = snippetRaw.generation
         snippetStrip.show(.loading); updateHeader()
-        UIAccessibility.post(notification: .layoutChanged, argument: helperScroll.isHidden ? emptyStripe as UIView : helperScroll.snippet)
+        UIAccessibility.post(notification: .layoutChanged, argument: helperScroll.isHidden ? emptyStripe as UIView : helperScroll.accessibilityFocusTarget)
     }
     func selectSnippet(_ displayed: Snippet) {
         guard !snippetStrip.isHidden, snippetStrip.records.contains(displayed), !snippetBusy, Date().timeIntervalSince(snippetLastTap) >= 0.4 else { return }
@@ -2051,33 +2203,6 @@ final class KeyboardViewController: UIInputViewController {
     private func configureInputHelpers() {
         pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
         let strip = helperScroll
-        strip.onePassword.setShortcutImage(UIImage(named: "OnePassword"))
-        strip.onePassword.accessibilityIdentifier = "keyboard.open-1password"
-        strip.onePassword.accessibilityLabel = "Open 1Password"
-        strip.onePassword.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.pasteGeneration += 1
-            guard let openURL = self.hostOpenURL else { self.showError("Open 1Password from your Home Screen."); return }
-            openURL(URL(string: "onepassword://")!) { accepted in
-                if !accepted { Task { @MainActor in self.showError("Couldn’t open 1Password. Open it from your Home Screen.") } }
-            }
-        }, for: .touchUpInside)
-        strip.messages.setShortcutImage(UIImage(systemName: "message.fill"))
-        strip.messages.accessibilityIdentifier = "keyboard.open-messages"
-        strip.messages.accessibilityLabel = "Open Messages"
-        strip.messages.addAction(UIAction { [weak self] _ in self?.openShortcut("sms:", name: "Messages") }, for: .touchUpInside)
-        strip.snippet.setShortcutImage(UIImage(systemName: "text.bubble", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)))
-        strip.snippet.iconView.tintColor = .label
-        strip.snippet.accessibilityIdentifier = "keyboard.snippet"
-        strip.snippet.accessibilityLabel = "Snippet"
-        strip.snippet.addAction(UIAction { [weak self] _ in self?.openSnippets() }, for: .touchUpInside)
-        // Preserve recovery (including Recent Dictation) without a trailing button.
-        // Tap still opens Snippets; long press provides the existing history menu.
-        strip.snippet.accessibilityHint = "Touch and hold for Clipboard History."
-        strip.snippet.menu = UIMenu(title: "Clipboard History", children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            guard let self else { completion([]); return }
-            completion(self.clipboardHistoryMenu())
-        }])
         strip.onSelect = { [weak self] clip in self?.pasteClipPill(clip) }
     }
 
@@ -2119,15 +2244,6 @@ final class KeyboardViewController: UIInputViewController {
                 UIMenu(title: "Recent Dictation", options: .displayInline, children: dictated)]
     }
 
-    private func openShortcut(_ scheme: String, name: String) {
-        pasteGeneration += 1
-        guard let openURL = hostOpenURL, let url = URL(string: scheme) else { showError("Open \(name) from your Home Screen."); return }
-        // No recipient or number: opening a shortcut must never send a message or dial.
-        openURL(url) { accepted in
-            if !accepted { Task { @MainActor in self.showError("Open \(name) from your Home Screen.") } }
-        }
-    }
-
     @objc private func refreshCopiedCodes() {
         #if KEYBOARD_TESTING
         if testingDocumentProxy != nil { return } // Unit tests never inspect the real clipboard.
@@ -2137,7 +2253,7 @@ final class KeyboardViewController: UIInputViewController {
         copiedCodes.refresh()
         refreshCopiedCodeIndicator()
     }
-    /// Without Full Access the strip keeps only the shortcut buttons.
+    /// Clipboard content is available only with Full Access.
     private var clipPillsAllowed: Bool {
         #if KEYBOARD_TESTING
         if testingDocumentProxy != nil { return testingFullAccess ?? true }
@@ -2222,18 +2338,9 @@ final class KeyboardViewController: UIInputViewController {
             cancelHold(); showError("Text field changed. Dictation cancelled."); return false
         }
         // Gesture targets use actual keycaps, never the expanded typing targets.
-        // Translation is a hover/release action; sliding away disarms it.
         guard let target = keys.first(where: {
-            (["delete", "return", "language"].contains($0.value)) && $0.convert($0.bounds, to: view).contains(location)
+            (["delete", "return"].contains($0.value)) && $0.convert($0.bounds, to: view).contains(location)
         }) else { clearDictationTarget(); return true }
-        if target.value == "language" {
-            if dictationTargetKey !== target {
-                clearDictationTarget()
-                dictationTargetKey = target; target.dictationFeedback = .translate
-                playTapFeedback()
-            }
-            return true
-        }
         clearDictationTarget()
         if target.value == "delete" {
             cancelHold(discard: true)
@@ -2298,10 +2405,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         catch { showError("Cannot reach vvhisper. Check Full Access.") }
     }
-    private func endHold(submitAfterPolish: Bool = false, translate: Bool = false) {
+    private func endHold(submitAfterPolish: Bool = false) {
         guard var command, command.phase == .recording, started else { return }
         guard sameDestination else { cancelHold(); showError("Text field changed. Dictation cancelled."); return }
-        command.translate = translate ? true : nil
         command.phase = .finish; command.updatedAt = Date(); self.command = command; releaseTime = Date()
         dictationText?.finishRecording(submitAfterPolish: submitAfterPolish)
         stopQuietKeys(animated: true)
@@ -2539,29 +2645,68 @@ final class KeyboardViewController: UIInputViewController {
 }
 
 final class KeyControl: UIControl {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        applySkin()
+    }
+    var nativeRadius: CGFloat = 7
+    var restingFill: UIColor {
+        if usesActionPaint { return KeyboardMetrics.actionKeyFill }
+        if KeyboardSkinPaint.selected.id == "native" { return KeyboardMetrics.keyFill }
+        return value.count == 1 || value == "space" ? KeyboardMetrics.keyFill : KeyboardSkinPaint.color(\.function, fallback: KeyboardMetrics.keyFill)
+    }
+    var usesActionPaint: Bool { isPrimaryAction || (value == "return" && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.emphasizeReturn == true) }
+    func applySkin() {
+        updateColors()
+        let skin = KeyboardSkinPaint.selected
+        let surface = skin.surface(traitCollection)
+        let pill = ["return", "123", "ABC", "#+="].contains(value)
+        layer.cornerRadius = surface.map { min(CGFloat(pill ? ($0.pillRadius ?? $0.radius) : $0.radius), min(bounds.width, bounds.height) / 2) }
+            ?? (pill ? min(bounds.width, bounds.height) / 2 : nativeRadius)
+        layer.borderWidth = skin.palette(traitCollection)?.finish == nil ? CGFloat(surface?.borderWidth ?? 0) : 0
+        layer.cornerCurve = skin.palette(traitCollection)?.finish == nil ? .continuous : .circular
+        layer.borderColor = skin.color(\.border, traits: traitCollection, fallback: .clear).cgColor
+        applyGloss()
+        languageLegend?.applySkin()
+        quietFeedback.setNeedsLayout()
+    }
     let label = UILabel()
     let icon = UIImageView()
     var languageLegend: LanguageKeyLegend?
     let quietFeedback = QuietKeyFeedback()
+    let skinGloss = KeyboardSkinGloss()
+    func applyRecordingGloss(_ active: Bool) {
+        skinGloss.isHidden = (active && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.retainWhileRecording != true) || dictationFeedback != nil || KeyboardSkinPaint.selected.palette(traitCollection)?.gradients == nil
+    }
+    private func applyGloss() {
+        skinGloss.configure(skin: KeyboardSkinPaint.selected, traits: traitCollection,
+            role: usesActionPaint ? \.action : value.count == 1 || value == "space" ? \.key : \.function,
+            bounds: bounds, radius: layer.cornerRadius,
+            suppressed: dictationFeedback != nil || (quietFeedback.isRecording && !usesActionPaint && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.retainWhileRecording != true))
+    }
     private var legendHidden = false
     var restingIcon: UIImage?
     var isPrimaryAction = false { didSet { if isPrimaryAction != oldValue { updateColors() } } }
-    enum DictationFeedback { case cancel, send, translate, finish }
+    enum DictationFeedback { case cancel, send, finish }
     var dictationFeedback: DictationFeedback? {
         didSet {
             updateColors()
-            accessibilityValue = dictationFeedback == .cancel ? "Dictation cancelled" : dictationFeedback == .send ? "Send after polishing" : dictationFeedback == .translate ? "Release to translate" : dictationFeedback == .finish ? "Finish dictation; send from the app" : nil
+            accessibilityValue = dictationFeedback == .cancel ? "Dictation cancelled" : dictationFeedback == .send ? "Send after polishing" : dictationFeedback == .finish ? "Finish dictation; send from the app" : nil
         }
     }
     private func updateColors() {
-        let restingFill = isPrimaryAction ? KeyboardMetrics.actionKeyFill : KeyboardMetrics.keyFill
-        let restingInk = isPrimaryAction ? KeyboardMetrics.actionKeyInk : .label
-        backgroundColor = dictationFeedback == .cancel ? .systemRed : dictationFeedback == .send || dictationFeedback == .finish ? .systemBlue : dictationFeedback == .translate ? .systemIndigo : restingFill
+        let restingInk = usesActionPaint ? KeyboardMetrics.actionKeyInk : KeyboardSkinPaint.text
+        let fill: UIColor = dictationFeedback == .cancel ? .systemRed : dictationFeedback == .send || dictationFeedback == .finish ? .systemBlue : restingFill
+        // Resolve custom paint explicitly: changing an ID is not a trait change,
+        // so UIKit must not reuse a cached resolution of a dynamic UIColor.
+        let custom = KeyboardSkinPaint.selected.id != "native" && dictationFeedback == nil
+        backgroundColor = custom ? fill.resolvedColor(with: traitCollection) : fill
         // Preserve the action key's contrast while the surrounding keys meter voice.
-        quietFeedback.setSuppressed(dictationFeedback != nil || isPrimaryAction)
-        icon.tintColor = dictationFeedback == nil ? restingInk : .white
-        label.textColor = dictationFeedback == nil ? restingInk : .white
-        languageLegend?.setTranslationHighlight(dictationFeedback != nil)
+        quietFeedback.setSuppressed(dictationFeedback != nil || usesActionPaint)
+        let ink = dictationFeedback == nil ? restingInk : .white
+        icon.tintColor = custom ? ink.resolvedColor(with: traitCollection) : ink
+        label.textColor = custom ? ink.resolvedColor(with: traitCollection) : ink
+        applyGloss()
     }
     var value = ""
     var allowsRolloverCommit: Bool { !isEditingSwipe && (value.count == 1 || value == "space" || value == "shift" || isDeleteKey) }
@@ -2613,11 +2758,14 @@ final class KeyControl: UIControl {
         // Mini's wide Dictate key can receive both fingers of a pinch. The
         // parent mode recognizer consumes the pair before key tracking types.
         isMultipleTouchEnabled = true
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (key: KeyControl, _: UITraitCollection) in
+            key.applySkin()
+        }
+        layer.insertSublayer(skinGloss, at: 0)
         quietFeedback.frame = bounds; quietFeedback.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(quietFeedback)
         label.textAlignment = .center; label.isUserInteractionEnabled = false; icon.contentMode = .scaleAspectFit; icon.tintColor = .label
-        // Long Return titles (search, emergency call, 发送…) shrink inside their
-        // key instead of overflowing or wrapping; ordinary legends already fit.
+        // Keep text legends inside their keys without overflowing or wrapping.
         label.numberOfLines = 1; label.adjustsFontSizeToFitWidth = true; label.minimumScaleFactor = 0.5
         label.baselineAdjustment = .alignCenters
         for item in [label, icon] { item.translatesAutoresizingMaskIntoConstraints = false; addSubview(item) }
@@ -2774,15 +2922,16 @@ final class KeyControl: UIControl {
 /// Provides the public URL-opening environment for a hold and a retry button.
 private struct VoiceLaunchLink: View {
     @Environment(\.openURL) private var openURL
+    var title = "Tap to open vvhisper"
     var resolve: (OpenURLAction) -> Void
     var activate: (OpenURLAction) -> Void
     var body: some View {
         Button { activate(openURL) } label: {
-            Text("Tap to open vvhisper").font(.system(size: 14)).foregroundStyle(.primary)
+            Text(title).font(.system(size: 14)).foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
             .onAppear { resolve(openURL) }
-            .accessibilityLabel("Open vvhisper")
+            .accessibilityLabel(title)
             .accessibilityHint("If iOS does not open the app, open vvhisper from your Home Screen.")
     }
 }

@@ -3,11 +3,17 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        RetiredModelCleanup.shared.start()
         try? VoiceConfiguration.migrateHostConfiguration()
-        MobileConfiguration.sync.start()
+        if ServiceSession.baseURL != nil { ICloudProfileSync.shared.start() }
+        else { MobileConfiguration.sync.start() }
         // Recover only diagnostic staging, including files left by a terminated export.
         Task.detached(priority: .utility) { try? KeyboardDimensionStore.shared.recover() }
         return true
+    }
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        RetiredModelCleanup.shared.handleBackgroundEvents(identifier, completion: completionHandler)
     }
 }
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -42,12 +48,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         activateVoice(from: URLContexts)
     }
     private func activateVoice(from contexts: Set<UIOpenURLContext>) {
-        // Legacy setup URLs remain accepted; microphone capture no longer lives here.
         VoiceIPC.remove("activation.json")
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         setPrivacyCovered(false)
-        MobileConfiguration.sync.refresh()
+        RetiredModelCleanup.shared.start()
+        if ServiceSession.baseURL != nil { ICloudProfileSync.shared.refresh() }
+        else { MobileConfiguration.sync.refresh() }
         // Retry after protected storage becomes available on unlock/foreground.
         Task.detached(priority: .utility) { try? KeyboardDimensionStore.shared.recover() }
         #if DEBUG

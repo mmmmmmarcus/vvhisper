@@ -3,7 +3,7 @@ import UIKit
 @testable import vvhisper
 #endif
 
-/// Hit target only in a vacant letter-page header. No recognizer on keys or candidates.
+/// Hit target only in a vacant header on any palette. No recognizer on keys or candidates.
 final class EmptyCandidateStripe: UIView {
     var onPull: ((CGFloat, Bool, Bool) -> Void)? // distance, finished, commit
     var onReveal: (() -> Bool)?
@@ -27,19 +27,15 @@ final class EmptyCandidateStripe: UIView {
     }
 }
 
-/// Existing shortcut and clip order, whether shown by a symbol page or a pull.
+/// Recent clipboard content, revealed by an empty-header pull.
 final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
     static let stripHeight: CGFloat = 44
-    static let pillHeight: CGFloat = 32
+    static let pillHeight = KeyboardPillStyle.height
     static let leadingInset: CGFloat = 8
     static let spacing: CGFloat = 6
     static let trailingFadeWidth: CGFloat = 24
-    static let shortcutWidth: CGFloat = 44
 
     let scroll = ClipPillScrollView()
-    let onePassword = ClipPillButton(shortcutFill: UIColor(red: 0x05 / 255.0, green: 0x72 / 255.0, blue: 0xEC / 255.0, alpha: 1))
-    let messages = ClipPillButton(shortcutFill: UIColor(red: 0x34 / 255.0, green: 0xC7 / 255.0, blue: 0x59 / 255.0, alpha: 1))
-    let snippet = ClipPillButton(shortcutFill: .systemGray5)
     private(set) var clips: [ClipPill] = []
     private(set) var clipButtons: [ClipPillButton] = []
     private let trailingFade = CAGradientLayer()
@@ -50,9 +46,7 @@ final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
         didSet {
             guard dismissible != oldValue else { return }
             dismissPan.isEnabled = dismissible
-            onePassword.accessibilityCustomActions = dismissible ? [UIAccessibilityCustomAction(name: "Hide shortcuts") { [weak self] _ in
-                self?.onDismiss?(); return true
-            }] : nil
+            updateDismissAccessibility()
         }
     }
     private lazy var dismissPan: UIPanGestureRecognizer = {
@@ -81,7 +75,8 @@ final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
     }
 
     /// Every pill in visual order.
-    var pills: [ClipPillButton] { [onePassword, messages, snippet] + clipButtons }
+    var pills: [ClipPillButton] { clipButtons }
+    var accessibilityFocusTarget: UIView { clipButtons.first.map { $0 as UIView } ?? self }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -110,7 +105,7 @@ final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-        for pill in [onePassword, messages, snippet] { scroll.addSubview(pill) }
+        accessibilityLabel = "Clipboard shortcuts"
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -126,7 +121,17 @@ final class ClipPillStrip: UIView, UIGestureRecognizerDelegate {
             scroll.addSubview(button)
             return button
         }
+        updateDismissAccessibility()
         setNeedsLayout()
+    }
+
+    private func updateDismissAccessibility() {
+        let actions = dismissible ? [UIAccessibilityCustomAction(name: "Hide shortcuts") { [weak self] _ in
+            self?.onDismiss?(); return true
+        }] : nil
+        isAccessibilityElement = dismissible && clipButtons.isEmpty
+        accessibilityCustomActions = actions
+        for (index, pill) in clipButtons.enumerated() { pill.accessibilityCustomActions = index == 0 ? actions : nil }
     }
 
     override func layoutSubviews() {
@@ -166,97 +171,87 @@ final class ClipPillScrollView: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
-/// A 32pt capsule, vertically centred in a full-height (44pt) tap target.
+/// Shared visual styling for clipboard and snippet pills.
+enum KeyboardPillStyle {
+    static let height: CGFloat = 32
+    static let font = UIFont.systemFont(ofSize: 15, weight: .regular)
+    static let leadingPadding: CGFloat = 11, trailingPadding: CGFloat = 14
+    static let restingFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.07) }
+    static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.26) : UIColor(white: 0, alpha: 0.15) }
+    static func configure(_ capsule: UIView) {
+        capsule.layer.cornerRadius = height / 2; capsule.layer.cornerCurve = .circular
+        capsule.clipsToBounds = true; update(capsule, highlighted: false)
+    }
+    static func update(_ capsule: UIView, highlighted: Bool) {
+        capsule.backgroundColor = highlighted ? pressedFill : restingFill
+        (capsule as? KeyboardPillCapsule)?.applySkin(highlighted: highlighted)
+    }
+    static func frame(in bounds: CGRect) -> CGRect {
+        CGRect(x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
+    }
+    static func textFrame(in bounds: CGRect, leading: CGFloat = leadingPadding) -> CGRect {
+        let line = ceil(font.lineHeight)
+        return CGRect(x: leading, y: bounds.midY - line / 2, width: max(0, bounds.width - leading - trailingPadding), height: line)
+    }
+}
+
+/// Reuses the key surface paint without changing a pill's size or tap target.
+final class KeyboardPillCapsule: UIView {
+    private let gloss = KeyboardSkinGloss()
+    private var highlighted = false
+    override init(frame: CGRect) {
+        super.init(frame: frame); layer.insertSublayer(gloss, at: 0)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (capsule: KeyboardPillCapsule, _: UITraitCollection) in
+            capsule.applySkin(highlighted: capsule.highlighted)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    func applySkin(highlighted: Bool) {
+        self.highlighted = highlighted
+        let skin = KeyboardSkinPaint.selected
+        let authored = skin.palette(traitCollection)?.finish != nil
+        clipsToBounds = !authored
+        backgroundColor = highlighted ? KeyboardPillStyle.pressedFill : authored ? .clear : KeyboardPillStyle.restingFill
+        gloss.configure(skin: skin, traits: traitCollection, role: \.function, bounds: bounds,
+                        radius: min(bounds.width, bounds.height) / 2, suppressed: !authored || highlighted)
+    }
+    override func layoutSubviews() { super.layoutSubviews(); applySkin(highlighted: highlighted) }
+    func refreshSkin() { applySkin(highlighted: highlighted) }
+}
+
+/// A shared capsule inside a full-height tap target.
 final class ClipPillButton: UIButton {
-    enum Style { case shortcut, clip }
-    let style: Style
-    let capsule = UIView()
-    /// Shortcut pills: black 15% over the brand colour while pressed.
-    let pressOverlay = UIView()
+    let capsule = KeyboardPillCapsule()
     let iconView = UIImageView()
     let titleView = UILabel()
     private(set) var clip: ClipPill?
-
-    static let restingFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.07) }
-    static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.26) : UIColor(white: 0, alpha: 0.15) }
-    static let titleFont = UIFont.systemFont(ofSize: 15, weight: .regular)
+    static let iconGap: CGFloat = 5
     static let clipIconConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-    static let leadingPadding: CGFloat = 11, trailingPadding: CGFloat = 14, iconGap: CGFloat = 5
 
-    private init(style: Style) {
-        self.style = style
+    init(clip: ClipPill) {
+        self.clip = clip
         super.init(frame: .zero)
-        for part in [capsule, pressOverlay, iconView, titleView] as [UIView] { part.isUserInteractionEnabled = false; addSubview(part) }
-        capsule.layer.cornerRadius = ClipPillStrip.pillHeight / 2; capsule.layer.cornerCurve = .circular
-        capsule.clipsToBounds = true
-        pressOverlay.backgroundColor = UIColor(white: 0, alpha: 0.15)
-        pressOverlay.layer.cornerRadius = ClipPillStrip.pillHeight / 2
-        pressOverlay.isHidden = true
-        iconView.contentMode = .center
-        titleView.font = Self.titleFont; titleView.textColor = .label
-        titleView.numberOfLines = 1; titleView.lineBreakMode = .byClipping
-        titleView.isHidden = true
+        for part in [capsule, iconView, titleView] as [UIView] { part.isUserInteractionEnabled = false; addSubview(part) }
+        KeyboardPillStyle.configure(capsule)
+        iconView.contentMode = .center; iconView.tintColor = .secondaryLabel
+        iconView.image = UIImage(systemName: clip.kind.symbol, withConfiguration: Self.clipIconConfiguration)
+        titleView.font = KeyboardPillStyle.font; titleView.textColor = .label
+        titleView.numberOfLines = 1; titleView.lineBreakMode = .byClipping; titleView.text = clip.title
+        accessibilityLabel = clip.accessibilityLabel; accessibilityTraits = .button
         isExclusiveTouch = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    convenience init(shortcutFill: UIColor) {
-        self.init(style: .shortcut)
-        capsule.backgroundColor = shortcutFill
-        iconView.tintColor = .white
-    }
-    convenience init(clip: ClipPill) {
-        self.init(style: .clip)
-        self.clip = clip
-        capsule.backgroundColor = Self.restingFill
-        iconView.tintColor = .secondaryLabel
-        iconView.image = UIImage(systemName: clip.kind.symbol, withConfiguration: Self.clipIconConfiguration)
-        titleView.text = clip.title; titleView.isHidden = false
-        accessibilityLabel = clip.accessibilityLabel
-        accessibilityTraits = .button
-    }
-
-    /// Shortcut artwork fits the same 20pt box (SF Symbols and the vector 1Password mark).
-    func setShortcutImage(_ image: UIImage?) { iconView.image = Self.fitted(image) }
-
-    static func fitted(_ image: UIImage?, side: CGFloat = 20) -> UIImage? {
-        image.map { source in
-            let scale = side / max(max(source.size.width, source.size.height), 1)
-            let size = CGSize(width: source.size.width * scale, height: source.size.height * scale)
-            return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-                source.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
-            }.withRenderingMode(.alwaysTemplate)
-        }
-    }
-
     override var intrinsicContentSize: CGSize {
-        guard style == .clip else { return CGSize(width: ClipPillStrip.shortcutWidth, height: ClipPillStrip.stripHeight) }
         let icon = iconView.image?.size.width ?? 0
-        let text = ceil((titleView.text as NSString? ?? "").size(withAttributes: [.font: Self.titleFont]).width)
-        return CGSize(width: Self.leadingPadding + icon + Self.iconGap + text + Self.trailingPadding, height: ClipPillStrip.stripHeight)
+        let text = ceil((titleView.text as NSString? ?? "").size(withAttributes: [.font: KeyboardPillStyle.font]).width)
+        return CGSize(width: KeyboardPillStyle.leadingPadding + icon + Self.iconGap + text + KeyboardPillStyle.trailingPadding, height: ClipPillStrip.stripHeight)
     }
-
-    override var isHighlighted: Bool { didSet { updatePressed() } }
-    private func updatePressed() {
-        switch style {
-        case .shortcut: pressOverlay.isHidden = !isHighlighted
-        case .clip: capsule.backgroundColor = isHighlighted ? Self.pressedFill : Self.restingFill
-        }
-    }
-
+    override var isHighlighted: Bool { didSet { KeyboardPillStyle.update(capsule, highlighted: isHighlighted) } }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let height = ClipPillStrip.pillHeight
-        capsule.frame = CGRect(x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
-        pressOverlay.frame = capsule.frame
-        if style == .clip {
-            let icon = iconView.image?.size ?? .zero
-            iconView.frame = CGRect(x: Self.leadingPadding, y: capsule.frame.midY - icon.height / 2, width: icon.width, height: icon.height)
-            let x = iconView.frame.maxX + Self.iconGap
-            let line = ceil(Self.titleFont.lineHeight)
-            titleView.frame = CGRect(x: x, y: capsule.frame.midY - line / 2, width: max(0, bounds.width - x - Self.trailingPadding), height: line)
-        } else {
-            iconView.frame = CGRect(x: (bounds.width - 20) / 2, y: capsule.frame.midY - 10, width: 20, height: 20)
-        }
+        capsule.frame = KeyboardPillStyle.frame(in: bounds)
+        let icon = iconView.image?.size ?? .zero
+        iconView.frame = CGRect(x: KeyboardPillStyle.leadingPadding, y: capsule.frame.midY - icon.height / 2, width: icon.width, height: icon.height)
+        titleView.frame = KeyboardPillStyle.textFrame(in: capsule.frame, leading: iconView.frame.maxX + Self.iconGap)
     }
 }

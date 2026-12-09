@@ -8,8 +8,8 @@ enum DictationFailureKind: String, Codable, Sendable, CaseIterable {
     /// Shown only when a hold produced no text at all.
     var recognitionMessage: String {
         switch self {
-        case .offline: "No internet connection. Dictation needs a network."
-        case .auth: "Speech service key was rejected. This build needs a new key."
+        case .offline: "Cloud dictation is offline and on-device recognition is unavailable for this language."
+        case .auth: "Cloud dictation is unavailable. Open vvhisper to reconnect."
         case .quota: "Speech service is rate-limited or out of quota. Try again later."
         case .timeout: "Recognition timed out. Try again."
         case .other: "Recognition unavailable. Check your connection or try again later."
@@ -52,7 +52,6 @@ enum DictationFailureKind: String, Codable, Sendable, CaseIterable {
 /// Short utterances skip ordinary polishing: there is little to correct and the
 /// round trip would dominate their latency. A Han character counts 1 unit and a
 /// Latin/digit word 1.5 units; up to 6 units skips (6 Han characters, or 4 words).
-/// Translation always goes to Ark.
 enum DictationShortText {
     static let maximumUnits = 6.0
     static func units(_ text: String) -> Double {
@@ -120,6 +119,7 @@ struct DictationRecentStore: Sendable {
 /// lengths, keys, provider bodies or document information.
 struct DictationTiming: Codable, Equatable, Sendable {
     enum Path: String, Codable, Sendable { case refined, live, partial, retry, empty, failed, cancelled }
+    // `translated` decodes historical local timing records only; new holds never emit it.
     enum Polish: String, Codable, Sendable { case polished, translated, skippedShort, disabled, timedOut, failed }
     var date: Date
     /// Hold start → first audio chunk (microphone live).

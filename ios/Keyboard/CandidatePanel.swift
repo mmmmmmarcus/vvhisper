@@ -30,6 +30,11 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
     var onExpansionChange: (() -> Void)?
     var onPress: (() -> Void)?
 
+    func applySkin() {
+        expand.tintColor = KeyboardSkinPaint.text
+        for cell in collection.visibleCells { (cell as? CandidateCell)?.applySkin() }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
@@ -60,7 +65,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         pull.maximumNumberOfTouches = 1
         pull.delegate = self
         addGestureRecognizer(pull)
-        expand.tintColor = .label
+        expand.tintColor = KeyboardSkinPaint.text
         expand.accessibilityIdentifier = "candidate.expand"
         expand.accessibilityHint = "You can also swipe down on the candidate strip."
         expand.addAction(UIAction { [weak self] _ in
@@ -78,9 +83,9 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         let oldCount = candidates.count
         if !appending { generation &+= 1 }
         candidates = choices; self.hasMore = hasMore; loading = false
-        if choices.isEmpty {
-            // UICollectionView can retain hidden cells until its next visible
-            // layout. Drop their old words immediately when composition ends.
+        if !appending {
+            // UICollectionView can retain retired cells when the choice count changes.
+            // Remove their old buttons before exposing the replacement list.
             for cell in collection.subviews.compactMap({ $0 as? CandidateCell }) { cell.clear() }
         }
         layout.widths = choices.map { choice in
@@ -268,6 +273,7 @@ private final class CandidateCollectionView: UICollectionView {
 
 private final class CandidateCell: UICollectionViewCell {
     private var button: CandidateButton?
+    func applySkin() { button?.applySkin() }
     func clear() { button?.removeFromSuperview(); button = nil }
     override func prepareForReuse() { super.prepareForReuse(); clear() }
     func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, english: Bool, separator: Bool, artwork: CATransform3D,

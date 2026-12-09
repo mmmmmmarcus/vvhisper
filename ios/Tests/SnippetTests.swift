@@ -114,6 +114,27 @@ final class SnippetStoreTests: XCTestCase {
             XCTAssertEqual(proxy.editor.text, "prefix " + content)
         }
     }
+    func testMultiCharacterKeywordReplacementAcknowledgesEachDeletion() async throws {
+        for coalesced in [false, true] {
+            let proxy = proxy("prefix GMail"); proxy.coalescesTurnOutput = coalesced
+            let operation = SnippetExpansion(destination: try XCTUnwrap(SnippetDestination.capture(proxy, composing: false)))
+            let result = await operation.run(token: "GMail", content: "  mail@example.com\n尾部 ", proxy: proxy,
+                                             permitted: { true }, composing: { false })
+            proxy.flushTurnOutput()
+            XCTAssertTrue(result); XCTAssertEqual(proxy.backspaces, 5)
+            XCTAssertEqual(proxy.editor.text, "prefix   mail@example.com\n尾部 ")
+        }
+    }
+
+    func testMultiCharacterKeywordStopsAfterFirstUnacknowledgedDelete() async throws {
+        let proxy = proxy("prefix Gmail"); proxy.defersTextEdits = true
+        let operation = SnippetExpansion(destination: try XCTUnwrap(SnippetDestination.capture(proxy, composing: false)))
+        let result = await operation.run(token: "Gmail", content: "NEVER", proxy: proxy,
+                                         permitted: { true }, composing: { false })
+        XCTAssertFalse(result); XCTAssertEqual(proxy.backspaces, 1)
+        XCTAssertEqual(proxy.editor.text, "prefix Gmail")
+    }
+
     func testNoDeletionForChangedCaseSelectionDocumentHiddenContextOrComposition() async throws {
         for invalidation in 0..<6 {
             let proxy = proxy()

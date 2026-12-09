@@ -1,4 +1,7 @@
 import UIKit
+#if KEYBOARD_TESTING
+@testable import vvhisper
+#endif
 
 /// iOS 27 Figma references: 12890:27040 / 31610 / 31654 / 30558, and 12740:24279.
 /// Keep device-specific safe areas system-owned rather than drawing a phone frame.
@@ -32,8 +35,9 @@ struct KeyboardMetrics {
     let modeWidth: CGFloat
     /// Phone: 123 and Language are both 1.25 letter keys. Duo keeps its measured widths.
     var languageWidth: CGFloat { arrangement == .phone ? modeWidth : switcherWidth }
-    // The unscaled font still sets symbol ink and historical vertical fitting budgets.
-    var alphabetFont: UIFont { letterFont.withSize(fontSize * 2 / 3) }
+    // Keep historical layout budgets; all character ink uses the midpoint of the
+    // previous alphabet (2/3) and symbol (1) sizes.
+    var characterFont: UIFont { letterFont.withSize(fontSize * 5 / 6) }
     var letterFont: UIFont { UIFont(name: "SFCompact-Regular", size: fontSize) ?? .systemFont(ofSize: fontSize) }
 
     init(width: CGFloat, landscape: Bool = false, mini: Bool = false, tablet: Bool = false) {
@@ -138,10 +142,10 @@ struct KeyboardMetrics {
         }
     }
 
-    @MainActor static let actionKeyFill = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
-    @MainActor static let actionKeyInk = UIColor { $0.userInterfaceStyle == .dark ? .black : .white }
+    @MainActor static let actionKeyFill = KeyboardSkinPaint.color(\.action, fallback: UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
+    @MainActor static let actionKeyInk = KeyboardSkinPaint.color(\.actionText, fallback: UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
 
-    @MainActor static let keyFill = UIColor { traits in
+    @MainActor static let keyFill = KeyboardSkinPaint.color(\.key, fallback: UIColor { traits in
         let dark = traits.userInterfaceStyle == .dark
         if traits.accessibilityContrast == .high || UIAccessibility.isReduceTransparencyEnabled {
             return UIColor(white: dark ? 0.27 : 1, alpha: 1)
@@ -149,5 +153,5 @@ struct KeyboardMetrics {
         // Near-white caps in light mode, with a little of the system's tinted
         // backdrop still visible. Keep the darker glass treatment in dark mode.
         return UIColor(white: 1, alpha: dark ? 0.18 : 0.96)
-    }
+    })
 }

@@ -32,8 +32,8 @@ private actor DeferredPolish {
     }
 }
 @MainActor final class KeyboardVoiceSessionTests: XCTestCase {
-    private func command(_ id: UUID, _ phase: VoiceCommand.Phase, translate: Bool? = nil) -> VoiceCommand {
-        VoiceCommand(id: id, phase: phase, updatedAt: Date(), translate: translate)
+    private func command(_ id: UUID, _ phase: VoiceCommand.Phase) -> VoiceCommand {
+        VoiceCommand(id: id, phase: phase, updatedAt: Date())
     }
     private func consume(_ session: KeyboardVoiceSession) -> VoiceReply? {
         guard let reply = session.reply else { return nil }; session.acknowledge(reply); return reply
@@ -49,6 +49,42 @@ private actor DeferredPolish {
         session.acknowledge(reply); XCTAssertNil(session.reply)
     }
     private func settle() async { for _ in 0..<20 { await Task.yield() } }
+    func testLiveFailureRecoversDuringHoldAndRejectsOldSocketCallbacks() async {
+        let capture = TestCapture(); var streams: [TestStream] = []
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") },
+            makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream })
+        let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
+        streams[0].event(.failed(.offline)); await settle()
+        session.tick()
+        XCTAssertEqual(streams.count, 3)
+        XCTAssertEqual(streams[2].request?.url, SeedStreamFrame.endpoint)
+        XCTAssertEqual(streams[2].bytes, 4)
+        capture.audio(id)
+        XCTAssertEqual(streams[2].bytes, 8)
+        XCTAssertEqual(streams[1].bytes, 8)
+        streams[2].event(.partial(.init(text: "Recovered live", definiteUtterances: 0))); await settle()
+        XCTAssertEqual(session.reply?.text, "Recovered live")
+        streams[0].event(.partial(.init(text: "Stale", definiteUtterances: 0)))
+        streams[0].event(.failed(.offline)); await settle()
+        XCTAssertEqual(session.reply?.text, "Recovered live")
+        streams[2].event(.failed(.offline)); await settle(); session.tick()
+        XCTAssertEqual(streams.count, 3, "Only one live restart per hold")
+        session.cancel()
+        streams[2].event(.partial(.init(text: "Late", definiteUtterances: 0))); await settle()
+        XCTAssertNil(session.reply)
+    }
+    func testLiveRestartNeverRetriesAuthQuotaOrReleasedHolds() async {
+        for kind in [DictationFailureKind.auth, .quota, .offline] {
+            let capture = TestCapture(); var streams: [TestStream] = []
+            let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") },
+                makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream })
+            let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
+            if kind == .offline { session.command(command(id, .finish)) }
+            streams[0].event(.failed(kind)); await settle(); session.tick()
+            XCTAssertEqual(streams.count, 2)
+            session.cancel()
+        }
+    }
     func testReleaseDuringStartupIsSilentAndRejectsLateAudio() {
         let capture = TestCapture(); var streams: [TestStream] = []
         let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
@@ -84,31 +120,14 @@ private actor DeferredPolish {
         let reply = try XCTUnwrap(consume(session)); XCTAssertTrue(reply.isFinal); XCTAssertEqual(reply.text, "我知道了。")
         XCTAssertNil(session.activeID); XCTAssertNil(session.level)
     }
-    func testTranslateFlagReachesArkEvenWhenOrdinaryPolishingIsDisabled() async throws {
-        let capture = TestCapture(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture,
-            configuration: { .init(seedKey: "synthetic", arkKey: "synthetic", polish: .init(enabled: false)) },
-            makeStream: { event in let s = TestStream(event); streams.append(s); return s },
-            polishLoad: { request in
-                let body = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as! [String: Any]
-                let messages = body["messages"] as! [[String: String]]
-                XCTAssertEqual(messages[0]["content"], DictationPolisher.translationInstruction)
-                let data = try JSONSerialization.data(withJSONObject: ["choices": [["finish_reason": "stop", "message": ["content": "{\"text\":\"I understand\"}"]]]])
-                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            })
-        let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
-        session.command(command(id, .finish, translate: true))
-        streams[1].event(.final(.init(text: "我知道了", definiteUtterances: 1)))
-        for _ in 0..<100 { if session.reply?.isFinal == true { break }; try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(session.reply?.text, "I understand."); XCTAssertNil(session.reply?.notice)
-    }
 
     func testCancellationDuringPolishRejectsEvenUncooperativeLateResponse() async throws {
         let capture = TestCapture(), deferred = DeferredPolish(); var streams: [TestStream] = []
         let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", arkKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s }, polishLoad: { try await deferred.load($0) })
         let id = UUID(); session.command(command(id, .recording)); capture.audio(id); session.command(command(id, .finish))
         streams[1].event(.final(.init(text: "Original words from a longer test sentence", definiteUtterances: 1)))
-        for _ in 0..<100 { if await deferred.waiting { break }; await Task.yield() }
+        // Wait for the transport to start; scheduler yields alone are not a time bound.
+        for _ in 0..<300 { if await deferred.waiting { break }; try await Task.sleep(for: .milliseconds(5)) }
         let waiting = await deferred.waiting; XCTAssertTrue(waiting)
         XCTAssertEqual(consume(session)?.polishing, true)
         session.command(command(id, .cancel)); try await deferred.resolve(); await settle()
@@ -162,28 +181,28 @@ private final class Counter: @unchecked Sendable {
     private var streams: [TestStream] = []
     private lazy var capture = TestCapture()
     private lazy var clock = TestClock()
-    private func command(_ id: UUID, _ phase: VoiceCommand.Phase, translate: Bool? = nil) -> VoiceCommand {
-        VoiceCommand(id: id, phase: phase, updatedAt: Date(), translate: translate)
+    private func command(_ id: UUID, _ phase: VoiceCommand.Phase) -> VoiceCommand {
+        VoiceCommand(id: id, phase: phase, updatedAt: Date())
     }
     private func settle() async { for _ in 0..<20 { await Task.yield() } }
     private func waitFor(_ condition: () async -> Bool) async {
         for _ in 0..<300 { if await condition() { return }; try? await Task.sleep(for: .milliseconds(5)) }
     }
-    private func makeSession(polish: Bool = true, ark: String? = "synthetic", seedKey: String = "synthetic",
+    private func makeSession(polish: Bool = true, dictionary: [String] = [], ark: String? = "synthetic", seedKey: String = "synthetic",
                              recents: DictationRecentStore = .init(fileURL: nil), timings: DictationTimingStore = .init(fileURL: nil),
                              load: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { _ in XCTFail("No polish request expected"); throw URLError(.badURL) }) -> KeyboardVoiceSession {
         KeyboardVoiceSession(capture: capture,
-            configuration: { .init(seedKey: seedKey, arkKey: ark, polish: .init(enabled: polish)) },
+            configuration: { .init(seedKey: seedKey, arkKey: ark, polish: .init(enabled: polish, dictionary: dictionary)) },
             makeStream: { [unowned self] event in let s = TestStream(event); self.streams.append(s); return s },
             polishLoad: load, recents: recents, timings: timings, clock: { [clock] in clock.now })
     }
     /// Starts a hold at clock.now, feeds `chunks` of audio and releases `after` seconds later.
-    private func hold(_ session: KeyboardVoiceSession, chunks: Int = 1, after: TimeInterval = 2, translate: Bool = false) -> UUID {
+    private func hold(_ session: KeyboardVoiceSession, chunks: Int = 1, after: TimeInterval = 2) -> UUID {
         let id = UUID(); session.command(command(id, .recording))
         clock.now += 0.25
         for _ in 0..<chunks { capture.audio(id) }
         clock.now += after - 0.25
-        session.command(command(id, .finish, translate: translate ? true : nil))
+        session.command(command(id, .finish))
         return id
     }
     private func finalText(_ session: KeyboardVoiceSession) -> VoiceReply? {
@@ -241,17 +260,30 @@ private final class Counter: @unchecked Sendable {
         try await deferred.resolve(); await settle()
         XCTAssertNil(session.reply, "A late polish result never swaps committed text")
     }
-    func testShortUtterancesSkipPolishingButTranslationStillPolishes() async throws {
+    func testShortUtterancesSkipPolishing() async throws {
         let calls = Counter()
         let session = makeSession(load: { request in _ = calls.next(); return try okPolish("Okay", request: request) })
         _ = hold(session)
         streams[1].event(.final(.init(text: "好的没问题", definiteUtterances: 1))); await settle()
         XCTAssertEqual(finalText(session)?.text, "好的没问题。"); XCTAssertEqual(calls.count, 0)
-        _ = hold(session, translate: true)
-        streams[3].event(.final(.init(text: "好的", definiteUtterances: 1))); await settle()
-        await waitFor { session.reply?.isFinal == true }
-        XCTAssertEqual(finalText(session)?.text, "Okay."); XCTAssertEqual(calls.count, 1)
+
     }
+    func testDictionaryPolishesShortUtterance() async throws {
+        let calls = Counter()
+        let session = makeSession(dictionary: ["Codex"], load: { request in
+            _ = calls.next()
+            let body = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as! [String: Any]
+            let messages = body["messages"] as! [[String: String]]
+            XCTAssertTrue(messages.last!["content"]!.contains("Codex"))
+            return try okPolish("Open Codex", request: request)
+        })
+        _ = hold(session)
+        streams[1].event(.final(.init(text: "Open code x", definiteUtterances: 1)))
+        await waitFor { session.reply?.isFinal == true }
+        XCTAssertEqual(finalText(session)?.text, "Open Codex.")
+        XCTAssertEqual(calls.count, 1)
+    }
+
     func testShortTextThreshold() {
         XCTAssertTrue(DictationShortText.skipsPolishing("好的，没问题。"))     // 5 Han
         XCTAssertTrue(DictationShortText.skipsPolishing("我明天下午到"))       // 6 Han
@@ -414,7 +446,10 @@ private final class Counter: @unchecked Sendable {
         let record = try XCTUnwrap(timings.load().last)
         XCTAssertEqual(record.micLive, 0.3); XCTAssertEqual(record.hold, 2.3)
         XCTAssertEqual(record.liveFinal, 0.4); XCTAssertEqual(record.refinedFinal, 1.0); XCTAssertFalse(record.refinedTimedOut)
-        XCTAssertEqual(record.recognition, 1.0); XCTAssertEqual(record.polish, .polished); XCTAssertEqual(record.polishDuration, 0)
+        XCTAssertEqual(record.recognition, 1.0); XCTAssertEqual(record.polish, .polished)
+        // The async provider may finish before or after the fake clock advances to
+        // the refined final. Task.yield does not promise completion in one tick.
+        XCTAssertTrue([0.0, 0.6].contains(try XCTUnwrap(record.polishDuration)))
         XCTAssertEqual(record.textReady, 1.0); XCTAssertEqual(record.committed, 1.05)
         XCTAssertEqual(record.path, .refined); XCTAssertNil(record.error)
         XCTAssertEqual(record.speculation, "reused")
@@ -494,7 +529,12 @@ private actor SpeculationLoader {
         let requests = await loader.count; XCTAssertEqual(requests, 2)
         try await loader.resolve(0, text: "Wrong old transcript."); await settle()
         XCTAssertNotEqual(session.reply?.isFinal, true)
-        try await loader.resolve(1, text: "Please send the updated document Monday."); await settle()
+        try await loader.resolve(1, text: "Please send the updated document Monday.")
+        // Yield counts do not guarantee the URL-loading task has completed.
+        for _ in 0..<100 {
+            if session.reply?.isFinal == true { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertEqual(session.reply?.text, "Please send the updated document Monday.")
         XCTAssertEqual(session.reply?.isFinal, true)
     }

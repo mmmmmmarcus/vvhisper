@@ -59,7 +59,7 @@ import UIKit
         }
         XCTAssertFalse(KeyboardMetrics(width: 375, tablet: true).tablet)
     }
-    func testShortcutsOnlyAppearOnSymbolsWithNoMenuOrGesturePill() async throws {
+    func testShortcutsRequireRevealOnSymbolsWithNoMenuOrGesturePill() async throws {
         let saved = KeyboardLayoutMode.load(); KeyboardLayoutMode.full.save()
         defer { saved.save() }
         let keyboard = KeyboardViewController(); keyboard.testingTablet = false; keyboard.testingLandscape = false
@@ -71,17 +71,18 @@ import UIKit
             keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
             let helpers = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.input-helpers" })
             XCTAssertTrue(helpers.isHidden)
-            for id in ["keyboard.clipboard-history", "keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] {
+            for id in ["keyboard.open-1password", "keyboard.open-messages", "keyboard.shortcut-pill", "keyboard.paste", "keyboard.open-phone"] {
                 XCTAssertNil(descendants(keyboard.view).first { $0.accessibilityIdentifier == id })
             }
             XCTAssertFalse(descendants(keyboard.view).contains { $0 is GesturePill })
             let symbol = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "123" })
             _ = symbol.accessibilityActivate(); keyboard.view.layoutIfNeeded()
+            XCTAssertTrue(helpers.isHidden)
+            let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+            XCTAssertTrue(empty.accessibilityActivate())
             XCTAssertFalse(helpers.isHidden)
-            for id in ["keyboard.open-1password", "keyboard.open-messages", "keyboard.snippet"] {
-                let button = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == id })
-                XCTAssertFalse(button.isHidden); XCTAssertEqual(button.bounds.width, 44)
-                XCTAssertLessThanOrEqual(button.convert(button.bounds, to: keyboard.view).maxX, width)
+            for id in ["keyboard.clipboard-history", "keyboard.snippet"] {
+                XCTAssertNil(descendants(keyboard.view).first { $0.accessibilityIdentifier == id })
             }
             _ = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "ABC" }).accessibilityActivate()
         }

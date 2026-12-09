@@ -1,9 +1,16 @@
 # vvhisper for iOS and iPadOS — local prototype
 
-> Personal-build update (2026-11-24): credentials are bundled at build time; no API-key
-> setup or backend is required. Settings transfer now carries preferences only.
-> Older credential setup instructions below are historical. See the repository's
-> `macos/Design/PrivateBuilds.md`. Do not distribute these private app archives.
+As of build 27, iOS dictation uses cloud recognition only. The local model picker,
+downloads and host-recording round trip have been removed. Existing cloud keyboard
+recording and text polishing remain. On upgrade, the app cancels retired model
+transfers and removes their cache; saved keys, profiles and dictation history remain.
+
+
+> JSON profiles (2026-12-01): provider keys are no longer bundled. Import a
+> user-owned JSON profile for keys, dictionary, snippets and preferences. Mac and
+> iOS can link a file in iCloud Drive for read/write sync. Keep profile files private.
+> See `macos/Design/UserProfiles.md` in the repository root.
+
 
 
 ## Soft lift character previews — 2026-11-28
@@ -59,7 +66,7 @@ is added to preferences transfer, sync, clipboard/history, AI requests or loggin
 The main app does not need keyboard Full Access. Keyboard reads do; permission,
 loading and read errors never masquerade as an empty store or show stale values.
 
-The neutral toolbar entry follows Messages and precedes the unchanged clipboard
+The neutral Snippet toolbar entry follows Clipboard History and precedes the unchanged clipboard
 pills. It replaces only the existing header with a fixed Back button and a
 virtualized horizontal strip. Manual taps insert the entire original once, never
 delete an abbreviation, and leave the strip open. Key geometry/modes are unchanged.
@@ -188,7 +195,7 @@ runner error 74, so this is not a physical gesture verification.
 
 Chinese letters give the old period key's width to Space; periods remain in the
 symbol palette and double-Space shortcut. The shortcut pill/menu and gesture pill
-are removed. Symbol pages show the shortcut and clipboard pills directly in the
+are removed. All palettes reveal the shortcut and clipboard pills by swiping the empty
 candidate strip (see Clipboard pills below). Phone and standalone Paste
 are removed. Holding Enter inserts a line break without invoking Send/Search.
 
@@ -414,20 +421,13 @@ synthetic flows completed and cleared the visible underline. The 227-test suite
 also covers nil surrounding context for an owned draft and rejection of changed
 documents or hidden context in a previously nonempty field.
 
-### Release to translate — 2026-11-19
+### Dictation keeps the spoken language — 2026-12-02
 
-While dictating, slide onto the language key and release to translate: Chinese
-speech becomes English, and English speech becomes Simplified Chinese. The key
-highlights indigo while targeted; slide away to keep the original language.
-This works in full mode without switching the typing language or sending
-the text. Mini no longer has a language key. Polishing and translation share one Ark request and the existing key.
-The gesture works with automatic polishing off; failures retain the transcript.
-Validation: 232 tests passed, including full/mini layouts, release-only translation,
-slide-away, cancel/send precedence, changed fields and stale completions. Synthetic
-live Ark requests returned valid English and Chinese output in about 1.1–1.2 s.
-The signed build was installed on the Duo; silent physical drags verified indigo
-hover feedback in full and mini mode and disarming on exit. A spoken end-to-end
-translation on the phone remains to be checked.
+Release-to-translate has been removed, including the language-key highlight,
+entry haptic, accessibility hint, request flag and translation prompt. Releasing
+over Language now finishes ordinary dictation. Delete-to-cancel, Return-to-send,
+normal language switching and the flat carousel remain unchanged. Older release
+notes below/above describe historical behavior.
 
 ### Quiet Keys — from the center — 2026-11-18
 
@@ -1386,13 +1386,14 @@ of this update remain pending: CoreDevice reports the Duo unavailable.
 
 ## Clipboard pills — 2026-11-27
 
-On letter pages, swipe left across the empty candidate strip for shortcuts. Swipe
+On letter, number and symbol pages, swipe left across the empty candidate strip for shortcuts. Swipe
 right from the beginning of the row to dismiss it. VoiceOver: activate “Show
 shortcuts”; use the “Hide shortcuts” action on the first shortcut to return.
-Candidates, snippet choices and dictation take priority. Symbol pages show the
-same scrolling row without a gesture: 1Password, Messages, Snippet, a newly copied
+Candidates, snippet choices and dictation take priority. Typing hides shortcuts;
+English keeps the owned word visible even without an alternative. Opening a palette
+does not reveal shortcuts. The scrolling row contains: Clipboard History, Snippet, a newly copied
 code and up to five recent clips (newest first). Tapping a clip pastes its full
-original text without reordering it. Long-press Snippet for Clipboard History and
+original text without reordering it. Tap Clipboard History for the history menu and
 Recent Dictation recovery. Without Full Access or history only the shortcuts appear.
 Copies marked concealed (for example
 1Password passwords) are never shown or recorded. Offscreen light/dark renders at
@@ -1474,3 +1475,38 @@ input-mode picker behavior on a physical hold remains pending a screen-control
 window; unit tests do not verify UIKit’s system picker.
 
 Dictation now delivers replies without waiting for the polling tick and can overlap polishing with refinement after release. See [Dictation latency](../macos/Design/DictationLatency.md) for exact-match reuse, packet comparison, and timing measurements.
+
+### Streaming recovery (2026-11-30)
+
+The first usable live hypothesis now appears immediately as owned marked text.
+Later preview growth still waits for agreement; final replacement retains the
+existing document, selection and context guards. If only the live socket fails
+with a retryable error during a hold, the extension reconnects once and replays
+that hold's in-memory PCM before sending new audio. Old socket callbacks are
+invalidated. Auth/quota failures, released holds and overflowed buffers do not
+restart live recognition. Both-stream failure retains the bounded after-release
+retry. Physical-device/provider verification remains necessary.
+
+Validation: 48 focused dictation tests passed on an isolated iOS 27.1 simulator,
+including first-preview insertion, live reconnect, stale callbacks, auth/quota
+exclusion, post-release budgets and editor ownership. App and keyboard compiled.
+This change has not been installed or live-ASR tested on a physical phone.
+
+## Snippet word candidates — 2026-12-01
+
+An exact, case-insensitive match between the current owned English word or active
+Pinyin spelling and a snippet abbreviation adds the snippet’s content preview to
+the normal candidate list, after its ordinary first candidate. Tapping re-reads the
+snippet and checks its ID/revision and the current document before inserting its
+full, unchanged content. Space never chooses a snippet automatically. English
+replacement acknowledges each keyword deletion; Chinese uses the existing owned
+marked-text commit path. New typing, cursor/field changes, revoked Full Access and
+stale records cancel replacement. The existing single-`@` snippet picker remains.
+
+## Flat language carousel — 2026-12-01
+
+The existing language key now centers the selected EN/中 label and slides the other
+to the side in 120 ms. Both labels keep the same size and remain flat; the original
+key width and touch target are unchanged. The inactive language peeks through the
+clipped edge. Rapid taps reverse from the current animation, and Reduce Motion
+switches immediately. Holding the key still opens the native keyboard picker.

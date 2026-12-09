@@ -16,20 +16,20 @@ final class KeyboardPreferencesTests: XCTestCase {
     }
     @MainActor func testFineHapticControlsSaveIndependentlyAndRollback() throws {
         var stored = KeyboardPreferences(hapticStrength: 0.45, hapticSharpness: 0.7, mixedTypingEnabled: true)
-        let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
+        let settings = HapticsSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
         settings.loadViewIfNeeded()
         XCTAssertTrue(settings.setHaptics(sharpness: 0.88)); XCTAssertEqual(stored.hapticStrength, 0.45)
         XCTAssertEqual(stored.hapticSharpness, 0.88); XCTAssertTrue(stored.mixedTypingEnabled)
         func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 2))
+        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
         let stepper = try XCTUnwrap(descendants(cell).compactMap { $0 as? UIStepper }.first)
         stepper.value = 46; stepper.sendActions(for: .valueChanged)
         XCTAssertEqual(stored.hapticStrength, 0.46); XCTAssertEqual(stored.hapticSharpness, 0.88)
         XCTAssertTrue(settings.setHaptics(strength: 0)); XCTAssertEqual(stored.hapticStrength, 0)
-        let reopened = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in throw CocoaError(.fileWriteNoPermission) })
+        let reopened = HapticsSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in throw CocoaError(.fileWriteNoPermission) })
         reopened.loadViewIfNeeded()
         XCTAssertFalse(reopened.setHaptics(sharpness: 0.4))
-        let sharpCell = reopened.tableView(reopened.tableView, cellForRowAt: IndexPath(row: 1, section: 2))
+        let sharpCell = reopened.tableView(reopened.tableView, cellForRowAt: IndexPath(row: 1, section: 0))
         XCTAssertEqual(descendants(sharpCell).compactMap { $0 as? UISlider }.first?.value, 0.88)
     }
     func testSessionDurationMigrationAndValidation() throws {
@@ -57,12 +57,12 @@ final class KeyboardPreferencesTests: XCTestCase {
         let stored = KeyboardPreferences(hapticStrength: 0.8, mixedTypingEnabled: true, voiceSessionMinutes: 5)
         let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in XCTFail("Reading settings must not overwrite preferences") })
         settings.loadViewIfNeeded()
-        XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 4) // Settings transfer remains; API key setup is removed.
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 1, section: 0))
+        XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 4)
+        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(cell.accessibilityIdentifier, "settings.polishing")
         for row in 0..<4 {
             let visible = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: row, section: 0))
-            XCTAssertNotEqual(visible.accessibilityIdentifier, "settings.api-key")
+            XCTAssertNotEqual(visible.accessibilityIdentifier, "settings.voice-session")
         }
         let polish = PolishSettingsViewController(); polish.loadViewIfNeeded()
         XCTAssertEqual(polish.tableView(polish.tableView, numberOfRowsInSection: 0), 2)
@@ -86,27 +86,4 @@ final class KeyboardPreferencesTests: XCTestCase {
         }
     }
 
-    @MainActor
-    func testSettingsSwitchSavesAndReloadsTheExperiment() throws {
-        var stored = KeyboardPreferences(hapticStrength: 0.8)
-        let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
-        settings.loadViewIfNeeded()
-        settings.viewWillAppear(false)
-        let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 3))
-        let toggle = try XCTUnwrap(cell.accessoryView as? UISwitch)
-        XCTAssertEqual(settings.tableView(settings.tableView, titleForHeaderInSection: 3), "Experimental")
-        XCTAssertFalse(toggle.isOn)
-        toggle.isOn = true; toggle.sendActions(for: .valueChanged)
-        XCTAssertTrue(stored.mixedTypingEnabled)
-        XCTAssertEqual(stored.hapticStrength, 0.8)
-        let reopened = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { stored = $0 })
-        reopened.loadViewIfNeeded()
-        reopened.viewWillAppear(false)
-        let reopenedCell = reopened.tableView(reopened.tableView, cellForRowAt: IndexPath(row: 0, section: 3))
-        let reopenedToggle = try XCTUnwrap(reopenedCell.accessoryView as? UISwitch)
-        XCTAssertTrue(reopenedToggle.isOn)
-        reopenedToggle.isOn = false; reopenedToggle.sendActions(for: .valueChanged)
-        XCTAssertFalse(stored.mixedTypingEnabled)
-        XCTAssertEqual(stored.hapticStrength, 0.8)
-    }
 }

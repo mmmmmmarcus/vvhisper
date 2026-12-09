@@ -17,8 +17,8 @@ struct SnippetDestination: Equatable {
     func deletingASCII() -> Self { Self(document: document, before: String(before.dropLast()), after: after) }
 }
 
-/// UIKit has no atomic replace-trigger operation. Delete the owned @ once,
-/// wait for acknowledgment, then revalidate before inserting. Never retry a write.
+/// UIKit has no atomic replace-trigger operation. Delete each owned ASCII character
+/// once, acknowledge it, then revalidate before inserting. Never retry a write.
 @MainActor
 final class SnippetExpansion {
     private(set) var cancelled = false
@@ -44,19 +44,22 @@ final class SnippetExpansion {
     }
     func run(token: String, content: String, proxy: UITextDocumentProxy,
              permitted: () -> Bool, composing: () -> Bool) async -> Bool {
-        guard token == "@", expected.before.hasSuffix(token) else { return false }
-
-        guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
-        preceding = expected; expected = expected.deletingASCII(); awaiting = true
-        proxy.deleteBackward()
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(600))
-        while !cancelled, permitted(), pendingTextChanges != 0 || SnippetDestination.capture(proxy, composing: composing()) != expected {
-            guard let current = SnippetDestination.capture(proxy, composing: composing()), current == preceding || current == expected,
-                  ContinuousClock.now < deadline else { cancel(); return false }
-            do { try await Task.sleep(for: .milliseconds(10)) } catch { cancel(); return false }
+        guard !token.isEmpty, (token == "@" || token.allSatisfy(SnippetStore.validCharacter)),
+              expected.before.hasSuffix(token) else { return false }
+        for _ in token {
+            guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
+            preceding = expected; expected = expected.deletingASCII(); awaiting = true
+            proxy.deleteBackward()
+            let deadline = ContinuousClock.now.advanced(by: .milliseconds(600))
+            while !cancelled, permitted(), pendingTextChanges != 0 || SnippetDestination.capture(proxy, composing: composing()) != expected {
+                guard let current = SnippetDestination.capture(proxy, composing: composing()), current == preceding || current == expected,
+                      ContinuousClock.now < deadline else { cancel(); return false }
+                do { try await Task.sleep(for: .milliseconds(10)) } catch { cancel(); return false }
+            }
+            awaiting = false; preceding = nil
+            guard !cancelled, permitted() else { return false }
+            await Task.yield()
         }
-        awaiting = false; preceding = nil
-        guard !cancelled, permitted() else { return false }
         await Task.yield() // Let host change notifications run before insertion.
         guard !cancelled, pendingTextChanges == 0, permitted(), SnippetDestination.capture(proxy, composing: composing()) == expected else { return false }
         proxy.insertText(content) // Once, unchanged; there is no general success receipt.

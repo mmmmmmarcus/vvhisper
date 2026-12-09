@@ -131,7 +131,10 @@ final class DictationTextSession {
             return .partial
         }
         guard !recordingEnded else { return .ignored }
-        let next = StableDictationPreview.growth(shown: displayed, previous: previousPartial, latest: reply.text)
+        // Show the first usable hypothesis immediately; subsequent growth still
+        // waits for agreement, and corrections remain owned by final replacement.
+        let next = displayed.isEmpty ? reply.text
+            : StableDictationPreview.growth(shown: displayed, previous: previousPartial, latest: reply.text)
         previousPartial = reply.text
         if next != displayed { replace(with: next, in: proxy) }
         return .partial

@@ -13,7 +13,6 @@ import Foundation
         guard !enabling else { return }
         do { try VoiceConfiguration.migrateHostConfiguration() }
         catch { enabled = false; status = error.localizedDescription; onChange?(); return }
-        guard SeedKeychain.read()?.isEmpty == false else { enabled = false; status = "Speech recognition is unavailable in this build."; onChange?(); return }
         enabling = true
         AVAudioApplication.requestRecordPermission { granted in
             Task { @MainActor in
@@ -21,6 +20,7 @@ import Foundation
                 self.enabling = false; self.enabled = granted
                 self.status = granted ? "Dictate directly in the keyboard." : "Allow microphone access in Settings."
                 self.onChange?()
+                if granted { Task { try? await ServiceEnrollment.prepare() } }
             }
         }
     }

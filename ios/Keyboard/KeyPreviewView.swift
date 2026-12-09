@@ -1,4 +1,7 @@
 import UIKit
+#if KEYBOARD_TESTING
+@testable import vvhisper
+#endif
 
 /// One continuous Soft lift silhouette, drawn inside the extension's existing bounds.
 /// It never participates in hit testing or changes key/candidate geometry.
@@ -18,7 +21,7 @@ final class KeyPreviewView: UIView {
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOpacity = 0.2; layer.shadowRadius = 4
         layer.shadowOffset = CGSize(width: 0, height: 2)
-        label.textAlignment = .center; label.textColor = .label
+        label.textAlignment = .center; label.textColor = KeyboardSkinPaint.text
         addSubview(label)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: KeyPreviewView, _: UITraitCollection) in
             view.updateColors()
@@ -74,7 +77,7 @@ final class KeyPreviewView: UIView {
 
     private func updateColors() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        shape.fillColor = Self.fill.resolvedColor(with: traitCollection).cgColor
+        shape.fillColor = KeyboardSkinPaint.color(\.key, fallback: Self.fill).resolvedColor(with: traitCollection).cgColor
         shape.strokeColor = UIColor.separator.resolvedColor(with: traitCollection).withAlphaComponent(0.2).cgColor
         shape.lineWidth = 0.5
         CATransaction.commit()

@@ -5,13 +5,10 @@ struct VoiceCommand: Codable, Equatable {
     var id: UUID
     var phase: Phase
     var updatedAt: Date
-    // Only a release over the language key opts this hold into translation.
-    // Optional for compatibility with commands from an older installed extension.
-    var translate: Bool? = nil
 }
 struct VoiceReply: Codable {
     // Outer bound only: 1.5–5 s of final ASR, one ≤6 s retry, ≤3 s polishing
-    // (≤8 s translation), plus IPC margin. KeyboardVoiceSession.Budget owns the steps.
+    // plus IPC margin. KeyboardVoiceSession.Budget owns the steps.
     static let finalWait: TimeInterval = 25
     var id: UUID
     var text: String
@@ -28,7 +25,7 @@ struct VoiceReadiness: Codable {
     var isFresh: Bool { ready && Date().timeIntervalSince(updatedAt) < 2 && expiresAt > Date() }
 }
 
-/// A short-lived request to arm the host microphone, never to start recording.
+/// A short-lived request to open voice setup. Never starts host recording.
 /// The URL carries only a nonce; the matching request must exist in our App Group.
 struct VoiceActivationRequest: Codable, Equatable {
     var id = UUID()

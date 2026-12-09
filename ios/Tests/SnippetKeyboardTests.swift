@@ -43,6 +43,94 @@ import UIKit
         try tap("123", keyboard); try tap("@", keyboard)
         for character in suffix { try tap(String(character), keyboard) }
     }
+    private func snippetCandidate(_ keyboard: KeyboardViewController, id: UUID) -> UIControl? {
+        keyboard.view.layoutIfNeeded()
+        return descendants(keyboard.view).first { $0.accessibilityIdentifier == "candidate.snippet." + id.uuidString } as? UIControl
+    }
+
+    func testExactSnippetKeywordIsTapOnlyCandidateInBothLanguages() async throws {
+        for english in [false, true] {
+            try await withKeyboard { keyboard, proxy, store, original in
+                let record = try store.save(abbreviation: "GMAIL", content: original.content, replacing: original)
+                if english { try tap("language", keyboard) }
+                for character in "gmail" { try tap(String(character), keyboard) }
+                try await wait { self.snippetCandidate(keyboard, id: record.id) != nil }
+                XCTAssertNotEqual(proxy.editor.text, record.content, "Matching must never automatically expand")
+                let candidate = try XCTUnwrap(snippetCandidate(keyboard, id: record.id))
+                XCTAssertEqual(candidate.accessibilityLabel, record.preview)
+                XCTAssertFalse(candidate.accessibilityTraits.contains(.selected))
+                candidate.sendActions(for: .touchUpInside)
+                try await wait { proxy.editor.text == record.content }
+                XCTAssertNil(proxy.editor.markedTextRange)
+                XCTAssertTrue(keyboard.clipboardHistory.items.isEmpty)
+            }
+        }
+    }
+
+    func testSnippetKeywordDoesNotExpandOnSpaceOrPartialMatch() async throws {
+        try await withKeyboard { keyboard, proxy, _, record in
+            // This checks snippet expansion; host opt-out isolates ordinary autocorrection.
+            proxy.autocorrectionType = .no
+            try tap("language", keyboard)
+            for character in "gmai" { try tap(String(character), keyboard) }
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertNil(snippetCandidate(keyboard, id: record.id))
+            try tap("l", keyboard)
+            try await wait { self.snippetCandidate(keyboard, id: record.id) != nil }
+            try tap("space", keyboard)
+            XCTAssertEqual(proxy.editor.text.lowercased(), "gmail ")
+            XCTAssertNil(snippetCandidate(keyboard, id: record.id))
+        }
+    }
+
+    func testSnippetCandidateRechecksStoreRevisionBeforeDeletingKeyword() async throws {
+        try await withKeyboard { keyboard, proxy, store, record in
+            try tap("language", keyboard)
+            for character in "gmail" { try tap(String(character), keyboard) }
+            try await wait { self.snippetCandidate(keyboard, id: record.id) != nil }
+            let candidate = try XCTUnwrap(snippetCandidate(keyboard, id: record.id))
+            _ = try store.save(abbreviation: "gmail", content: "Changed content", replacing: record)
+            candidate.sendActions(for: .touchUpInside)
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertEqual(proxy.editor.text.lowercased(), "gmail")
+            XCTAssertEqual(proxy.backspaces, 0)
+        }
+    }
+
+    func testNewTypingCancelsSnippetCandidateStoreReadBeforeReplacement() async throws {
+        try await withKeyboard { keyboard, proxy, store, record in
+            try tap("language", keyboard)
+            for character in "gmail" { try tap(String(character), keyboard) }
+            try await wait { self.snippetCandidate(keyboard, id: record.id) != nil }
+            let candidate = try XCTUnwrap(snippetCandidate(keyboard, id: record.id))
+            keyboard.testingSnippetRead = {
+                try? await Task.sleep(for: .milliseconds(150))
+                return Result { try store.load() }
+            }
+            candidate.sendActions(for: .touchUpInside)
+            await Task.yield()
+            try tap("x", keyboard)
+            try await Task.sleep(for: .milliseconds(250))
+            XCTAssertEqual(proxy.editor.text.lowercased(), "gmailx")
+            XCTAssertEqual(proxy.backspaces, 0)
+            XCTAssertNil(snippetCandidate(keyboard, id: record.id))
+        }
+    }
+
+    func testNoSnippetCandidateWithoutPermissionOrInSecureField() async throws {
+        for secure in [false, true] {
+            try await withKeyboard { keyboard, proxy, _, record in
+                try tap("language", keyboard)
+                keyboard.testingFullAccess = secure
+                proxy.isSecureTextEntry = secure
+                for character in "gmail" { try tap(String(character), keyboard) }
+                try await Task.sleep(for: .milliseconds(150))
+                XCTAssertNil(snippetCandidate(keyboard, id: record.id))
+                XCTAssertEqual(proxy.backspaces, 0)
+            }
+        }
+    }
+
     func testUnchangedSnippetRefreshPreservesScrollingButResizeAndPrivacyStillUpdate() {
         let strip = SnippetStrip(frame: CGRect(x: 0, y: 0, width: 375, height: 44))
         let records = (0..<12).map { Snippet(id: UUID(), revision: UUID(), abbreviation: "reply\($0)", content: "Synthetic fixture \($0)") }
@@ -477,7 +565,7 @@ import UIKit
                     keyboard.openSnippets(); try await wait { keyboard.snippetStrip.records.count == 2 }
                     keyboard.view.layoutIfNeeded(); try evidence(window, name: name + "-manual")
                     let capsule = try XCTUnwrap(keyboard.snippetStrip.collection.visibleCells.first?.contentView.subviews.first)
-                    let expectedColor: UIColor = style == .dark ? .systemGray4 : .systemGray5
+                    let expectedColor = KeyboardPillStyle.restingFill
                     XCTAssertEqual(capsule.backgroundColor?.resolvedColor(with: window.traitCollection), expectedColor.resolvedColor(with: window.traitCollection))
                     keyboard.snippetStrip.show(.failure); try evidence(window, name: name + "-error")
                     for (state, suffix): (SnippetStripState, String) in [(.permission, "permission"), (.empty, "empty"), (.information(SnippetCopy.permissionDetail), "info")] {
@@ -534,6 +622,31 @@ import UIKit
 // Cross-feature acceptance uses the real key, gesture and candidate callbacks;
 // only the document proxy and on-disk snippet collection are test fixtures.
 extension SnippetKeyboardTests {
+    func testEnglishUnknownWordKeepsCandidatesAndHidesRevealedShortcuts() async throws {
+        try await withKeyboard { keyboard, proxy, _, _ in
+            try tap("language", keyboard)
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            let empty = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? EmptyCandidateStripe }.first)
+            let shortcuts = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? ClipPillStrip }.first)
+            XCTAssertTrue(empty.accessibilityActivate())
+            var word = ""
+            for character in "zzzzzzz" {
+                try tap(String(character), keyboard); word.append(character)
+                XCTAssertTrue(shortcuts.isHidden)
+                XCTAssertTrue(empty.isHidden)
+                XCTAssertTrue(keyboard.hasDisplayableEnglishWords)
+                XCTAssertEqual(descendants(keyboard.view).first { $0.accessibilityIdentifier == "candidate.typing.0" }?.accessibilityLabel, word)
+            }
+            XCTAssertEqual(proxy.editor.text, word)
+            try tap("123", keyboard)
+            XCTAssertTrue(shortcuts.isHidden); XCTAssertFalse(empty.isHidden)
+            XCTAssertTrue(empty.accessibilityActivate()); XCTAssertFalse(shortcuts.isHidden)
+            try tap("1", keyboard)
+            XCTAssertEqual(proxy.editor.text, word + "1")
+            XCTAssertTrue(shortcuts.isHidden)
+        }
+    }
+
     func testEnglishCandidatesInterruptShortcutPullAndYieldToOwnedAtSign() async throws {
         try await withKeyboard { keyboard, proxy, _, record in
             try tap("language", keyboard)

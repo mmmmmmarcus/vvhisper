@@ -52,6 +52,27 @@ final class PhoneLayoutTests: XCTestCase {
         return rows.keys.sorted().map { y in rows[y]!.sorted { frame($0, in: keyboard).minX < frame($1, in: keyboard).minX } }
     }
 
+    func testPaletteAndReturnKeepPillShapeDuringDictationFeedback() async throws {
+        try await withSavedPreferences {
+            for width in phoneWidths {
+                let (keyboard, _) = makeKeyboard(width: width)
+                defer { keyboard.viewWillDisappear(false) }
+                for value in ["123", "return"] {
+                    let key = try XCTUnwrap(try control("keyboard.key.\(value)", keyboard) as? KeyControl)
+                    key.layoutIfNeeded()
+                    let radius = min(key.bounds.width, key.bounds.height) / 2
+                    XCTAssertEqual(key.layer.cornerRadius, radius, accuracy: 0.01)
+                    let bounds = key.bounds
+                    key.dictationFeedback = .send
+                    key.layoutIfNeeded()
+                    XCTAssertEqual(key.layer.cornerRadius, radius, accuracy: 0.01)
+                    XCTAssertEqual(key.bounds, bounds)
+                    key.dictationFeedback = nil
+                }
+            }
+        }
+    }
+
     func testPhoneMetricsDropAccessoryRowAndUseLetterKeyRatios() {
         for width in phoneWidths {
             let metrics = KeyboardMetrics(width: width)
@@ -100,7 +121,7 @@ final class PhoneLayoutTests: XCTestCase {
                 XCTAssertEqual(frames[0].minX, q.minX, accuracy: 0.5)
                 XCTAssertEqual(frames[4].maxX, frame(try control("keyboard.key.p", keyboard), in: keyboard).maxX, accuracy: 0.5)
                 XCTAssertLessThanOrEqual(frames[4].maxY, keyboard.view.bounds.height + 0.5)
-                // Emoji shares the function-key fill and corner radius of 123 and Language.
+                // Emoji and Language retain function corners; the palette key is a pill.
                 let emoji = try XCTUnwrap(rows[3][2] as? UIButton), mode = try XCTUnwrap(rows[3][0] as? KeyControl)
                 let language = try XCTUnwrap(rows[3][1] as? KeyControl)
                 for style in [UIUserInterfaceStyle.light, .dark] {
@@ -109,9 +130,9 @@ final class PhoneLayoutTests: XCTestCase {
                     XCTAssertEqual(emoji.backgroundColor?.resolvedColor(with: traits), language.backgroundColor?.resolvedColor(with: traits))
                     XCTAssertEqual(emoji.backgroundColor?.resolvedColor(with: traits), KeyboardMetrics.keyFill.resolvedColor(with: traits))
                 }
-                XCTAssertEqual(emoji.layer.cornerRadius, mode.layer.cornerRadius)
+                XCTAssertEqual(mode.layer.cornerRadius, min(mode.bounds.width, mode.bounds.height) / 2)
                 XCTAssertEqual(emoji.layer.cornerRadius, KeyboardMetrics(width: width).cornerRadius)
-                XCTAssertEqual(language.layer.cornerRadius, mode.layer.cornerRadius)
+                XCTAssertEqual(language.layer.cornerRadius, emoji.layer.cornerRadius)
             }
         }
     }

@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 3,
+  "skins": [
+    {
+      "id": "native",
+      "name": "System"
+    },
+    {
+      "id": "aqua",
+      "name": "Aqua",
+      "light": {
+        "background": "#EAEAEA",
+        "key": "#F0F0F0",
+        "function": "#F0F0F0",
+        "action": "#000000",
+        "text": "#172C45",
+        "actionText": "#FFFFFF",
+        "border": "#000000",
+        "gradients": {
+          "key": [
+            {
+              "position": 0,
+              "color": "#DBDBDB"
+            },
+            {
+              "position": 0.5435211062,
+              "color": "#F0F0F0"
+            },
+            {
+              "position": 1,
+              "color": "#F0F0F0"
+            }
+          ],
+          "function": [
+            {
+              "position": 0,
+              "color": "#DBDBDB"
+            },
+            {
+              "position": 0.5435211062,
+              "color": "#F0F0F0"
+            },
+            {
+              "position": 1,
+              "color": "#F0F0F0"
+            }
+          ],
+          "action": [
+            {
+              "position": 0,
+              "color": "#000000"
+            },
+            {
+              "position": 1,
+              "color": "#000000"
+            }
+          ]
+        },
+        "finish": {
+          "radius": 11,
+          "borderOpacity": 0.38,
+          "stripes": {
+            "color": "#000000",
+            "opacity": 0.04,
+            "spacing": 4,
+            "width": 1
+          },
+          "keyShadow": {
+            "color": "#000000",
+            "opacity": 0.19,
+            "blur": 1,
+            "y": 1
+          },
+          "actionShadow": {
+            "color": "#000000",
+            "opacity": 0.19,
+            "blur": 4,
+            "y": 2
+          },
+          "innerHighlight": {
+            "color": "#FFFFFF",
+            "opacity": 0.65,
+            "blur": 1,
+            "y": 2
+          },
+          "actionRadial": {
+            "color": "#7D7D7D",
+            "centerY": 1,
+            "radiusX": 1.014088617,
+            "radiusY": 1,
+            "start": 0.0529064797,
+            "end": 0.5625346303
+          },
+          "actionHighlight": {
+            "opacity": 0.7,
+            "inset": 2,
+            "height": 0.5116279069767442
+          },
+          "retainWhileRecording": true,
+          "emphasizeReturn": true
+        }
+      },
+      "dark": {
+        "background": "#EAEAEA",
+        "key": "#F0F0F0",
+        "function": "#F0F0F0",
+        "action": "#000000",
+        "text": "#172C45",
+        "actionText": "#FFFFFF",
+        "border": "#000000",
+        "gradients": {
+          "key": [
+            {
+              "position": 0,
+              "color": "#DBDBDB"
+            },
+            {
+              "position": 0.5435211062,
+              "color": "#F0F0F0"
+            },
+            {
+              "position": 1,
+              "color": "#F0F0F0"
+            }
+          ],
+          "function": [
+            {
+              "position": 0,
+              "color": "#DBDBDB"
+            },
+            {
+              "position": 0.5435211062,
+              "color": "#F0F0F0"
+            },
+            {
+              "position": 1,
+              "color": "#F0F0F0"
+            }
+          ],
+          "action": [
+            {
+              "position": 0,
+              "color": "#000000"
+            },
+            {
+              "position": 1,
+              "color": "#000000"
+            }
+          ]
+        },
+        "finish": {
+          "radius": 11,
+          "borderOpacity": 0.38,
+          "stripes": {
+            "color": "#000000",
+            "opacity": 0.04,
+            "spacing": 4,
+            "width": 1
+          },
+          "keyShadow": {
+            "color": "#000000",
+            "opacity": 0.19,
+            "blur": 1,
+            "y": 1
+          },
+          "actionShadow": {
+            "color": "#000000",
+            "opacity": 0.19,
+            "blur": 4,
+            "y": 2
+          },
+          "innerHighlight": {
+            "color": "#FFFFFF",
+            "opacity": 0.65,
+            "blur": 1,
+            "y": 2
+          },
+          "actionRadial": {
+            "color": "#7D7D7D",
+            "centerY": 1,
+            "radiusX": 1.014088617,
+            "radiusY": 1,
+            "start": 0.0529064797,
+            "end": 0.5625346303
+          },
+          "actionHighlight": {
+            "opacity": 0.7,
+            "inset": 2,
+            "height": 0.5116279069767442
+          },
+          "retainWhileRecording": true,
+          "emphasizeReturn": true
+        }
+      },
+      "surface": {
+        "radius": 8.5,
+        "pillRadius": 24,
+        "borderWidth": 1
+      }
+    }
+  ]
+}

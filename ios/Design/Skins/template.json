@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "skins": [
+    {"id": "native", "name": "System"},
+    {
+      "id": "design-template",
+      "name": "Design Template",
+      "light": {
+        "background": "#E9E9EC", "key": "#FFFFFF", "function": "#D9D9DE",
+        "action": "#222228", "text": "#202026", "actionText": "#FFFFFF", "border": "#B4B4BC"
+      },
+      "dark": {
+        "background": "#18181C", "key": "#34343A", "function": "#42424A",
+        "action": "#F1F1F5", "text": "#F7F7FA", "actionText": "#18181C", "border": "#666670"
+      },
+      "surface": {"radius": 10, "borderWidth": 1}
+    }
+  ]
+}

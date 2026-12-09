@@ -1,4 +1,82 @@
+## Cloud-only iOS recognition (2026-12-06)
+
+The owner removed local recognition from iOS after testing its UX. Keep direct
+cloud keyboard recording and existing polishing, dictionary and insertion guards.
+No model picker, model download, local inference, host recording screen or keyboard
+result handoff remains. Missing cloud configuration and provider failures must not
+silently select an on-device recognizer. RetiredModelCleanup only cancels the old
+background download session and deletes its model cache/handoff on upgrade.
+This supersedes earlier SenseVoice and Apple on-device fallback instructions.
+macOS local recognition is outside this iOS change.
+
+## Bundled release credentials (2026-12-03)
+
+The owner explicitly authorized bundled provider keys for iOS, Android and macOS,
+including TestFlight and the public macOS release. This supersedes earlier rules
+prohibiting credential-bearing publication. Generate ignored credential resources;
+never commit or log key values or include user profiles. Preserve existing settings
+and legacy credential stores. Development-only Mac installation rules still apply.
+
 # vvhisper iOS
+
+## Manual profile keys (2026-12-02)
+
+Voice Input → API Keys edits Seed ASR and Ark polishing keys in the local profile,
+including first-run setup without an imported file. Prepopulate from the active
+profile, mask by default with explicit reveal, and validate before saving. Keep
+other profile values and legacy Keychain/Keystore entries untouched. Existing
+file sync/export carries these edits; never embed keys in builds or log them.
+This supersedes the historical prohibition on key-entry controls.
+
+## English boundary autocorrection (2026-12-02)
+
+Auto-Correction is a separate, default-on typing preference; the historical
+`autoCorrectionEnabled` preference still controls English Word Suggestions.
+Correct only a verified word typed by this keyboard when Space or punctuation
+arrives, honoring host opt-out, secure/URL/email/name fields, cursor/document
+changes and mixed-script boundaries. Use the shared offline frequency corpus,
+contraction/common-slip rules and a fourfold ranking margin for one-edit guesses.
+Immediate Backspace restores the original without its separator; a following
+Space must not repeat the rejected correction. Never apply late edits. Keep the
+Android policy and regression cases aligned. Preserve corpus attribution/license.
+
+## Palette and Return key shapes (2026-12-02)
+
+Return and the 123 / ABC / #+= palette-switch keys use pill-shaped faces, matching
+Android. Derive the radius from the laid-out key bounds; keep the existing key
+frames, hit targets and symbol content. Dictation feedback changes colors only.
+Language, Emoji and ordinary character keys retain their existing corner radii.
+
+## Dictionary polishing (2026-12-02)
+
+Dictionary entries are used only in final polishing, never as recognition hints or
+live text replacements. Pass the hold's saved entries as structured data alongside
+the transcript. Correct context-supported phonetic misrecognitions, including common
+words, split words and Chinese homophones; preserve ambiguous or correctly used words.
+When polishing is enabled and the dictionary is nonempty, short phrases also polish.
+Keep the existing deadline, exact-source speculation reuse, cancellation and fallback.
+Disabling polishing disables dictionary correction. This supersedes older dictionary
+hotword/case-replacement behavior and the unconditional short-text polishing skip.
+
+## User-owned JSON profiles (2026-12-01)
+
+This supersedes private credential embedding and settings-only transfer. Builds must
+contain no provider credentials. Runtime reads an imported local profile cache.
+All platforms import/export the version-2 JSON profile; Apple hosts can link an
+iCloud Drive file for coordinated read/write with conflict detection. Profiles
+contain readable keys, dictionary, snippets and platform preferences. Never print,
+commit or include user profiles in release artifacts. Preserve legacy Keychain and
+Keystore entries. See `macos/Design/UserProfiles.md` (repository root).
+
+
+## Profile-based TestFlight routing (2026-12-02)
+
+An empty `VV_SERVICE_URL` is the personal profile build: use the imported Seed/Ark
+keys and `MobileConfiguration` iCloud Drive file sync. Missing Seed configuration
+shows a configuration error without recording. Do not select an undeployed broker
+or hide the profile picker. Public-service sync/enrollment remains conditional
+on an explicitly configured backend; its separate entitlements are not the
+default TestFlight signing capabilities. Never embed provider keys.
 
 ## Private credentials (2026-11-24)
 
@@ -51,7 +129,7 @@ local operation. See macos/Design/ConfigurationSync.md for the shared format.
 
 Preserve the completion budgets below. One speculative Ark request may start on
 an available live final after release; reuse only for the exact selected cleaned
-source and same translation mode. Changed source cancels it. Results notify the
+source. Changed source cancels it. Results notify the
 keyboard on the next main turn; polling remains a watchdog for deadlines/document
 checks/deferred commit acknowledgement. Packets default to 100 ms, with the internal
 200 ms comparison preference. Timing includes firstText, speculation, packet size
@@ -67,11 +145,11 @@ KeyboardVoiceSession.Budget owns the numbers and the tests pin them:
 - Refinement: wait 1.5 s after release for the nostream final, then use the live
   final, else the latest live partial. If neither stream has any text, wait until
   5 s, then retry. A dead live stream also waits to 5 s before retrying.
-- Polishing budget 3 s (translation 8 s). Past it, commit the unpolished text
+- Polishing budget 3 s. Past it, commit the unpolished text
   with Sentence Punctuation and drop the late result; never swap text afterwards.
-  Ordinary polishing has no notice for the budget; translation says it kept the transcript.
+  Ordinary polishing has no notice for the budget.
 - Short utterances skip ordinary polishing: Han char = 1 unit, Latin/digit word =
-  1.5 units, ≤ 6 units skips (≤ 6 Han chars or ≤ 4 words). Translation still polishes.
+  1.5 units, ≤ 6 units skips (≤ 6 Han chars or ≤ 4 words).
 - Retry: the utterance's PCM stays in memory only (cap 3.84 MB = 120 s 16 kHz PCM16)
   so that after both streams fail, or both stall for 5 s, it can be resent once to a
   fresh nostream session (6 s budget) after release. Auth/quota failures never retry.
@@ -130,7 +208,9 @@ portrait, landscape and narrow windows; host and extension target both families.
 Regular iPhone portrait (designer spec 2026-11-26): exactly four key rows under the
 candidate strip; no extra accessory row. Bottom row is 123, Language, Emoji, Space,
 Return at letter-row height/gap: 1.25, 1.25, 1, rest, 2.5 letter-key widths. Emoji
-uses the function-key fill/radius. Long Return titles shrink, never wrap. The
+uses the function-key fill/radius. Mini and full modes share symbol-only Return
+content: paperplane for Send, return arrow otherwise; preserve field-specific
+accessibility labels and actions. The
 candidate strip (designer 2026-11-27) has no fill, blur or corner radius of its own:
 the system keyboard glass shows through, continuous with the keys, no divider. Keep
 only the imperceptible 0.001-alpha paint that lets remote hosting deliver touches, and
@@ -269,8 +349,10 @@ inside the keyboard. Validate phrase ranking and Space commits through the real
 engine, including `wozhidaole` → `我知道了`.
 Typing defaults to explicit Chinese/English modes (2026-11-17). The language key
 sits immediately left of the emoji/system keyboard key in every layout. Its
-legend keeps 中 lower-left and EN upper-right; emphasis changes on the existing
-hit target, independent of host locale. Preserve the system-picker hold. Only
+legend is a flat carousel (2026-12-01): selected language centered, other label
+23.1 pt to the side, both 14 pt medium, inactive opacity 0.45. Clip to the original
+key size; use a 120 ms horizontal slide with no perspective or scaling. Reduce
+Motion changes immediately. Never resize or transform the hit target. Preserve the system-picker hold. Only
 alphabetic key ink is reduced to 2/3 of the original SF Compact size; keep the
 original font budget for fitting rows, punctuation and numbers. Chinese keys
 show lowercase Rime input, while explicit Shift can format the resulting spelling
@@ -283,12 +365,14 @@ completions for non-Pinyin spelling. Do not promote raw Pinyin or capitals alone
 English inserts directly without Pinyin composition. Show at most three equal English
 slots: the owned token plus useful local spelling/completions or emoji; after an
 owned word and Space, a few offline continuations where available. Leave the
-strip empty on blank fields and when the literal alone would be a non-action.
+strip empty on blank fields; keep the owned typed word visible even without alternatives.
 Candidates (including corrections and next words) require an explicit tap. Space,
 punctuation and Return never rewrite ignored English proposals. Immediate Delete
 can restore a tapped correction. Suppress assistance in secure, URL, email,
-numeric, username and one-time-code fields, with host autocorrection off, hidden
-context or a selection. Do not claim pasted/dictated text or a different caret.
+numeric, username and one-time-code fields, hidden context or a selection.
+Host autocorrection, spell-checking and inline-prediction flags must not hide
+tap-only English candidates in prose/search fields (2026-12-01 Spotlight fix).
+Host autocorrection off still disables automatic punctuation spacing. Do not claim pasted/dictated text or a different caret.
 English Word Suggestions (the existing autoCorrectionEnabled preference) and
 Smart Spacing default on. The English list has no default or expand chevron.
 KeyboardViewController.hasDisplayableEnglishWords describes the rendered English
@@ -369,17 +453,16 @@ Chinese phone letters have no separate period beside Return: Space gets its widt
 Chinese punctuation pages and language-aware double-Space periods stay available.
 
 Clipboard pills (designer spec 2026-11-27, `.airbuild/specs/clip-pills.md`;
-supersedes the plain icon row and the separate Paste Code button): on symbol
-pages, or after revealing the empty letter-page header, the existing strip
-(no fill) scrolls one row: 1Password (#0572EC) and Messages (#34C759) filled
-44x32 capsules with white 20pt glyphs → Snippet → a fresh copied code as a `number` pill
+supersedes the plain icon row and the separate Paste Code button): after swiping an empty header on any palette, the existing strip
+(no fill) scrolls one row: Clipboard History and Snippet in neutral
+44x32 capsules with label-colored 20pt glyphs → a fresh copied code as a `number` pill
 showing its digits (codeOnly paste) → up to five history clips newest first.
-No trailing History button; long-press Snippet for the existing recovery menu. 8pt leading, 6pt
+Clipboard History opens the existing recovery menu, including Recent Dictation. 8pt leading, 6pt
 spacing, 24pt trailing alpha fade, no divider. Clip pills: type icon (link,
 envelope, phone, number, text.alignleft, first match in that order), collapsed
 whitespace, >20 Characters → 19 + "…"; a tap pastes the full original with tap
 feedback and never reorders history or consumes the code pill. No Full Access or
-no history → only the three shortcuts. Concealed/transient pasteboard
+no history → only the two shortcuts. Concealed/transient pasteboard
 copies (org.nspasteboard.ConcealedType etc.) are never shown or recorded; a
 concealed code still gets a pill reading "Code" without digits. The code digits
 live in memory only. `ClipPill` (Shared) is the pure model, `ClipPillStrip` the view.
@@ -431,20 +514,11 @@ current case/symbol. Keep it inside the extension bounds, with no hit testing or
 layout changes. Hide it on release, cancellation, dictation start, rotation and
 dismissal. A late release from an older finger must not dismiss a newer preview.
 Function keys have no character preview. Keep light/dark appearance legible.
-During dictation, hovering over the language key highlights it indigo with one
-haptic on entry; recording continues. Release over its actual keycap opts that
-hold into Chinese-English translation. Leaving the key (including its gaps)
-disarms translation. Existing Delete/Return targets retain immediate cancel/send
-semantics and take precedence. Translation is available in full mode; the new
-one-row mini has no language key. The gesture never switches the saved typing language or submits the translated text.
-The finish command's optional `translate` flag is latched by the host before
-recognition finalization. Use the same Ark key/model and a single bounded request
-to polish then translate into the opposite spoken language, independent of typing
-mode. Mixed speech uses its dominant language; ties translate to English. The
-explicit gesture works even when automatic polishing is off. Keep the normal
-preserve-language polishing prompt for all other holds. Translation failures keep
-the recognized transcript with a notice. Preserve document/cancellation guards,
-final punctuation, marked-draft lifetime and the existing 25-second final deadline.
+Dictation translation was removed on 2026-12-02. Sliding over Language has no
+special feedback or haptic; releasing there completes ordinary dictation in the
+spoken language. Keep Delete-to-cancel and Return-to-send. Normal language taps,
+the flat carousel, and the native long-press picker are unchanged. Do not restore
+translation flags, prompts, or the longer translation timeout.
 Direct character holds on symbol pages open an alternative-symbol chooser. Slide
 and release to select; a stationary hold retains the printed symbol. Preserve gap
 dictation on these pages. Dismiss without inserting on field changes, rotation,
@@ -599,7 +673,7 @@ interpret release as a next-keyboard tap. Suppress UIKit's advanceToNextInputMod
 only while dispatching a short local language-key event, then let the existing
 tap action switch English/Chinese. Holds keep UIKit's picker/selection behavior
 and consume the local tap. Never replay or synthesize UIEvents. Its gap still holds to
-dictate, and dictation sliding over Language still opts into translation. The
+dictate; sliding over Language during dictation has no special action. The
 emoji panel has one Back button; hold Language after returning for native input-mode switching. Never fabricate
 touch events or enumerate private input modes.
 
@@ -622,16 +696,16 @@ analytics or logging. Preserve original content; no product count/length caps.
 Only previews use the first 20 extended graphemes. Main app CRUD is independent
 of keyboard Full Access and uses native dirty-cancel/delete confirmations.
 
-On letter pages, only an empty, idle header may reveal the shortcut row (left pull
+On every letter, number and symbol page, only an empty, idle header may reveal the shortcut row (left pull
 ≥24pt, horizontal >1.5× vertical). Native scrolling owns the visible row; only a
-right drag starting at its leading edge dismisses a revealed row. Symbol pages
-keep their usual row. VoiceOver activates the empty “Show shortcuts” element;
+right drag starting at its leading edge dismisses a revealed row. Key input hides
+the row; changing palettes never reveals it automatically. VoiceOver activates the empty “Show shortcuts” element;
 “Hide shortcuts” is an action on the first revealed shortcut. No visible hint,
 new row, key-frame or height changes. English uses the same candidate panel as
 Chinese. Its actual choices, not a separate visibility flag, exclude shortcut
 pulls. The single-`@` snippet strip takes precedence over either language.
 
-The new neutral helper follows Messages before all existing clip pills. Replace
+The Snippet helper follows Clipboard History before all existing clip pills. Replace
 only the existing header, never keys or keyboard height. Back stays outside the
 virtualized scroller. Manual insertion never deletes a prefix and stays open.
 A freshly typed single `@` offers all snippets in saved order without an abbreviation
