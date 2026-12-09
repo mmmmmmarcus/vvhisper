@@ -24,7 +24,7 @@ abstract class Dictation {
     abstract void cancel();
 
     static Dictation start(Context context, String seedKey, String language, Listener listener) {
-        if (!seedKey.isEmpty()) return new SeedSession(seedKey, listener, context.getSharedPreferences("keyboard", 0).getInt("dictationAudioPacketMilliseconds", 100));
+        if (!seedKey.isEmpty()) return new SeedSession(context, seedKey, listener, context.getSharedPreferences("keyboard", 0).getInt("dictationAudioPacketMilliseconds", 100));
         if (!SpeechRecognizer.isRecognitionAvailable(context))
             throw new IllegalStateException("Set up Android speech recognition or add a Seed key");
         SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(context);

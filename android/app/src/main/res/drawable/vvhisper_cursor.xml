@@ -1,0 +1,11 @@
+<!-- Exact foreground path from macos/vvhisper.icon/Assets/Voice Balloon.svg, also used by iOS. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.0703125" android:scaleY="0.0703125">
+        <clip-path android:pathData="M0,0H1024V1024H0Z"/>
+        <group android:translateX="64" android:translateY="192" android:scaleX="4" android:scaleY="4">
+            <path android:fillColor="#FFD29A" android:pathData="M144.5 0C188.407 2.06165e-06 224 35.5934 224 79.5C224 123.407 188.407 159 144.5 159H138C129.163 159 122 166.163 122 175V425C122 430.523 117.523 435 112 435C106.477 435 102 430.523 102 425V175C102 166.163 94.8366 159 86 159H79.5C35.5934 159 0 123.407 0 79.5C0 35.5934 35.5934 0 79.5 0H144.5Z"/>
+        </group>
+    </group>
+</vector>

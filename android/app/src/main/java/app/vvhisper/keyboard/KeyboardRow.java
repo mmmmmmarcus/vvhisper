@@ -17,6 +17,18 @@ final class KeyboardRow extends LinearLayout {
         int count = getChildCount();
         for (int i = 0; i < count; i++)
             weight += ((LayoutParams) getChildAt(i).getLayoutParams()).weight;
+        android.view.View fixedReturn=null;
+        if (width/getResources().getDisplayMetrics().density < 600) {
+            for(int i=0;i<count;i++) {
+                android.view.View child=getChildAt(i);
+                LayoutParams lp=(LayoutParams)child.getLayoutParams();
+                if(child.getContentDescription()!=null && child.getContentDescription().toString().startsWith("Enter, ") && lp.weight==2.5f) {
+                    // iOS measures 2.5 visible letter faces, not 2.5 slots including gutters.
+                    lp.width=Math.max(0,Math.round((width/10f-lp.leftMargin-lp.rightMargin)*2.5f));
+                    remaining-=lp.width+lp.leftMargin+lp.rightMargin; weight-=lp.weight; fixedReturn=child;
+                }
+            }
+        }
         // The staggered home row has a half-key inset measured across the full board.
         int start = 0, end = count;
         if (count > 2
@@ -38,6 +50,7 @@ final class KeyboardRow extends LinearLayout {
             end--;
         }
         for (int i = start; i < end && weight > 0; i++) {
+            if(getChildAt(i)==fixedReturn) continue;
             LayoutParams lp = (LayoutParams) getChildAt(i).getLayoutParams();
             int slot = i == end - 1 ? remaining : (int) (remaining * lp.weight / weight);
             lp.width = Math.max(0, slot - lp.leftMargin - lp.rightMargin);

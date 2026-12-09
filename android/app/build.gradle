@@ -6,6 +6,7 @@ tasks.register('prepareDictionaries', Exec) {
     inputs.files(fileTree(rime) {
         include 'cn_dicts/*.dict.yaml', 'EnglishWords.txt', '*LICENSE.txt', 'dictionary-provenance.json'
     })
+    inputs.file('../../ios/Shared/EmojiKeywords.json')
     inputs.file('../scripts/dictionary.py')
     outputs.dir(dictionaries)
     commandLine 'python3', '../scripts/dictionary.py', rime, dictionaries.get().asFile
@@ -13,21 +14,41 @@ tasks.register('prepareDictionaries', Exec) {
 
 def emojiAssets = layout.buildDirectory.dir('generated/emoji')
 tasks.register('prepareEmoji', Copy) {
-    from('../../ios/Shared') { include 'EmojiCatalog.json', 'Unicode-Emoji-LICENSE.txt' }
+    from('../../ios/Shared') { include 'KeyboardSkins.json', 'EmojiCatalog.json', 'Unicode-Emoji-LICENSE.txt', 'EmojiKeywords-Provenance.json', 'EnglishFrequencies*' }
     into emojiAssets
 }
 
-def privateCredentials = layout.buildDirectory.dir('generated/privateCredentials')
-tasks.register('preparePrivateCredentials', Exec) {
-    // Always resolve current credentials; never retain stale keys after a failed refresh.
-    commandLine 'python3', '../../macos/scripts/prepare-private-credentials.py',
-        '--output', privateCredentials.get().file('credentials.json').asFile
+tasks.register('prepareRimeNative', Exec) {
+    inputs.files('../scripts/prepare-rime.py', '../scripts/rime-sources.json')
+    // The fetcher validates pinned archives and writes one checksum stamp per dependency.
+    // Avoid hashing the entire Boost source tree after every preparation run.
+    outputs.files(new groovy.json.JsonSlurper().parse(file('../scripts/rime-sources.json')).keySet().collect {
+        file("../build/rime-sources/${it}/.vvhisper-sha256")
+    })
+    commandLine 'python3', '../scripts/prepare-rime.py'
+}
+def rimeAssets = layout.buildDirectory.dir('generated/rime')
+tasks.register('prepareRimeAssets', Exec) {
+    dependsOn 'prepareRimeNative'
+    inputs.dir(rime)
+    inputs.files(fileTree('../../ios/scripts') { include '*rime*', '*typo*' })
+    inputs.file('../scripts/prepare-rime-assets.py')
+    outputs.dir(rimeAssets)
+    commandLine 'python3', '../scripts/prepare-rime-assets.py', rimeAssets.get().asFile
+}
+
+def bundledCredentials = layout.buildDirectory.dir('generated/credentials')
+tasks.register('prepareCredentials', Exec) {
+    outputs.upToDateWhen { false }
+    commandLine 'python3', '../../macos/scripts/prepare-private-credentials.py', '--output', bundledCredentials.get().file('credentials.json').asFile
 }
 
 android {
     testOptions { unitTests.includeAndroidResources = true }
     namespace 'app.vvhisper.keyboard'
     compileSdk 35
+    ndkVersion '27.0.12077973'
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -35,17 +56,21 @@ android {
     defaultConfig {
         applicationId 'app.vvhisper.keyboard'
         minSdk 29
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
         targetSdk 35
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 10
+        versionName '0.1.8'
     }
-    sourceSets.main.assets.srcDir(privateCredentials)
+    sourceSets.main.assets.srcDir(bundledCredentials)
     sourceSets.main.assets.srcDir(dictionaries)
     sourceSets.main.assets.srcDir(emojiAssets)
+    sourceSets.main.assets.srcDir(rimeAssets)
 }
-tasks.named('preBuild').configure { dependsOn 'prepareDictionaries', 'prepareEmoji', 'preparePrivateCredentials' }
+tasks.named('preBuild').configure { dependsOn 'prepareCredentials', 'prepareDictionaries', 'prepareEmoji', 'prepareRimeNative', 'prepareRimeAssets' }
 dependencies {
+    implementation 'com.google.android.material:material:1.14.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'androidx.test:core:1.6.1' 
@@ -55,3 +80,10 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'androidx.autofill:autofill:1.1.0'
 }
+
+tasks.configureEach { if (name.startsWith('configureCMake')) dependsOn 'prepareRimeNative' }
+
+tasks.register('validateKeyboardSkins', Exec) {
+    commandLine 'python3', '../../ios/scripts/keyboard-skins.py'
+}
+tasks.named('preBuild').configure { dependsOn 'validateKeyboardSkins' }

@@ -16,10 +16,10 @@ final class SeedSession extends Dictation {
     private long lastLevel;
     private volatile boolean closed, stopping;
 
-    SeedSession(String key, Listener listener, int packetMilliseconds) {
+    SeedSession(android.content.Context context, String key, Listener listener, int packetMilliseconds) {
         packet = packetMilliseconds == 200 ? 6400 : 3200;
         this.listener = listener;
-        streams = new SeedStreams(CLIENT, key, listener);
+        streams = new SeedStreams(CLIENT, key, listener, null);
         new Thread(this::capture, "vvhisper-seed").start();
     }
 
@@ -48,7 +48,7 @@ final class SeedSession extends Dictation {
                 if (now - lastLevel >= 50) {
                     double sum = 0;
                     for (int i = used; i + 1 < used + n; i += 2) { double sample = (short) ((data[i] & 255) | (data[i + 1] << 8)) / 32768.0; sum += sample * sample; }
-                    listener.level((float) Math.min(1, Math.sqrt(sum / Math.max(1, n / 2)) * 8)); lastLevel = now;
+                    listener.level(VoiceLevel.fromRms(Math.sqrt(sum / Math.max(1, n / 2)))); lastLevel = now;
                 }
                 used += n;
                 if (used == packet) {

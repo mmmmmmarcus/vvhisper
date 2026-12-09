@@ -1,4 +1,5 @@
 """Build an indexed, offline candidate table from the shared iOS dictionary sources."""
+import json
 import shutil
 import sqlite3
 import sys
@@ -34,6 +35,10 @@ def entries(path):
 for name in ['8105', 'base', 'ext', 'tencent', 'vvhisper_design']:
     db.executemany('INSERT OR IGNORE INTO words VALUES (?,?,?)',
                    entries(source / 'cn_dicts' / (name + '.dict.yaml')))
+keywords = json.loads((source.parents[2] / 'Shared' / 'EmojiKeywords.json').read_text())
+db.execute('CREATE TABLE emoji(keyword TEXT, rank INTEGER, glyph TEXT, PRIMARY KEY(keyword, rank)) WITHOUT ROWID')
+db.executemany('INSERT INTO emoji VALUES (?,?,?)',
+               ((word, rank, glyph) for word, glyphs in keywords.items() for rank, glyph in enumerate(glyphs[:3])))
 db.commit()
 db.close()
 for name in ['RimeIce-LICENSE.txt', 'VvhisperLexicon-LICENSE.txt', 'dictionary-provenance.json', 'EnglishWords.txt']:

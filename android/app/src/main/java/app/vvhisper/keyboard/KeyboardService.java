@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.*;
 import android.graphics.Typeface;
+import android.graphics.Color;
 import android.graphics.drawable.*;
 import android.inputmethodservice.InputMethodService;
 import android.os.*;
@@ -12,6 +13,9 @@ import android.text.InputType;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
+
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -21,7 +25,15 @@ public final class KeyboardService extends InputMethodService {
     private final Candidates dictionary = new Candidates();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private KeyboardBoard board;
-    private LinearLayout strip, row;
+    private LinearLayout row;
+    private ShortcutStrip strip;
+    // The empty-shortcuts hint is a notice, not a destination: it leaves by itself.
+    private final Runnable emptyHintDismiss = this::dismissEmptyHint;
+    private void dismissEmptyHint() {
+        if (!shortcutsRevealed || strip == null) return;
+        if (strip.isUserDragging()) { main.postDelayed(emptyHintDismiss, 3000); return; }
+        shortcutsRevealed = false; refreshStrip();
+    }
     private FrameLayout floatingFrame;
     private AlphabetKeys alphabet;
     private View letterDelete, compactDelete;
@@ -42,8 +54,11 @@ public final class KeyboardService extends InputMethodService {
     private boolean emoji, numericPage;
     private String englishWord = "";
     private long lastShift, voiceId;
+    private KeyboardSkin skin = KeyboardSkin.NATIVE;
+    private boolean skinNight;
     private int surface, keyColor, special, ink;
     private String displaced = "";
+    private long pinyinRevision;
     private String spelling = "", notice = "", preview = "", deleted = "";
     private List<String> choices = Collections.emptyList();
     private int autofillGeneration;
@@ -53,19 +68,55 @@ public final class KeyboardService extends InputMethodService {
     private DictationPolishPipeline polishPipeline = new DictationPolishPipeline();
     private DictationLatency dictationTiming;
     private String liveFinalCandidate = "";
+    private java.util.List<String> voiceDictionary = java.util.List.of();
     private boolean voiceReleased, speculativeAttempted, polishEnabled;
-    private boolean sendAfter, translateAfter, shortcutsExpanded;
+    private boolean sendAfter;
     private View languageKey;
+    private Keycap dictationTarget;
+    private KeyGesture activeGesture;
+    private void clearDictationTarget() {
+        if (dictationTarget != null) dictationTarget.setDictationTarget(0);
+        dictationTarget = null;
+    }
+    private void highlightDictationTarget(View target, boolean cancel) {
+        clearDictationTarget();
+        if (target instanceof Keycap cap) { dictationTarget=cap; cap.setDictationTarget(cancel?0xffc62828:0xff1976d2); }
+    }
+    private boolean animateLanguage;
     private long lastSpace;
     private String spaceBefore = "", spaceAfter = "";
     private long copiedCodeAt;
     private String copiedCode = "";
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
     private ClipboardHistory clipboardHistory;
+    private Snippets snippets;
+    private String codeSource;
+    private boolean snippetsOpen;
+    private boolean shortcutsRevealed, inputActive;
+    private String rawToken = "";
+    private Destination rawDestination;
+    private List<Snippets.Entry> snippetList = Collections.emptyList();
+
+    private record Destination(InputConnection owner, String text, int start, int end, int offset) {}
+    private Destination destination() { return destination(false); }
+    private Destination destination(boolean allowComposing) {
+        InputConnection owner = editor();
+        if (owner == null || secure || voice != null || pending != null || !allowComposing && !spelling.isEmpty()) return null;
+        ExtractedText value = owner.getExtractedText(new ExtractedTextRequest(), 0);
+        if (value == null || value.text == null || value.partialStartOffset >= 0
+                || value.selectionStart < 0 || value.selectionEnd < 0) return null;
+        return new Destination(owner, value.text.toString(), value.selectionStart, value.selectionEnd, value.startOffset);
+    }
+    private void clearRaw() { rawToken = ""; rawDestination = null; }
+    private void loadSnippets() {
+        try { snippetList = snippets.list(); }
+        catch (IllegalStateException e) { snippetList = Collections.emptyList(); message(e.getMessage()); }
+    }
     private InputConnection emojiOwner;
     private String emojiBefore = "", emojiAfter = "";
-    private float voiceLevel;
+    private float voiceLevel, voiceInputLevel;
     private long lastMeter;
+    private Destination typedDestination, correctionDestination;
     private String typedEnglish = "", correctionOriginal = "", correctionResult = "", correctionAfter = "";
     private int restorePosition = -1, selectionStart = -1, selectionEnd = -1;
     private String restoreBefore = "", restoreAfter = "";
@@ -81,6 +132,11 @@ public final class KeyboardService extends InputMethodService {
                 notice = "";
                 refreshStrip();
             };
+
+    private boolean isSelectedKeyboard() {
+        String selected=android.provider.Settings.Secure.getString(getContentResolver(),android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+        return selected!=null && new ComponentName(this,KeyboardService.class).equals(ComponentName.unflattenFromString(selected));
+    }
 
     private SharedPreferences prefs() {
         return getSharedPreferences("keyboard", 0);
@@ -98,17 +154,18 @@ public final class KeyboardService extends InputMethodService {
     public void onCreate() {
         super.onCreate();
         clipboardHistory = new ClipboardHistory(this);
+        snippets = new Snippets(this);
         clipListener = () -> {
-            copiedCode = "";
-            if (!isInputViewShown() || secure) return;
+            copiedCode = ""; codeSource = null;
+            if (!isSelectedKeyboard() || inputActive && secure) return;
             ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
             String copied = ClipboardHistory.textFrom(clip);
             clipboardHistory.record(copied);
             if (copied != null) {
                 String code = CopiedCode.extract(copied);
-                if (code != null) { copiedCode = code; copiedCodeAt = SystemClock.uptimeMillis(); }
+                if (code != null) { copiedCode = code; codeSource = copied; copiedCodeAt = SystemClock.uptimeMillis(); }
             }
-            refreshStrip();
+            if (isInputViewShown()) refreshStrip();
             main.postDelayed(() -> { if (SystemClock.uptimeMillis() - copiedCodeAt >= 120000) { copiedCode = ""; refreshStrip(); } }, 120000);
         };
         getSystemService(ClipboardManager.class).addPrimaryClipChangedListener(clipListener);
@@ -187,9 +244,12 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
-        if (board != null) board.clearPreview();
+        inputActive=true;
+        if (board != null) { board.clearPreview(); board.cancelModeGesture(); }
+        shortcutsRevealed = false; snippetsOpen = false; clearRaw(); snippetList = Collections.emptyList();
         closeVoice();
         clearAutofill();
+        dictionary.resetPinyin();
         spelling = "";
         choices = Collections.emptyList();
         deleted = "";
@@ -216,7 +276,7 @@ public final class KeyboardService extends InputMethodService {
         chinese = prefs().getBoolean("chinese", Locale.getDefault().getLanguage().equals("zh"));
         mini = prefs().getBoolean("mini", false);
         caps = symbols = more = emoji = numericPage = false;
-        shortcutsExpanded = false; lastSpace = 0; typedEnglish = correctionOriginal = correctionResult = "";
+        lastSpace = 0; typedEnglish = correctionOriginal = correctionResult = ""; typedDestination = correctionDestination = null;
         englishWord = "";
         shifted =
                 !plainLatin
@@ -228,24 +288,30 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        if (!secure) loadSnippets();
+        if (!secure && isSelectedKeyboard()) clipboardHistory.record(ClipboardHistory.textFrom(getSystemService(ClipboardManager.class).getPrimaryClip()));
         render();
     }
 
     @Override
     public void onFinishInputView(boolean finishing) {
-        if (board != null) board.clearPreview();
+        typedEnglish=correctionResult="";typedDestination=correctionDestination=null;
+        clearDictationTarget();
+        if (board != null) { board.clearPreview(); board.cancelModeGesture(); }
         if (alphabet != null) alphabet.setCompact(mini, false);
         cancelVoice(false);
         clearAutofill();
         finishSpelling(false);
         deleted = "";
         main.removeCallbacks(clearNotice);
+        shortcutsRevealed = false; snippetsOpen = false; clearRaw(); snippetList = Collections.emptyList();
         super.onFinishInputView(finishing);
     }
 
     @Override
     public void onFinishInput() {
-        if (board != null) board.clearPreview();
+        inputActive=false;
+        if (board != null) { board.clearPreview(); board.cancelModeGesture(); }
         cancelVoice(false);
         finishSpelling(false);
         super.onFinishInput();
@@ -267,11 +333,17 @@ public final class KeyboardService extends InputMethodService {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
         selectionStart = ns;
         selectionEnd = ne;
+        Destination observed = destination();
+        if(typedDestination!=null && !typedDestination.equals(observed)) {typedEnglish="";typedDestination=null;}
+        if(correctionDestination!=null && !correctionDestination.equals(observed)) {correctionResult="";correctionDestination=null;}
+
         if (!deleted.isEmpty() && (ns != restorePosition || ne != ns)) deleted = "";
         if (pending != null) {
             if (cs < 0 || ns != ne || ne != ce || !pending.owns(editor())) cancelVoice(true);
             return;
         }
+        if (rawDestination != null && !rawDestination.equals(destination())) { clearRaw(); refreshStrip(); }
+        else if (snippetsOpen || symbols) refreshStrip();
         if (os == ns && oe == ne) return;
         String prefix = englishPrefix();
         if (!englishWord.equals(prefix)) {
@@ -281,6 +353,7 @@ public final class KeyboardService extends InputMethodService {
         if ((voice != null || !spelling.isEmpty()) && (cs < 0 || ns != ce || ne != ce)) {
             cancelVoice(true);
             if (editor() != null) editor().finishComposingText();
+            dictionary.resetPinyin();
             spelling = "";
             choices = Collections.emptyList();
             expanded = false;
@@ -336,6 +409,8 @@ public final class KeyboardService extends InputMethodService {
 
     private void render() {
         if (board == null) return;
+        board.cancelModeGesture();
+        board.setCompactMode(mini);
         renderKeys();
         if (floating()) addFloatingNavigation();
     }
@@ -344,7 +419,7 @@ public final class KeyboardService extends InputMethodService {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         board.addView(nav, -1, dp(44));
-        TextView hide = tile("⌄", "Hide keyboard", 24);
+        TextView hide = new Keycap(this,"",R.drawable.hide_keyboard,"",ink,14,false); hide.setContentDescription("Hide keyboard");
         hide.setOnClickListener(v -> requestHideSelf(0));
         nav.addView(hide, dp(52), -1);
         FrameLayout grip = new FrameLayout(this);
@@ -445,19 +520,26 @@ public final class KeyboardService extends InputMethodService {
                                                     + android.graphics.Color.blue(low))
                                             / 2);
         }
+        skinNight = dark;
+        skin = KeyboardSkin.find(this, prefs().getString("skinID", "native"));
+        if (android.provider.Settings.Secure.getInt(getContentResolver(), "high_text_contrast_enabled", 0) == 1) skin = KeyboardSkin.NATIVE;
+        surface = skin.color(dark, "background", surface);
+        keyColor = skin.color(dark, "key", keyColor);
+        special = skin.color(dark, "function", special);
+        ink = skin.color(dark, "text", ink);
+        clearDictationTarget();
         board.removeAllViews();
         alphabet = null;
         expandedPanel = null;
         deleteKey = returnKey = languageKey = null;
-        GradientDrawable backdrop = new GradientDrawable();
-        backdrop.setColor(surface);
+        GradientDrawable backdrop = new SkinFinishDrawable.Background(skin, skinNight, getResources().getDisplayMetrics().density, surface);
         backdrop.setCornerRadius(floating() ? dp(20) : 0);
         board.setBackground(backdrop);
         board.setClipToOutline(floating());
         board.setElevation(floating() ? dp(4) : 0);
         board.setPadding(dp(floating() ? 6 : 2), 0, dp(floating() ? 6 : 2), 0);
         reserveNavigationSpace(board.getRootWindowInsets());
-        strip = new LinearLayout(this);
+        strip = new ShortcutStrip(this);
         strip.setGravity(Gravity.CENTER_VERTICAL);
         board.addView(strip, -1, dp(48));
         refreshStrip();
@@ -500,8 +582,9 @@ public final class KeyboardService extends InputMethodService {
                 if (editor() == emojiOwner && emojiBefore.equals(contextText(true)) && emojiAfter.equals(contextText(false))) {
                     editor().commitText(glyph, 1); KeyFeedback.play(board, HapticFeedbackConstants.KEYBOARD_TAP);
                 }
-            }, () -> { emoji = false; render(); }, this::erase);
-            board.addView(panel, -1, dp(250)); return;
+            }, () -> { emoji = false; render(); });
+            board.addView(panel, -1, strip.getLayoutParams().height + keyRowsHeight(4));
+            return;
         } else if (symbols) {
             newRow();
             chars(more ? "~`|•√π÷×§∆" : "1234567890");
@@ -534,9 +617,10 @@ public final class KeyboardService extends InputMethodService {
         function(
                 symbols || emoji ? "ABC" : "?123",
                 "Letters or symbols",
-                1.5f,
+                1.25f,
                 () -> {
                     finishSpelling(true);
+                    snippetsOpen = false;
                     symbols = !emoji && !symbols;
                     emoji = false;
                     render();
@@ -544,8 +628,9 @@ public final class KeyboardService extends InputMethodService {
         if (symbols || plainLatin) {
             character(symbols && more ? "<" : zh() ? "，" : ",");
         } else {
-            function(zh() ? "中" : "EN", "Switch typing language", 1f, this::switchLanguage);
+            function("", "Switch typing language", 1.25f, this::switchLanguage);
             languageKey = row.getChildAt(row.getChildCount() - 1);
+            ((Keycap)languageKey).setLanguage(zh(),animateLanguage); animateLanguage=false;
         }
         if (symbols)
             function(
@@ -570,8 +655,8 @@ public final class KeyboardService extends InputMethodService {
             function("", "Space", 2f, this::space);
             spacer(2);
             function("", "Space", 2f, this::space);
-        } else function(zh() ? "简体拼音" : "", "Space", plainLatin ? 5f : 4f, this::space);
-        character(symbols && more ? ">" : zh() ? "。" : ".");
+        } else function("", "Space", plainLatin ? 4.25f : zh() && !symbols ? 4f : symbols ? 3.25f : 3f, this::space);
+        if (symbols || !zh() || plainLatin) character(symbols && more ? ">" : zh() ? "。" : ".");
         actionKey();
 
     }
@@ -599,11 +684,12 @@ public final class KeyboardService extends InputMethodService {
         cancelVoice(false); finishSpelling(true);
         emoji = numericPage = symbols = false;
         mini = compact; prefs().edit().putBoolean("mini", mini).apply();
+        board.animate().cancel(); render();
         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            android.transition.AutoTransition transition = new android.transition.AutoTransition();
-            transition.setDuration(220); android.transition.TransitionManager.beginDelayedTransition(board, transition);
-        }
-        render();
+            board.setAlpha(.65f); board.setTranslationY(dp(compact?6:-6));
+            board.animate().alpha(1).translationY(0).setDuration(160)
+                    .setInterpolator(new android.view.animation.PathInterpolator(.23f,1f,.32f,1f)).start();
+        } else { board.setAlpha(1); board.setTranslationY(0); }
     }
 
     private void renderNumericPage() {
@@ -689,9 +775,10 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void switchLanguage() {
+        typedEnglish=correctionResult="";typedDestination=correctionDestination=null;
         englishWord = "";
         finishSpelling(true);
-        chinese = !chinese;
+        chinese = !chinese; animateLanguage=true;
         prefs().edit().putBoolean("chinese", chinese).apply();
         shifted = caps = false;
         render();
@@ -699,13 +786,13 @@ public final class KeyboardService extends InputMethodService {
 
     private void newRow() {
         row = new KeyboardRow(this);
-        float pitch = floating() ? 48 : 58.98f;
         int n = board.getChildCount() - 1;
-        board.addView(
-                row,
-                -1,
-                (int) ((n + 1) * pitch * getResources().getDisplayMetrics().density)
-                        - (int) (n * pitch * getResources().getDisplayMetrics().density));
+        board.addView(row, -1, keyRowsHeight(n + 1) - keyRowsHeight(n));
+    }
+
+    private int keyRowsHeight(int rows) {
+        float pitch = floating() ? 48 : 58.98f;
+        return (int) (rows * pitch * getResources().getDisplayMetrics().density);
     }
 
     private void spacer(float w) {
@@ -756,10 +843,21 @@ public final class KeyboardService extends InputMethodService {
                 addKey(
                         actionLabel(),
                         "Enter, " + actionLabel(),
-                        1.5f,
-                        special,
+                        2.5f,
+                        actionLabel().equals("↵") ? special : actionFill(),
                         this::enter,
                         "action");
+    }
+
+    private int actionFill() {
+        boolean dark=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        return skin.color(dark, "action", dark ? Color.WHITE : Color.BLACK);
+    }
+
+    private boolean actionIsSend() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        return info != null && (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
+                && (info.imeOptions & EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEND;
     }
 
     private String actionLabel() {
@@ -805,27 +903,34 @@ public final class KeyboardService extends InputMethodService {
                     case "Enter, ↵" -> R.drawable.enter_key;
                     case "Enter, Search" -> R.drawable.search_key;
                     case "Emoji" -> R.drawable.face;
+                    case "Full keyboard" -> R.drawable.open_fullscreen;
                     case "Hold to dictate" -> R.drawable.mic;
                     default -> 0;
                 };
-        int index =
-                kind.equals("letter") ? "qwertyuiop".indexOf(label.toLowerCase(Locale.ROOT)) : -1;
-        String hint = index >= 0 ? String.valueOf((index + 1) % 10) : "";
-        int size = kind.equals("letter") || kind.equals("symbol") ? (floating() ? 24 : 27) : 16;
-        if (desc.equals("Letters or symbols")) size = 18;
-        TextView key = new Keycap(this, label, icon, hint, ink, size, kind.equals("letter") || kind.equals("symbol"));
+        if (kind.equals("action")) icon = actionIsSend() ? R.drawable.send_key : R.drawable.enter_key;
+        int size = kind.equals("letter") || kind.equals("symbol") ? 21 : 14;
+        if (desc.equals("Letters or symbols")) size = 15;
+        TextView key = new Keycap(this, label, icon, "", kind.equals("action") && (!label.equals("↵") || skin.emphasizeReturn(skinNight)) ? skin.color(skinNight, "actionText", skinNight ? Color.BLACK : Color.WHITE) : ink, size, kind.equals("letter") || kind.equals("symbol"));
         key.setContentDescription(desc);
         key.setFocusable(true);
-        GradientDrawable shape = new GradientDrawable();
+        GradientDrawable shape = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
         shape.setColor(color);
-        shape.setCornerRadius(
-                dp(kind.equals("action") || desc.equals("Letters or symbols") ? 28 : 7));
+        float radius=dp(kind.equals("action") || desc.equals("Letters or symbols") ? 28 : 7);
+        if (skin.custom()) {
+            radius = dp(kind.equals("action") || desc.equals("Letters or symbols") ? skin.pillRadius : skin.radius(skinNight));
+            shape.setStroke(dp(skin.borderWidth), skin.color(skinNight, "border", Color.TRANSPARENT));
+        }
+        shape.setCornerRadius(radius);
+        ((Keycap)key).setFaceRadius(radius);
+        String paintRole = kind.equals("action") && (!label.equals("↵") || skin.emphasizeReturn(skinNight)) ? "action" : kind.equals("letter") || kind.equals("symbol") || label.isBlank() ? "key" : "function";
+        ((Keycap)key).setSkinFace(skin, skinNight, paintRole, shape, color);
         key.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), shape, null));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, w);
         p.setMargins(dp(3), dp(floating() ? 4.5f : 6), dp(3), dp(floating() ? 4.5f : 6));
         row.addView(key, p);
         key.setOnClickListener(
                 v -> {
+                    if (shortcutsRevealed) { shortcutsRevealed = false; refreshStrip(); }
                     if (voice != null || pending != null) cancelVoice(true);
                     click.run();
                 });
@@ -846,29 +951,65 @@ public final class KeyboardService extends InputMethodService {
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        typedEnglish=correctionResult="";typedDestination=correctionDestination=null;
         // Hardware typing/deletion must invalidate polish before the host edits.
         if (pending != null && !KeyEvent.isModifierKey(keyCode)) cancelVoice(true);
         return super.onKeyDown(keyCode, event);
     }
 
     private void type(String label, boolean letter) {
+        shortcutsRevealed = false; refreshStrip();
         if (pending != null) cancelVoice(true);
         if (editor() == null) return;
-        deleted = ""; lastSpace = 0; correctionResult = "";
-        if (!zh() && letter && !plainLatin) {
-            if (!contextEndsWith(typedEnglish)) typedEnglish = "";
-            typedEnglish += label;
-        } else if (!letter) correctEnglishBoundary("");
-        if (shortcutsExpanded) { shortcutsExpanded = false; refreshStrip(); }
+        deleted = ""; lastSpace = 0; correctionResult = ""; correctionDestination=null;
+        if (label.equals("＿") && !rawToken.isEmpty()) label = "_";
+        boolean marker = label.equals("@") || label.equals("＠");
+        if (!secure && (marker || !rawToken.isEmpty())) {
+            Destination before = destination();
+            if (before == null || !before.equals(rawDestination)) clearRaw();
+            if (before != null && before.start == before.end &&
+                    (marker || !rawToken.isEmpty() && label.matches("[A-Za-z0-9_.+\\-]"))) {
+                String literal = marker ? "@" : label;
+                if (!before.owner.commitText(literal, 1)) { clearRaw(); return; }
+                int i = before.start;
+                if (i < 0 || i > before.text.length()) { clearRaw(); return; }
+                rawToken += literal;
+                rawDestination = new Destination(before.owner,
+                        before.text.substring(0,i) + literal + before.text.substring(i),
+                        i + literal.length(), i + literal.length(), before.offset);
+                if (marker) loadSnippets();
+                typedEnglish = "";
+                if (marker && symbols) { symbols = more = false; shifted = caps = false; render(); }
+                else refreshStrip();
+                return;
+            }
+            clearRaw();
+        }
+        Destination beforeTyping=destination();
+        boolean trackEnglish=letter && !zh() && proseCorrectionAllowed() && beforeTyping!=null
+                && beforeTyping.start==beforeTyping.end && beforeTyping.start>=0 && beforeTyping.start<=beforeTyping.text.length();
+        if(trackEnglish) {
+            if(!beforeTyping.equals(typedDestination))typedEnglish="";
+            String prefix=beforeTyping.text.substring(0,beforeTyping.start), after=beforeTyping.text.substring(beforeTyping.end);
+            if(typedEnglish.isEmpty() && (!prefix.isEmpty() && !Character.isWhitespace(prefix.charAt(prefix.length()-1)) && "(\"'".indexOf(prefix.charAt(prefix.length()-1))<0
+                    || !after.isEmpty() && !Character.isWhitespace(after.charAt(0))))trackEnglish=false;
+        }
         if (letter && zh() && !shifted && !caps) {
-            if (spelling.length() >= 48) finishSpelling(true);
+            if (spelling.length() >= 64) finishSpelling(true);
             spelling += label;
             compose();
         } else {
             finishSpelling(true);
             String insertion = label;
             if (!zh() && !plainLatin && prefs().getBoolean("smartSpacing", true) && ",!?;:".contains(label)) insertion += " ";
-            editor().commitText(insertion, 1);
+            if(letter || !correctEnglishBoundary(insertion)) {
+                boolean committed=editor().commitText(insertion, 1);
+                if(trackEnglish && committed) {
+                    typedEnglish+=label;
+                    typedDestination=new Destination(beforeTyping.owner,beforeTyping.text.substring(0,beforeTyping.start)+insertion+beforeTyping.text.substring(beforeTyping.end),beforeTyping.start+insertion.length(),beforeTyping.start+insertion.length(),beforeTyping.offset);
+                    if(typedEnglish.length()>32){typedEnglish="";typedDestination=null;}
+                } else if(letter) {typedEnglish="";typedDestination=null;}
+            }
         }
         if (symbols && label.codePoints().allMatch(c -> {
             int t = Character.getType(c); return t >= Character.DASH_PUNCTUATION && t <= Character.OTHER_PUNCTUATION || t == Character.INITIAL_QUOTE_PUNCTUATION || t == Character.FINAL_QUOTE_PUNCTUATION;
@@ -880,29 +1021,62 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void compose() {
+        ++pinyinRevision;
         if (editor() == null) return;
-        editor().setComposingText(spelling, 1);
         choices = spelling.isEmpty() ? Collections.emptyList() : dictionary.lookup(spelling);
+        editor().setComposingText(dictionary.preedit(spelling), 1);
         if (!spelling.isEmpty() && prefs().getBoolean("mixedTyping", false) && !choices.contains(spelling)) {
             choices = new ArrayList<>(choices); choices.add(spelling);
+        }
+        if (!spelling.isEmpty()) {
+            List<String> queries = new ArrayList<>();
+            queries.add(spelling);
+            queries.addAll(choices.subList(0, Math.min(5, choices.size())));
+            List<String> glyphs = dictionary.emojiSuggestions(queries);
+            if (!glyphs.isEmpty()) {
+                choices = new ArrayList<>(choices);
+                if (choices.isEmpty()) choices.add(spelling);
+                choices.addAll(1, glyphs);
+            }
         }
         refreshStrip();
     }
 
     private void finishSpelling(boolean first) {
         if (spelling.isEmpty()) return;
-        String text = first && !choices.isEmpty() ? choices.get(0) : spelling;
-        accept(text);
+        // Boundaries finish the whole composition; ordinary candidate taps/Space
+        // retain Rime's selected segments until the entire phrase is committed.
+        if (first && !choices.isEmpty()) {
+            for (int i = 0; i < 64 && !spelling.isEmpty(); i++) {
+                String before = dictionary.preedit(spelling);
+                accept(choices.isEmpty() ? spelling : choices.get(0));
+                if (!spelling.isEmpty() && before.equals(dictionary.preedit(spelling))) { commitLiteralSpelling(); break; }
+            }
+        } else commitLiteralSpelling();
+    }
+
+    private void commitLiteralSpelling() {
+        ++pinyinRevision;
+        String literal = spelling;
+        dictionary.resetPinyin();
+        spelling = ""; choices = Collections.emptyList();
+        if (editor() != null) editor().commitText(literal, 1);
+        if (expanded) { expanded = false; render(); } else refreshStrip();
     }
 
     private void accept(String text) {
+        ++pinyinRevision;
         boolean redraw = expanded;
         expanded = false;
-        spelling = "";
+        RimeEngine.Selection result = dictionary.choose(spelling, text);
+        spelling = result.remaining();
         choices = Collections.emptyList();
-        if (editor() != null) editor().commitText(text, 1);
-        if (redraw) render();
-        else refreshStrip();
+        if (editor() != null) {
+            if (!result.committed().isEmpty() || spelling.isEmpty()) editor().commitText(result.committed(), 1);
+            if (!spelling.isEmpty()) compose();
+        }
+        if (spelling.isEmpty()) dictionary.resetPinyin();
+        if (redraw) render(); else refreshStrip();
     }
 
     private void space() {
@@ -918,7 +1092,7 @@ public final class KeyboardService extends InputMethodService {
                     && before.length() > 1 && Character.isLetterOrDigit(before.codePointBefore(before.length() - 1))) {
                 editor().deleteSurroundingText(1, 0); editor().commitText(zh() ? "。" : ". ", 1); lastSpace = 0; typedEnglish = "";
             } else {
-                correctEnglishBoundary(" "); editor().commitText(" ", 1);
+                if(!correctEnglishBoundary(" "))editor().commitText(" ", 1);
                 lastSpace = now; spaceBefore = contextText(true); spaceAfter = contextText(false);
             }
         }
@@ -928,29 +1102,61 @@ public final class KeyboardService extends InputMethodService {
         CharSequence before = editor().getTextBeforeCursor(Math.max(1, text.length()), 0);
         return before != null && before.toString().endsWith(text);
     }
-    private void correctEnglishBoundary(String suffix) {
-        if (zh() || plainLatin || secure || typedEnglish.isEmpty() || editor() == null || selectionStart != selectionEnd
-                || !prefs().getBoolean("autoCorrection", true) || !contextEndsWith(typedEnglish)) { typedEnglish = ""; return; }
-        String corrected = dictionary.correctEnglish(typedEnglish);
-        if (!corrected.equals(typedEnglish)) {
-            correctionOriginal = typedEnglish + suffix; correctionResult = corrected + suffix; correctionAfter = contextText(false);
-            editor().deleteSurroundingText(typedEnglish.length(), 0); editor().commitText(corrected, 1);
-        }
-        typedEnglish = "";
+    private boolean proseCorrectionAllowed() {
+        EditorInfo info=getCurrentInputEditorInfo();
+        if(info==null || secure || plainLatin || numeric || phone || (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)!=0)return false;
+        int variation=info.inputType & InputType.TYPE_MASK_VARIATION;
+        return variation!=InputType.TYPE_TEXT_VARIATION_PERSON_NAME && variation!=InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS;
+    }
+    private boolean correctEnglishBoundary(String suffix) {
+        String original=typedEnglish;Destination target=typedDestination;
+        typedEnglish="";typedDestination=null;correctionResult="";correctionDestination=null;
+        if(zh() || !proseCorrectionAllowed() || !prefs().getBoolean("automaticCorrection",true)
+                || original.isEmpty() || target==null || !target.equals(destination()) || target.start!=target.end
+                || target.start<original.length() || !target.text.substring(0,target.start).endsWith(original)
+                || suffix.isEmpty() || " .,!?;:".indexOf(suffix.charAt(0))<0)return false;
+        String after=target.text.substring(target.end);
+        if(!after.isEmpty() && !Character.isWhitespace(after.charAt(0)))return false;
+        String prefix=target.text.substring(0,target.start-original.length());
+        String fixed=dictionary.automaticCorrection(original,prefix);
+        if(fixed==null || fixed.equals(original))return false;
+        String replacement=fixed+suffix;
+        target.owner.beginBatchEdit();
+        try {
+            if(!target.equals(destination()))return false;
+            if(!target.owner.deleteSurroundingText(original.length(),0))return false;
+            if(!target.owner.commitText(replacement,1))return true; // Never retry an unacknowledged edit.
+            correctionOriginal=original;correctionResult=replacement;correctionAfter=after;
+            correctionDestination=new Destination(target.owner,prefix+replacement+after,prefix.length()+replacement.length(),prefix.length()+replacement.length(),target.offset);
+        } finally {target.owner.endBatchEdit();}
+        return true;
     }
 
     private void erase() {
         if (pending != null) cancelVoice(true);
         lastSpace = 0; typedEnglish = ""; deleted = "";
+        Destination before = rawDestination;
+        if (before != null && before.equals(destination()) && contextEndsWith(rawToken)) {
+            int end = before.start;
+            if (end > 0 && before.owner.deleteSurroundingText(1, 0)) {
+                rawToken = rawToken.substring(0, rawToken.length() - 1);
+                rawDestination = rawToken.isEmpty() ? null : new Destination(before.owner,
+                        before.text.substring(0, end - 1) + before.text.substring(end),
+                        end - 1, end - 1, before.offset);
+                refreshStrip();
+                return;
+            }
+        }
+        clearRaw();
         if (!spelling.isEmpty()) {
             spelling = spelling.substring(0, spelling.length() - 1);
             if (spelling.isEmpty()) accept("");
             else compose();
-        } else if (mini) editSwipe(-dp(48), 0);
-        else if (!correctionResult.isEmpty() && contextEndsWith(correctionResult) && correctionAfter.equals(contextText(false))) {
+        } else if (!correctionResult.isEmpty() && correctionDestination!=null && correctionDestination.equals(destination()) && contextEndsWith(correctionResult) && correctionAfter.equals(contextText(false))) {
             editor().deleteSurroundingText(correctionResult.length(), 0); editor().commitText(correctionOriginal, 1);
-            typedEnglish = ""; correctionResult = "";
-        } else { correctionResult = ""; sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); }
+            typedEnglish = ""; correctionResult = ""; correctionDestination=null;
+        } else if (mini) editSwipe(-dp(48), 0);
+        else { correctionResult = ""; correctionDestination=null; sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); }
     }
 
     private void enter() {
@@ -1027,7 +1233,14 @@ public final class KeyboardService extends InputMethodService {
 
     private void refreshStrip() {
         if (strip == null) return;
+        if (strip.isUserDragging() && shortcutsRevealed && voice==null && pending==null && notice.isEmpty()
+                && spelling.isEmpty() && englishWord.isEmpty() && !snippetsOpen) return;
+        main.removeCallbacks(emptyHintDismiss);
+        strip.configure(false, false, null, null);
         strip.removeAllViews();
+        strip.setOnTouchListener(null);
+        strip.setOnClickListener(null);
+        strip.setContentDescription(null);
         if (voice != null && (notice.isEmpty() || notice.equals("Finishing…") || notice.equals("Polishing…"))) return;
         if (voice != null || !notice.isEmpty()) {
             TextView status =
@@ -1049,29 +1262,20 @@ public final class KeyboardService extends InputMethodService {
             return;
         }
         if (mini && !emoji && !symbols && !numericPage && !numeric && !phone) return;
-        addPills();
-        if (shortcutsExpanded) return;
+
         if (!spelling.isEmpty()) {
-            HorizontalScrollView scroller = new HorizontalScrollView(this);
+            shortcutsRevealed = false;
+            HorizontalScrollView scroller = new CandidateScroll(this, () -> setCandidatesExpanded(true));
             scroller.setHorizontalScrollBarEnabled(false);
             LinearLayout options = new LinearLayout(this);
-            for (String word : choices) options.addView(option(word));
-            scroller.addView(options);
-            scroller.setOnTouchListener(new View.OnTouchListener() {
-                float x,y; boolean consumed;
-                public boolean onTouch(View v, MotionEvent e) {
-                    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { x=e.getX(); y=e.getY(); consumed=false; }
-                    if (e.getActionMasked() == MotionEvent.ACTION_MOVE && !consumed && e.getY()-y > dp(28) && e.getY()-y > Math.abs(e.getX()-x)*1.25f) { consumed=true; setCandidatesExpanded(true); return true; }
-                    return consumed;
-                }
-            });
+            for (int index=0; index<choices.size(); index++) {
+                options.addView(option(choices.get(index)));
+                if (index == 0) addSnippetCandidate(options, spelling, true);
+            }
+            scroller.addView(options,new FrameLayout.LayoutParams(-2,dp(44),Gravity.CENTER_VERTICAL));
             strip.addView(scroller, new LinearLayout.LayoutParams(0, -1, 1));
-            tool(
-                    expanded ? "⌃" : "⌄",
-                    "Expand or collapse candidates",
-                    () -> {
-                        setCandidatesExpanded(!expanded);
-                    });
+            icon(expanded ? R.drawable.expand_less : R.drawable.expand_more,
+                    "Expand or collapse candidates", () -> setCandidatesExpanded(!expanded));
             return;
         }
         if (!autofillChips.isEmpty()) {
@@ -1086,126 +1290,252 @@ public final class KeyboardService extends InputMethodService {
             strip.addView(scroller, new LinearLayout.LayoutParams(0, -1, 1));
             return;
         }
-        if (!englishWord.isEmpty()
+        if (!secure && snippetsOpen) { showSnippets(snippetList, false); return; }
+        if (!secure && rawToken.equals("@") && rawDestination != null && !contextEndsWith("@@")) {
+            showSnippets(snippetList, true); return;
+        }
+        if (rawToken.isEmpty() && !englishWord.isEmpty()
                 && !zh()
                 && !symbols
                 && !emoji
                 && !mini
                 && !numericPage
                 && !plainLatin) {
+            shortcutsRevealed = false;
             List<String> options = new ArrayList<>();
             options.add(englishWord);
-            options.addAll(dictionary.completions(englishWord));
+            List<String> glyphs = dictionary.emojiSuggestions(Collections.singletonList(englishWord));
+            options.addAll(glyphs);
+            if (prefs().getBoolean("autoCorrection", true)) {
+                String corrected = dictionary.correctEnglish(englishWord);
+                if (!corrected.equals(englishWord) && !options.contains(corrected)) options.add(corrected);
+                for (String completion : dictionary.completions(englishWord)) if (!options.contains(completion)) options.add(completion);
+            }
             String prefix = englishWord;
             HorizontalScrollView scroller = new HorizontalScrollView(this);
-            LinearLayout items = new LinearLayout(this); scroller.setHorizontalScrollBarEnabled(false); scroller.addView(items);
-            for (int i = 0; i < Math.min(3, options.size()); i++) {
+            LinearLayout items = new LinearLayout(this); scroller.setHorizontalScrollBarEnabled(false); scroller.addView(items,new FrameLayout.LayoutParams(-2,dp(44),Gravity.CENTER_VERTICAL));
+            InputConnection owner = editor();
+            int caret = selectionEnd;
+            Destination expected = destination();
+            for (int i = 0; i < Math.min(3 + glyphs.size(), options.size()); i++) {
                 String option = options.get(i);
                 if (i > 0 && Character.isUpperCase(prefix.charAt(0))) option = Character.toUpperCase(option.charAt(0)) + option.substring(1);
                 String word = option;
-                TextView candidate = tile(word, word, 18); candidate.setPadding(dp(10),0,dp(10),0);
-                if (i == 0) { candidate.setTypeface(Typeface.DEFAULT,Typeface.BOLD); pillBackground(candidate); }
-                candidate.setOnClickListener(v -> { if (englishPrefix().equals(prefix)) { editor().commitText(word.substring(prefix.length()) + (prefs().getBoolean("smartSpacing",true) ? " " : ""), 1); typedEnglish = ""; } });
-                items.addView(candidate, -2, -1);
+                TextView candidate = candidateLabel(word, i == 0);
+                candidate.setOnClickListener(v -> {
+                    if (owner == null || editor() != owner || caret != selectionEnd || !englishPrefix().equals(prefix)) return;
+                    Destination target = destination();
+                    if (target == null || !target.equals(expected) || target.start != target.end || target.start < prefix.length() || !contextEndsWith(prefix)) return;
+                    owner.beginBatchEdit();
+                    try {
+                        if (!owner.setComposingRegion(target.offset + target.start - prefix.length(), target.offset + target.start)) return;
+                        owner.commitText(word + (!glyphs.contains(word) && prefs().getBoolean("smartSpacing", true) ? " " : ""), 1);
+                    } finally { owner.endBatchEdit(); }
+                    typedEnglish = "";
+                });
+                items.addView(candidate, -2, dp(44));
+                if (i == 0) addSnippetCandidate(items, prefix, false);
             }
             strip.addView(scroller, new LinearLayout.LayoutParams(0,-1,1));
             return;
         }
+        if (!emoji && !secure) {
+            strip.configure(!shortcutsRevealed, shortcutsRevealed,
+                    () -> { loadSnippets(); shortcutsRevealed=true; refreshStrip(); },
+                    () -> { shortcutsRevealed=false; refreshStrip(); });
+            if (shortcutsRevealed) addSymbolShortcuts();
+            else {
+                strip.setContentDescription("Show shortcuts");
+                strip.setOnClickListener(v -> { loadSnippets(); shortcutsRevealed = true; refreshStrip(); });
+
+            }
+        }
     }
 
-    private void addPills() {
-        ImageButton shortcut = icon(R.drawable.tools_grid, "Shortcuts", () -> { shortcutsExpanded = !shortcutsExpanded; refreshStrip(); });
-        pillBackground(shortcut);
-        View gesture = tile("↔", "Editing gestures: left delete word, right restore, down new line, up end of text", 20);
-        pillBackground(gesture);
-        gesture.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(this, gesture);
-            String[] titles = {"Delete word", "Restore word", "New line", "End of text"};
-            for (int i=0;i<titles.length;i++) menu.getMenu().add(0,i,i,titles[i]);
-            menu.setOnMenuItemClickListener(item -> { int i=item.getItemId(); editSwipe(i==0 ? -48 : i==1 ? 48 : 0, i==2 ? 48 : i==3 ? -48 : 0); return true; }); menu.show();
-        });
-        final InputConnection owner = editor();
-        gesture.setOnTouchListener(new View.OnTouchListener() {
-            float x, y; String before, after; int start, end;
-            public boolean onTouch(View v, MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    x = e.getX(); y = e.getY(); start = selectionStart; end = selectionEnd;
-                    before = contextText(true); after = contextText(false); v.setAlpha(.55f); return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_UP) {
-                    v.setAlpha(1); float dx = e.getX() - x, dy = e.getY() - y;
-                    if (editor() == owner && start == selectionStart && end == selectionEnd && before.equals(contextText(true)) && after.equals(contextText(false))
-                        && Math.max(Math.abs(dx), Math.abs(dy)) >= dp(28) && Math.max(Math.abs(dx), Math.abs(dy)) > Math.min(Math.abs(dx), Math.abs(dy)) * 1.25f) {
-                        editSwipe(dx, dy); KeyFeedback.play(v, HapticFeedbackConstants.KEYBOARD_TAP);
-                    } else if (Math.hypot(dx,dy) < dp(8)) v.performClick();
-                    return true;
-                }
-                if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) v.setAlpha(1);
-                return true;
-            }
-        });
-        if (shortcutsExpanded) {
-            if (!secure) {
-                icon(R.drawable.clipboard, "Paste", this::pasteCurrentClipboard);
-                ImageButton history = icon(R.drawable.history, "Clipboard History", () -> {});
-                history.setOnClickListener(v -> showClipboardHistory(v));
-                if (!copiedCode.isEmpty() && SystemClock.uptimeMillis() - copiedCodeAt < 120000)
-                    icon(R.drawable.code, "Paste Code", this::pasteCode);
-            }
-            icon(R.drawable.onepassword, "Open 1Password", () -> openShortcut("password"));
-            icon(R.drawable.messages, "Open Messages", () -> openShortcut("messages"));
-            icon(R.drawable.phone, "Open Phone", () -> openShortcut("phone"));
-            LinearLayout actions = new LinearLayout(this);
-            while (strip.getChildCount() > 1) {
-                View button = strip.getChildAt(1); strip.removeViewAt(1); actions.addView(button, dp(44), dp(44));
-            }
-            HorizontalScrollView scroller = new HorizontalScrollView(this); scroller.setHorizontalScrollBarEnabled(false); scroller.addView(actions);
-            strip.addView(scroller, new LinearLayout.LayoutParams(0, dp(44), 1));
-        }
-        // Attach last after this refresh has populated its candidate contents.
-        LinearLayout destination = strip;
-        destination.post(() -> {
-            if (strip != destination || shortcut.getParent() != destination) return;
-            if (!shortcutsExpanded && destination.getChildCount() == 1) toolbarSpace();
-            destination.addView(gesture, dp(64), dp(44));
-        });
+    private LinearLayout scrollingPills() {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+
+        scroll.setHorizontalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(24));
+        LinearLayout items = new LinearLayout(this);
+        items.setGravity(Gravity.CENTER_VERTICAL);
+        items.setPadding(dp(8),0,dp(8),0);
+        scroll.addView(items);
+        strip.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        return items;
     }
-    private void pasteCurrentClipboard() {
-        InputConnection owner = editor();
-        if (owner == null || secure || voice != null || pending != null || !spelling.isEmpty()) return;
-        String copied = ClipboardHistory.textFrom(getSystemService(ClipboardManager.class).getPrimaryClip());
-        if (owner == editor() && owner.performContextMenuAction(android.R.id.paste)) {
-            clipboardHistory.record(copied);
+    private TextView newPill(String title, String label, int background) {
+        TextView button = tile(title, label, 15);
+        button.setPadding(dp(12), 0, dp(12), 0);
+        button.setMinWidth(dp(44));
+        GradientDrawable shape = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
+        shape.setColor(background);
+        shape.setCornerRadius(dp(24));
+        if (skin.finish(skinNight) != null) skin.paint(shape, skinNight, "function", background, true);
+        button.setBackground(new InsetDrawable(shape, 0, dp(6), 0, dp(6)));
+        button.setPadding(dp(12),0,dp(12),0);
+        return button;
+    }
+
+    private TextView pill(LinearLayout row, String title, String label, int background, Runnable action) {
+        TextView button = newPill(title, label, background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44));
+        params.setMarginEnd(dp(6));
+        row.addView(button, params);
+        button.setOnClickListener(v -> {
+            KeyFeedback.play(v, HapticFeedbackConstants.KEYBOARD_TAP);
+            action.run();
+        });
+        return button;
+    }
+    private void shortcut(LinearLayout row, int drawable, String label, int color, Runnable action) {
+        TextView button = pill(row,"",label,color,action);
+        var icon = getDrawable(drawable).mutate(); icon.setTint(android.graphics.Color.WHITE);
+        icon.setBounds(0,0,dp(20),dp(20)); button.setCompoundDrawables(icon,null,null,null);
+    }
+    private record ShortcutItem(String text, Snippets.Entry snippet, boolean code) {}
+    private void addSymbolShortcuts() {
+        if (secure) return;
+        Destination target = destination();
+        List<ShortcutItem> items=new ArrayList<>();
+        boolean fresh = !copiedCode.isEmpty() && SystemClock.uptimeMillis()-copiedCodeAt < 120000;
+        if (fresh) items.add(new ShortcutItem(copiedCode,null,true));
+        for (String clip : clipboardHistory.items()) items.add(new ShortcutItem(clip,null,false));
+        for (Snippets.Entry entry : snippetList) items.add(new ShortcutItem(null,entry,false));
+        if (items.isEmpty()) {
+            // A revealed strip with nothing to offer must not look like an ignored gesture.
+            TextView hint=tile("Copied text and snippets appear here","No shortcuts yet",14);
+            hint.setAlpha(.6f);
+            strip.addView(hint,new LinearLayout.LayoutParams(0,-1,1));
+            main.postDelayed(emptyHintDismiss, 3000);
+            return;
+        }
+        // Bind only visible pills: retained history is no longer limited to five items.
+        RecyclerView list=new RecyclerView(this);
+        list.setLayoutManager(new LinearLayoutManager(this,RecyclerView.HORIZONTAL,false));
+        list.setPadding(dp(8),0,dp(8),0); list.setClipToPadding(false);
+        list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type) {
+                TextView button=newPill("","",special);
+                RecyclerView.LayoutParams params=new RecyclerView.LayoutParams(-2,dp(44)); params.setMarginEnd(dp(6));
+                button.setLayoutParams(params); return new RecyclerView.ViewHolder(button) {};
+            }
+            @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int position) {
+                ShortcutItem item=items.get(position); TextView button=(TextView)holder.itemView;
+                if(item.snippet()!=null) {
+                    Snippets.Entry entry=item.snippet();
+                    button.setText(entry.abbreviation()+" · "+ClipPill.title(entry.content(),20));
+                    button.setContentDescription("Insert snippet "+entry.abbreviation());
+                    button.setOnClickListener(v->{KeyFeedback.play(v,HapticFeedbackConstants.KEYBOARD_TAP);insertSnippet(entry,target,"");});
+                } else if(item.code()) {
+                    button.setText("#  "+item.text()); button.setContentDescription("Paste Code");
+                    button.setOnClickListener(v->{if(target!=null && target.equals(destination()) && item.text().equals(copiedCode)) pasteCode();});
+                } else {
+                    String clip=item.text();
+                    button.setText(ClipPill.title(clip,20)); button.setContentDescription("Paste "+ClipPill.kind(clip)+": "+ClipPill.title(clip,70));
+                    button.setOnClickListener(v->{
+                        if(target!=null && target.equals(destination()) && clipboardHistory.items().contains(clip)) {
+                            KeyFeedback.play(v,HapticFeedbackConstants.KEYBOARD_TAP);
+                            target.owner.commitText(clip,1); typedEnglish=correctionOriginal=correctionResult=deleted="";
+                        }
+                    });
+                }
+            }
+            @Override public int getItemCount() { return items.size(); }
+        });
+        strip.addView(list,new LinearLayout.LayoutParams(0,dp(44),1));
+    }
+    private void showSnippets(List<Snippets.Entry> items, boolean matching) {
+        if (!matching) pill(strip,"‹","Back to clipboard",special,()->{snippetsOpen=false; refreshStrip();});
+        Destination target = matching ? rawDestination : destination();
+        String token = matching ? rawToken : "";
+        if (items.isEmpty()) {
+            strip.addView(tile("Add snippets in vvhisper settings", "No snippets", 14));
+            return;
+        }
+        RecyclerView list = new RecyclerView(this);
+        list.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+        list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                TextView button = newPill("", "", special);
+                RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(-2, -1);
+                params.setMarginEnd(dp(6));
+                button.setLayoutParams(params);
+                return new RecyclerView.ViewHolder(button) {};
+            }
+            @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+                Snippets.Entry entry = items.get(position);
+                TextView button = (TextView) holder.itemView;
+                button.setText(entry.abbreviation() + " · " + ClipPill.title(entry.content(), 20));
+                button.setContentDescription("Insert snippet " + entry.abbreviation());
+                button.setOnClickListener(v -> {
+                    KeyFeedback.play(v, HapticFeedbackConstants.KEYBOARD_TAP);
+                    insertSnippet(entry, target, token);
+                });
+            }
+            @Override public int getItemCount() { return items.size(); }
+        });
+        strip.addView(list, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private void insertSnippet(Snippets.Entry entry, Destination target, String token) {
+        if (!isInputViewShown() || target == null || target.start != target.end || !target.equals(destination())) return;
+        try {
+            if (!snippets.list().contains(entry)) {
+                loadSnippets();
+                refreshStrip();
+                return;
+            }
+        } catch (IllegalStateException error) {
+            message(error.getMessage());
+            return;
+        }
+        boolean matching = !token.isEmpty();
+        if (matching && (!token.equals(rawToken) || !target.equals(rawDestination)
+                || !contextEndsWith(token))) return;
+        InputConnection connection = target.owner;
+        connection.beginBatchEdit();
+        try {
+            if (matching && !connection.setComposingRegion(target.offset + target.start - token.length(),
+                    target.offset + target.start)) return;
+            connection.commitText(entry.content(), 1);
+            clearRaw();
             typedEnglish = correctionOriginal = correctionResult = deleted = "";
+        } finally {
+            connection.endBatchEdit();
         }
+        refreshStrip();
     }
-    private void showClipboardHistory(View anchor) {
-        InputConnection owner = editor();
-        String before = contextText(true), after = contextText(false);
-        CharSequence selected = owner == null ? null : owner.getSelectedText(0);
-        String selection = selected == null ? "" : selected.toString();
-        int start = selectionStart, end = selectionEnd;
-        List<String> clips = clipboardHistory.items();
-        PopupMenu menu = new PopupMenu(this, anchor);
-        boolean canPaste = owner != null && !secure && voice == null && pending == null && spelling.isEmpty();
-        for (int i = 0; i < clips.size(); i++) menu.getMenu().add(0, i, i, ClipboardHistory.preview(clips.get(i))).setEnabled(canPaste);
-        if (clips.isEmpty()) menu.getMenu().add("No recent text clips").setEnabled(false);
-        else menu.getMenu().add(0, 5, 5, "Clear History");
-        menu.setOnMenuItemClickListener(item -> {
-            int index = item.getItemId();
-            if (index == 5) { clipboardHistory.clear(); return true; }
-            CharSequence currentSelected = owner == null ? null : owner.getSelectedText(0);
-            String currentSelection = currentSelected == null ? "" : currentSelected.toString();
-            if (index < clips.size() && owner != null && owner == editor() && isInputViewShown() && !secure
-                && voice == null && pending == null && spelling.isEmpty() && start == selectionStart && end == selectionEnd
-                && before.equals(contextText(true)) && after.equals(contextText(false)) && selection.equals(currentSelection)) {
-                owner.commitText(clips.get(index), 1);
-                typedEnglish = correctionOriginal = correctionResult = deleted = "";
-            }
-            return true;
+
+    private void addSnippetCandidate(LinearLayout container, String token, boolean composing) {
+        if (secure || plainLatin || token.isEmpty() || !rawToken.isEmpty()) return;
+        Snippets.Entry entry = Snippets.match(snippetList, token);
+        Destination target = destination(composing);
+        if (entry == null || target == null || target.start != target.end) return;
+        long revision = pinyinRevision;
+        String visible = composing ? dictionary.preedit(token) : token;
+        if (!contextEndsWith(visible)) return;
+        TextView candidate = candidateLabel(ClipPill.title(entry.content(), 60), false);
+        candidate.setContentDescription("Insert snippet " + entry.abbreviation());
+        candidate.setOnClickListener(v -> {
+            if (!isInputViewShown() || secure || plainLatin || !target.equals(destination(composing)) || !contextEndsWith(visible)) return;
+            if (composing ? revision != pinyinRevision || !token.equals(spelling) : !token.equals(englishPrefix())) return;
+            try { if (!snippets.list().contains(entry)) { loadSnippets(); refreshStrip(); return; } }
+            catch (IllegalStateException e) { return; }
+            InputConnection owner = target.owner;
+            owner.beginBatchEdit();
+            try {
+                if (target.start < visible.length() || !owner.setComposingRegion(target.offset+target.start-visible.length(), target.offset+target.start)) return;
+                if (!owner.commitText(entry.content(), 1)) return;
+                spelling = ""; pinyinRevision++; dictionary.resetPinyin(); choices = Collections.emptyList();
+                typedEnglish = englishWord = correctionOriginal = correctionResult = ""; clearRaw();
+            } finally { owner.endBatchEdit(); }
+            expanded = false; refreshStrip();
         });
-        menu.show();
+        container.addView(candidate, -2, dp(44));
     }
+
     private void pillBackground(View view) {
         GradientDrawable shape = new GradientDrawable(); shape.setColor(special); shape.setCornerRadius(dp(18));
         view.setBackground(new InsetDrawable(shape, dp(3), dp(6), dp(3), dp(6)));
@@ -1226,12 +1556,20 @@ public final class KeyboardService extends InputMethodService {
     private void setCandidatesExpanded(boolean value) {
         if (expanded == value) return;
         expanded = value;
-        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            android.transition.AutoTransition transition = new android.transition.AutoTransition(); transition.setDuration(220);
-            android.transition.TransitionManager.beginDelayedTransition(board, transition);
+        if (value && !spelling.isEmpty()) {
+            LinkedHashSet<String> all = new LinkedHashSet<>(choices);
+            all.addAll(dictionary.morePinyin());
+            choices = new ArrayList<>(all);
         }
         render();
+        View panel=expandedPanel != null ? expandedPanel : strip;
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            panel.setAlpha(.6f); panel.setTranslationY(dp(value ? -10 : 6));
+            panel.animate().alpha(1).translationY(0).setDuration(180)
+                .setInterpolator(new android.view.animation.PathInterpolator(.23f,1f,.32f,1f)).start();
+        }
     }
+
     private void toolbarSpace() {
         strip.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
     }
@@ -1240,9 +1578,10 @@ public final class KeyboardService extends InputMethodService {
         ClipboardManager manager = getSystemService(ClipboardManager.class);
         ClipData clip = manager.getPrimaryClip();
         if (clip == null || clip.getItemCount() != 1 || editor() == null) return;
-        CharSequence text = clip.getItemAt(0).getText();
+        String text = ClipboardHistory.textFrom(clip);
+        if (text == null || !text.equals(codeSource)) return;
         String code = CopiedCode.extract(text);
-        if (code != null && code.equals(copiedCode) && SystemClock.uptimeMillis() - copiedCodeAt < 120000) { editor().commitText(code, 1); copiedCode = ""; refreshStrip(); }
+        if (code != null && code.equals(copiedCode) && SystemClock.uptimeMillis() - copiedCodeAt < 120000) { editor().commitText(code, 1); copiedCode = ""; codeSource = null; refreshStrip(); }
         else message("No unique verification code");
     }
 
@@ -1272,12 +1611,26 @@ public final class KeyboardService extends InputMethodService {
         strip.addView(view, dp(46), -1);
     }
 
+    private TextView candidateLabel(String word, boolean selected) {
+        TextView view=tile(word,word,18);
+        view.setIncludeFontPadding(false); view.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
+        view.setHeight(dp(44)); view.setGravity(Gravity.CENTER);
+        if(selected) {
+            GradientDrawable shape=new GradientDrawable(); shape.setColor(special); shape.setCornerRadius(dp(6));
+            view.setBackground(new InsetDrawable(shape,dp(3),dp(6),dp(3),dp(6)));
+        }
+        view.setPadding(dp(15),0,dp(15),0);
+        return view;
+    }
+
     private TextView option(String word) {
-        TextView v = tile(word, word, 20);
-        v.setPadding(dp(14), dp(5), dp(14), dp(5));
-        if (!choices.isEmpty() && word.equals(choices.get(0)))
-            v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        v.setOnClickListener(it -> accept(word));
+        TextView v = candidateLabel(word, !choices.isEmpty() && word.equals(choices.get(0)));
+        InputConnection owner = editor();
+        String original = spelling;
+        long revision = pinyinRevision;
+        v.setOnClickListener(it -> {
+            if (owner != null && editor() == owner && revision == pinyinRevision && original.equals(spelling) && contextEndsWith(dictionary.preedit(original))) accept(word);
+        });
         return v;
     }
 
@@ -1298,8 +1651,11 @@ public final class KeyboardService extends InputMethodService {
             line.addView(v);
             width += needed;
         }
+        LinearLayout snippetsRow = new LinearLayout(this);
+        addSnippetCandidate(snippetsRow, spelling, true);
+        if (snippetsRow.getChildCount() > 0) list.addView(snippetsRow, Math.min(1, list.getChildCount()));
         expandedPanel.addView(list);
-        board.addView(expandedPanel, -1, dp(200));
+        board.addView(expandedPanel, -1, keyRowsHeight(4));
     }
 
     private void settings() {
@@ -1320,6 +1676,7 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void beginVoice() {
+        clearDictationTarget();
         if (secure || editor() == null || voice != null) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -1330,7 +1687,7 @@ public final class KeyboardService extends InputMethodService {
         deleted = "";
         notice = "";
         preview = "";
-        sendAfter = translateAfter = false;
+        sendAfter = false;
         typedEnglish = correctionResult = "";
         CharSequence selected = editor().getSelectedText(0);
         displaced = selected == null ? "" : selected.toString();
@@ -1341,6 +1698,18 @@ public final class KeyboardService extends InputMethodService {
         dictationTiming = new DictationLatency();
         dictationTiming.put("packetMilliseconds", prefs().getInt("dictationAudioPacketMilliseconds", 100) == 200 ? 200 : 100);
         voiceReleased = speculativeAttempted = false; liveFinalCandidate = "";
+        java.util.ArrayList<String> words = new java.util.ArrayList<>();
+        try {
+            var entries = PortableConfiguration.cached(this).profile.optJSONArray("dictionary");
+            if (entries != null) for (int i = 0; i < entries.length(); i++) {
+                String word = entries.getString(i).trim();
+                if (!word.isEmpty()) words.add(word);
+            }
+        } catch (Exception ignored) { }
+        voiceDictionary = java.util.List.copyOf(words);
+        var dictionary = voiceDictionary;
+        polishPipeline.cancel();
+        polishPipeline = new DictationPolishPipeline((source, key, completion) -> DictationPolisher.start(source, key, dictionary, completion));
         polishEnabled = prefs().getBoolean("polish", true);
         try {
             voice =
@@ -1349,14 +1718,22 @@ public final class KeyboardService extends InputMethodService {
                             ProviderKey.SEED.read(this),
                             zh() ? "zh-CN" : "en-US",
                             new Dictation.Listener() {
+                                private String previous = "";
                                 public void text(String result, boolean done) {
                                     if (id != voiceId || pending != null || editor() != owner) return;
                                     if (!result.isEmpty() && dictationTiming != null) dictationTiming.firstText();
-                                    if (!result.isEmpty()) preview = result;
                                     if (done) {
+                                        preview = result.isEmpty() ? previous : result;
                                         finalizeRecognition(owner, start, sentencePunctuation);
-                                    } else if (!preview.isEmpty())
-                                        editor().setComposingText(preview, 1);
+                                    } else if (!result.isEmpty()) {
+                                        // The owned composing span is provisional: show each partial immediately.
+                                        String agreed = result;
+                                        previous = result;
+                                        if (!preview.equals(agreed)) {
+                                            preview = agreed;
+                                            editor().setComposingText(preview, 1);
+                                        }
+                                    }
                                 }
 
                                 public void liveFinal(String text) {
@@ -1375,7 +1752,7 @@ public final class KeyboardService extends InputMethodService {
                                     });
                                 }
                                 public void level(float level) {
-                                    main.post(() -> { if (id == voiceId && voice != null && pending == null && notice.isEmpty()) updateVoiceLevel(level); });
+                                    main.post(() -> { if (id == voiceId && voice != null && !voiceReleased && pending == null && notice.isEmpty()) updateVoiceLevel(level); });
                                 }
                                 public void error(String reason) {
                                     if (id == voiceId && pending == null) {
@@ -1394,12 +1771,12 @@ public final class KeyboardService extends InputMethodService {
 
     private void speculatePolish() {
         if (!voiceReleased || speculativeAttempted || liveFinalCandidate.isEmpty() ||
-                (!translateAfter && (!polishEnabled || DictationShortText.skipsPolishing(liveFinalCandidate)))) return;
+                (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(liveFinalCandidate)))) return;
         try {
             String key = ProviderKey.ARK.read(this);
             if (key.isEmpty()) return;
             speculativeAttempted = true;
-            polishPipeline.start(liveFinalCandidate, key, translateAfter);
+            polishPipeline.start(liveFinalCandidate, key);
             if (dictationTiming != null) dictationTiming.put("speculation", "started");
         } catch (Exception ignored) {}
     }
@@ -1408,7 +1785,7 @@ public final class KeyboardService extends InputMethodService {
         preview = preview.trim();
         if (preview.isEmpty()) { closeVoice(); return; }
         if (dictationTiming != null) dictationTiming.mark("recognition");
-        if (!translateAfter && (!polishEnabled || DictationShortText.skipsPolishing(preview))) {
+        if (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(preview))) {
             if (dictationTiming != null) { dictationTiming.put("polish", polishEnabled ? "skippedShort" : "disabled"); dictationTiming.mark("textReady"); }
             boolean committed = owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1);
             if (committed && dictationTiming != null) dictationTiming.mark("committed");
@@ -1422,15 +1799,15 @@ public final class KeyboardService extends InputMethodService {
             return;
         }
         String key = "";
-        if (translateAfter || polishEnabled) {
+        if (polishEnabled) {
             try { key = ProviderKey.ARK.read(this); } catch (Exception ignored) { }
         }
-        boolean requestedEditing = translateAfter || polishEnabled;
+        boolean requestedEditing = polishEnabled;
         if (key.isEmpty() || start < 0 || owner.getExtractedText(new ExtractedTextRequest(), 0) == null) {
             boolean send = owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1) && sendAfter;
             closeVoice();
             if (requestedEditing) message(key.isEmpty()
-                    ? "Polishing is unavailable in this build."
+                    ? "Import a profile with a polishing key in vvhisper → Sync."
                     : "Polishing unavailable in this editor.");
             if (send) submitDictation();
             return;
@@ -1452,9 +1829,9 @@ public final class KeyboardService extends InputMethodService {
         pending = draft;
         notice = "Polishing…";
         refreshStrip();
-        boolean reused = polishPipeline.matches(preview, translateAfter);
+        boolean reused = polishPipeline.matches(preview);
         if (dictationTiming != null && speculativeAttempted) dictationTiming.put("speculation", reused ? "reused" : "discarded");
-        polishPipeline.select(preview, key, translateAfter,
+        polishPipeline.select(preview, key,
                 (text, error) -> finishPolish(draft, text, sentencePunctuation, error));
     }
 
@@ -1471,8 +1848,9 @@ public final class KeyboardService extends InputMethodService {
 
     private void updateVoiceLevel(float raw) {
         long now = SystemClock.uptimeMillis();
-        boolean listening = voice != null && pending == null && notice.isEmpty();
-        float target = listening ? (float) Math.sqrt(Math.max(0, Math.min(1, (raw - .06f) / .94f))) : 0;
+        boolean listening = voice != null && !voiceReleased && pending == null && notice.isEmpty();
+        voiceInputLevel = listening && Float.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+        float target = listening ? (float) Math.pow(Math.max(0, (voiceInputLevel - .06f) / .94f), .65) : 0;
         float dt = Math.max(0, now - lastMeter); lastMeter = now;
         voiceLevel += (target - voiceLevel) * (1f - (float) Math.exp(-dt / (target > voiceLevel ? 35 : 140)));
         if (!listening) voiceLevel = 0;
@@ -1484,7 +1862,8 @@ public final class KeyboardService extends InputMethodService {
             int[] a = new int[2], b = new int[2]; cap.getLocationOnScreen(a); board.getLocationOnScreen(b);
             float position = (a[0] - b[0] + cap.getWidth() / 2f) / Math.max(1, board.getWidth());
             float extent = Math.max(0, 1 - Math.abs(position - .5f) * 2 / Math.max(.12f, voiceLevel));
-            cap.setVoice(listening, extent * voiceLevel);
+            boolean motion = android.animation.ValueAnimator.areAnimatorsEnabled();
+            cap.setVoice(listening, motion ? extent * voiceLevel : listening && Math.abs(position-.5f)<.2f ? .2f : 0);
         } else if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) illuminate(group.getChildAt(i), listening);
@@ -1515,7 +1894,7 @@ public final class KeyboardService extends InputMethodService {
         preview = "";
         displaced = "";
         notice = "";
-        sendAfter = translateAfter = false; if (languageKey != null) languageKey.setAlpha(1); updateVoiceLevel(0);
+        sendAfter = false; updateVoiceLevel(0);
         refreshStrip();
     }
 
@@ -1595,15 +1974,52 @@ public final class KeyboardService extends InputMethodService {
         final TextView key;
         final String kind;
         float x, y;
-        boolean consumed, dictating, cursor, gap;
+        boolean consumed, dictating, cursor, gap, deleteSwipe, clearedAll;
+        Destination deleteOwner;
+        InputConnection pressOwner;
         long heldId;
         PopupWindow bubble;
+        DeleteExpansion deleteExpansion;
         LinearLayout alternatives;
         List<String> symbolsToChoose;
         int symbolIndex;
         String symbolBefore, symbolAfter;
         InputConnection symbolOwner;
-        void hideBubble() { if (board != null) board.hidePreview(key); if (bubble != null) bubble.dismiss(); bubble = null; alternatives = null; symbolsToChoose = null; }
+        void hideBubble() { removeDeleteExpansion(); if (board != null) board.hidePreview(key); if (bubble != null) bubble.dismiss(); bubble = null; alternatives = null; symbolsToChoose = null; }
+        void removeDeleteExpansion() {
+            clearTarget=null;
+            if(deleteExpansion!=null) {
+                deleteExpansion.cancel(); if(board!=null)board.getOverlay().remove(deleteExpansion); deleteExpansion=null;
+            }
+        }
+        void dismissClearTarget() {
+            clearTarget=null;
+            DeleteExpansion retiring=deleteExpansion; deleteExpansion=null;
+            if(retiring!=null && board!=null) {
+                KeyboardBoard host=board;
+                retiring.dismiss(()->host.getOverlay().remove(retiring));
+            }
+        }
+        android.graphics.Rect clearTarget;
+        void showClearTarget() {
+            removeDeleteExpansion();
+            if (!(key.getParent() instanceof LinearLayout parent) || board==null) return;
+            int index=parent.indexOfChild(key); if(index<1)return;
+            View neighbor=parent.getChildAt(index-1);
+            // On the alphabet row, extend across M to the N clear-all target.
+            if(index>=2 && neighbor instanceof TextView label && label.getText().toString().equalsIgnoreCase("m"))
+                neighbor=parent.getChildAt(index-2);
+            int[] xy=new int[2];neighbor.getLocationOnScreen(xy);
+            // Mini's Dictate key is wide: expose only its rightmost key-sized region.
+            int width=Math.min(neighbor.getWidth(),dp(48));
+            clearTarget=new android.graphics.Rect(xy[0]+neighbor.getWidth()-width,xy[1],xy[0]+neighbor.getWidth(),xy[1]+neighbor.getHeight());
+            int[] origin=new int[2];board.getLocationOnScreen(origin);
+            android.graphics.Rect neighborBounds=new android.graphics.Rect(clearTarget);neighborBounds.offset(-origin[0],-origin[1]);
+            android.graphics.Rect keyBounds=new android.graphics.Rect();key.getDrawingRect(keyBounds);board.offsetDescendantRectToMyCoords(key,keyBounds);
+            deleteExpansion=new DeleteExpansion(board,keyBounds,neighborBounds,special,ink);
+            board.getOverlay().add(deleteExpansion);deleteExpansion.reveal();
+        }
+
         void preview() {
             if (!kind.equals("letter") && !kind.equals("symbol")) return;
             board.showPreview(key, keyColor, ink);
@@ -1615,8 +2031,18 @@ public final class KeyboardService extends InputMethodService {
             for (String value : symbolsToChoose) alternatives.addView(tile(value,value,25),new LinearLayout.LayoutParams(0,-1,1));
             int width = Math.min(board.getWidth(), dp(44)*symbolsToChoose.size());
             bubble = new PopupWindow(alternatives,width,dp(54),false); bubble.setTouchable(false); bubble.setElevation(dp(4));
-            int[] loc = new int[2], parent = new int[2]; key.getLocationOnScreen(loc); board.getLocationOnScreen(parent);
-            bubble.showAtLocation(board, Gravity.TOP|Gravity.LEFT, Math.max(parent[0],Math.min(loc[0],parent[0]+board.getWidth()-width)),Math.max(0,loc[1]-dp(52)));
+            showAboveKey(0);
+            for (int i=0;i<alternatives.getChildCount();i++) alternatives.getChildAt(i).setAlpha(i==0 ? 1 : .45f);
+        }
+
+        private void showAboveKey(int offset) {
+            // Drop-down offsets are relative to the key. The IME window has its own screen origin.
+            int[] anchor = new int[2], keyboard = new int[2];
+            key.getLocationOnScreen(anchor);
+            board.getLocationOnScreen(keyboard);
+            int left = Math.max(keyboard[0], Math.min(anchor[0] + offset,
+                    keyboard[0] + board.getWidth() - bubble.getWidth()));
+            bubble.showAsDropDown(key, left - anchor[0], -key.getHeight() - bubble.getHeight(), Gravity.LEFT);
         }
 
         KeyGesture(TextView key, String kind) {
@@ -1624,7 +2050,7 @@ public final class KeyboardService extends InputMethodService {
             this.kind = kind;
             key.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) {}
-                public void onViewDetachedFromWindow(View v) { hideBubble(); key.removeCallbacks(holdAction); key.removeCallbacks(repeat); }
+                public void onViewDetachedFromWindow(View v) { if(activeGesture==KeyGesture.this)activeGesture=null; clearDictationTarget(); hideBubble(); key.removeCallbacks(holdAction); key.removeCallbacks(repeat); }
             });
         }
 
@@ -1632,6 +2058,9 @@ public final class KeyboardService extends InputMethodService {
                 new Runnable() {
                     public void run() {
                         if (key.isPressed() && key.isShown() && key.isAttachedToWindow()) {
+                            if (pressOwner == null || editor() != pressOwner) {
+                                key.setPressed(false); hideBubble(); return;
+                            }
                             erase();
                             key.postDelayed(this, 80);
                         }
@@ -1640,11 +2069,18 @@ public final class KeyboardService extends InputMethodService {
 
         void hold() {
             if (!key.isPressed() || !key.isShown() || !key.isAttachedToWindow()) return;
+            if (pressOwner == null || editor() != pressOwner || deleteOwner != null && !deleteOwner.equals(destination())) { consumed = true; return; }
             hideBubble();
             if (!gap && kind.equals("Space")) {
                 finishSpelling(true);
                 cursor = true;
+            } else if (!gap && key == languageKey) {
+                getSystemService(InputMethodManager.class).showInputMethodPicker();
+            } else if (!gap && key == returnKey && editor() != null) {
+                finishSpelling(true);
+                editor().commitText("\n", 1);
             } else if (!gap && kind.equals("Delete")) {
+                showClearTarget();
                 repeat.run();
             } else if (gap || kind.equals("letter") || kind.equals("Hold to dictate")) {
                 if (secure) return;
@@ -1664,8 +2100,11 @@ public final class KeyboardService extends InputMethodService {
             float px = event.getRawX(), py = event.getRawY();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    activeGesture = this;
+                    if (shortcutsRevealed) { shortcutsRevealed = false; refreshStrip(); }
                     if (voice != null || pending != null) cancelVoice(true);
                     gap = !inside(key, px, py);
+                    clearTarget = null; deleteSwipe=clearedAll=false; deleteOwner=destination(); pressOwner=editor();
                     x = px;
                     y = py;
                     consumed = dictating = cursor = false;
@@ -1676,29 +2115,37 @@ public final class KeyboardService extends InputMethodService {
                 case MotionEvent.ACTION_MOVE:
                     if (symbolsToChoose != null && alternatives != null) {
                         int[] loc = new int[2]; alternatives.getLocationOnScreen(loc);
-                        symbolIndex = Math.max(0, Math.min(symbolsToChoose.size()-1, (int)((px-loc[0])/Math.max(1,alternatives.getWidth()/symbolsToChoose.size()))));
+                        symbolIndex = px < loc[0]-dp(8) || px > loc[0]+alternatives.getWidth()+dp(8)
+                                || py < loc[1]-dp(14) || py > y+key.getHeight()/2f+dp(12) ? -1
+                                : Math.max(0, Math.min(symbolsToChoose.size()-1, (int)((px-loc[0])/Math.max(1,alternatives.getWidth()/symbolsToChoose.size()))));
                         for (int i=0;i<alternatives.getChildCount();i++) alternatives.getChildAt(i).setAlpha(i==symbolIndex ? 1 : .45f);
                         return true;
                     }
                     if (dictating && heldId == voiceId) {
                         if (inside(deleteKey, px, py) || !inside(board, px, py)) {
+                            boolean onDelete=inside(deleteKey,px,py);
                             cancelVoice(false);
+                            if(onDelete) { highlightDictationTarget(deleteKey,true); KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP); }
                             dictating = false;
                         } else if (inside(returnKey, px, py)) {
-                            translateAfter = false; stopVoice(true);
+                            stopVoice(true);
+                            highlightDictationTarget(returnKey,false); KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP);
                             dictating = false;
-                        } else {
-                            boolean hovering = inside(languageKey, px, py);
-                            if (hovering != translateAfter && hovering) KeyFeedback.play(key, HapticFeedbackConstants.LONG_PRESS);
-                            translateAfter = hovering;
-                            if (languageKey != null) languageKey.setAlpha(hovering ? .45f : 1);
                         }
-                    } else if (!gap && consumed && kind.equals("Delete") && px - x < -dp(65)) {
-                        key.removeCallbacks(repeat);
-                        if (editor() != null
-                                && editor().performContextMenuAction(android.R.id.selectAll))
-                            editor().commitText("", 1);
-                        x = Float.NEGATIVE_INFINITY;
+                    } else if (!gap && !consumed && kind.equals("Delete") && x-px>dp(16) && x-px>Math.abs(py-y)*1.5f) {
+                        key.removeCallbacks(holdAction); hideBubble(); deleteSwipe=true;
+                        key.setTranslationX(-Math.min(dp(12),(x-px)*.15f)); key.setAlpha(.65f);
+                    } else if (!gap && consumed && kind.equals("Delete") && clearTarget != null) {
+                        if (!clearedAll && clearTarget.contains((int)px,(int)py)) {
+                            key.removeCallbacks(repeat);
+                            if (editor()!=null && editor()==pressOwner
+                                    && editor().performContextMenuAction(android.R.id.selectAll)
+                                    && editor().commitText("",1)) {
+                                clearedAll=true;
+                                if(deleteExpansion!=null)deleteExpansion.confirmClear();
+                                KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP);
+                            }
+                        }
                     } else if (cursor) {
                         int horizontal = (int) ((px - x) / dp(13)),
                                 vertical = (int) ((py - y) / dp(25));
@@ -1715,26 +2162,25 @@ public final class KeyboardService extends InputMethodService {
                                             ? KeyEvent.KEYCODE_DPAD_RIGHT
                                             : KeyEvent.KEYCODE_DPAD_LEFT);
                         x += horizontal * dp(13);
-                    } else if (!consumed && !gap && kind.equals("letter") && y - py > dp(35)) {
-                        int i =
-                                "qwertyuiop"
-                                        .indexOf(key.getText().toString().toLowerCase(Locale.ROOT));
-                        if (i >= 0) {
-                            key.removeCallbacks(holdAction);
-                            hideBubble();
-                            type(String.valueOf((i + 1) % 10), false);
-                            consumed = true;
-                        }
                     } else if (!consumed && Math.hypot(px - x, py - y) > dp(14)) {
                         key.removeCallbacks(holdAction); hideBubble();
+                        if (Math.abs(px-x)>key.getWidth()/2f+dp(30) || Math.abs(py-y)>key.getHeight()/2f+dp(40)) consumed=true;
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if(activeGesture==this)activeGesture=null;
+                    clearDictationTarget();
                     key.removeCallbacks(holdAction);
                     key.removeCallbacks(repeat);
-                    key.setPressed(false);
-                    String choice = symbolsToChoose != null && event.getActionMasked() == MotionEvent.ACTION_UP ? symbolsToChoose.get(symbolIndex) : null;
+                    key.setPressed(false); key.setTranslationX(0); key.setAlpha(1);
+                    if (deleteSwipe) {
+                        consumed=true;
+                        if (event.getActionMasked()==MotionEvent.ACTION_UP && x-px>=dp(32)
+                                && deleteOwner!=null && deleteOwner.equals(destination())) editSwipe(-dp(48),0);
+                    }
+                    String choice = symbolsToChoose != null && symbolIndex >= 0 && event.getActionMasked() == MotionEvent.ACTION_UP ? symbolsToChoose.get(symbolIndex) : null;
+                    if (clearTarget != null && event.getActionMasked() == MotionEvent.ACTION_UP) dismissClearTarget();
                     hideBubble();
                     if (choice != null && editor() == symbolOwner && symbolBefore.equals(contextText(true)) && symbolAfter.equals(contextText(false))) type(choice,false);
                     if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {

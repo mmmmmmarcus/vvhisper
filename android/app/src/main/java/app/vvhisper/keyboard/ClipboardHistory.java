@@ -13,7 +13,7 @@ import java.util.*;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Five exact text clips, encrypted locally, excluded from backup and never sent to providers. */
+/** Complete observed text history, encrypted locally, excluded from backup and never sent to providers. */
 final class ClipboardHistory {
     interface Storage { String read() throws Exception; void write(String value) throws Exception; }
     private final Storage storage;
@@ -23,15 +23,16 @@ final class ClipboardHistory {
         this.storage = storage;
         try {
             JSONArray saved = new JSONArray(storage.read());
-            for (int i = 0; i < saved.length() && items.size() < 5; i++) {
+            Set<String> seen=new HashSet<>();
+            for (int i = 0; i < saved.length(); i++) {
                 Object value = saved.get(i);
-                if (value instanceof String && accepts((String) value) && !items.contains(value)) items.add((String) value);
+                if (value instanceof String && accepts((String) value) && seen.add((String)value)) items.add((String) value);
             }
         } catch (Exception ignored) { /* Never log clipboard content. */ }
     }
     List<String> items() { return new ArrayList<>(items); }
     static boolean accepts(String text) {
-        return text != null && text.length() <= 20000 && !text.trim().isEmpty();
+        return text != null && !text.trim().isEmpty();
     }
     static String textFrom(ClipData clip) {
         if (clip == null || clip.getItemCount() != 1) return null;
@@ -43,24 +44,27 @@ final class ClipboardHistory {
     void record(String text) {
         if (!accepts(text) || (!items.isEmpty() && items.get(0).equals(text))) return;
         items.remove(text); items.add(0, text);
-        while (items.size() > 5) items.remove(items.size() - 1);
         save();
     }
     void clear() { items.clear(); save(); }
     private void save() {
         try { storage.write(new JSONArray(items).toString()); }
-        catch (Exception ignored) { /* Retain a bounded session list; no plaintext fallback. */ }
+        catch (Exception ignored) { /* Retain the session list; no plaintext fallback. */ }
     }
     static String preview(String text) {
         String title = text.replaceAll("\\s+", " ").trim();
         int count = title.codePointCount(0, title.length());
         return count > 70 ? title.substring(0, title.offsetByCodePoints(0, 70)) + "…" : title;
     }
-    private static final class DeviceStorage implements Storage {
+    static final class DeviceStorage implements Storage {
         private final AtomicFile file;
-        DeviceStorage(Context context) { file = new AtomicFile(new File(context.getNoBackupFilesDir(), "clipboard-history.bin")); }
+        private final String alias;
+        DeviceStorage(Context context) { this(context, "clipboard-history"); }
+        DeviceStorage(Context context, String name) {
+            file = new AtomicFile(new File(context.getNoBackupFilesDir(), name + ".bin"));
+            alias = "vvhisper." + name;
+        }
         private SecretKey key() throws Exception {
-            String alias = "vvhisper.clipboard-history";
             KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
             if (store.containsAlias(alias)) return (SecretKey) store.getKey(alias, null);
             KeyGenerator generator = KeyGenerator.getInstance("AES", "AndroidKeyStore");
@@ -70,7 +74,6 @@ final class ClipboardHistory {
         }
         public String read() throws Exception {
             if (!file.getBaseFile().exists()) return "[]";
-            if (file.getBaseFile().length() > 1_000_000) throw new IOException("Invalid history size");
             byte[] data = file.readFully();
             if (data.length < 28) throw new IOException("Invalid history");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

@@ -11,8 +11,55 @@ import java.util.function.Consumer;
 final class KeyboardBoard extends LinearLayout {
     private final Consumer<Boolean> compact;
     private View target;
-    private boolean pinching, switched;
+    private boolean pinching, pinchFinished;
+    private float pinchDelta;
     private float span;
+    private android.animation.ValueAnimator settle;
+    private long lastMove;
+    private float velocity;
+    private boolean compactMode;
+
+    void setCompactMode(boolean value) { compactMode = value; }
+    void cancelModeGesture() {
+        if (settle != null) { settle.removeAllListeners(); settle.cancel(); settle = null; }
+        if (target != null) {
+            MotionEvent cancel = MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0, 0, 0);
+            dispatchKey(cancel, MotionEvent.ACTION_CANCEL); cancel.recycle(); target = null;
+        }
+        pinching = false; pinchDelta = 0; modeProgress(0);
+    }
+    private void modeProgress(float progress) {
+        boolean motion = android.animation.ValueAnimator.areAnimatorsEnabled();
+        for (int i=0; i<getChildCount(); i++) {
+            View child=getChildAt(i);
+            // Retain the measured IME canvas and unscaled legends until fingers lift.
+            float travel = Math.max(0, getHeight()-getPaddingBottom()-child.getBottom());
+            child.setTranslationY(motion ? progress * travel * (compactMode ? -1 : 1) : 0);
+            child.setAlpha(1 - .65f * progress);
+        }
+    }
+    private void finishPinch(boolean cancelled) {
+        float density=getResources().getDisplayMetrics().density;
+        float threshold=Math.max(12*density,Math.min(24*density,span*.08f));
+        float directed=compactMode ? pinchDelta : -pinchDelta;
+        float recentVelocity=android.os.SystemClock.uptimeMillis()-lastMove<120 ? velocity : 0;
+        float projected=directed+(compactMode ? recentVelocity : -recentVelocity)*.1f;
+        boolean commit=!cancelled && directed>threshold && projected>80*density*.28f;
+        float start=Math.max(0,Math.min(1,directed/(80*density)));
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            modeProgress(0); if (commit) compact.accept(!compactMode); return;
+        }
+        settle=android.animation.ValueAnimator.ofFloat(start,commit?1:0);
+        settle.setDuration(commit?160:120);
+        settle.setInterpolator(new android.view.animation.PathInterpolator(.23f,1f,.32f,1f));
+        settle.addUpdateListener(a->modeProgress((float)a.getAnimatedValue()));
+        settle.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                settle=null; modeProgress(0); if (commit) compact.accept(!compactMode);
+            }
+        });
+        settle.start();
+    }
     private View previewOwner;
     private KeyPreviewDrawable preview;
 
@@ -40,15 +87,14 @@ final class KeyboardBoard extends LinearLayout {
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        clearPreview();
+        if (changed) clearPreview();
         super.onLayout(changed, l, t, r, b);
     }
 
     @Override protected void onDetachedFromWindow() {
-        clearPreview();
+        cancelModeGesture(); clearPreview();
         super.onDetachedFromWindow();
     }
-
 
     KeyboardBoard(Context context, Consumer<Boolean> compact) {
         super(context);
@@ -63,8 +109,10 @@ final class KeyboardBoard extends LinearLayout {
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            cancelModeGesture();
             target = null;
-            pinching = switched = false;
+            pinching = false;
+            pinchDelta = 0;
             for (int i = 1; i < getChildCount(); i++) {
                 View child = getChildAt(i);
                 if (event.getY() < child.getTop() || event.getY() >= child.getBottom()) continue;
@@ -74,16 +122,19 @@ final class KeyboardBoard extends LinearLayout {
                 else if (child instanceof KeyboardRow) row = (KeyboardRow) child;
                 else continue;
                 if (row == null) return true;
+                android.graphics.Rect bounds = new android.graphics.Rect();
                 float closest = Float.MAX_VALUE;
                 for (int k = 0; k < row.getChildCount(); k++) {
                     View key = row.getChildAt(k);
                     if (!key.isClickable()) continue;
+                    key.getDrawingRect(bounds);
+                    offsetDescendantRectToMyCoords(key, bounds);
                     float dx =
                             Math.max(
                                     0,
                                     Math.max(
-                                            key.getLeft() - event.getX(),
-                                            event.getX() - key.getRight()));
+                                            bounds.left - event.getX(),
+                                            event.getX() - bounds.right));
                     if (dx < closest) {
                         closest = dx;
                         target = key;
@@ -97,16 +148,26 @@ final class KeyboardBoard extends LinearLayout {
                 && event.getPointerCount() == 2) {
             dispatchKey(event, MotionEvent.ACTION_CANCEL);
             target = null;
-            pinching = true;
-            span = distance(event);
+            pinching = true; pinchFinished=false;
+            span = distance(event); velocity=0; lastMove=event.getEventTime();
         }
         if (pinching) {
-            if (action == MotionEvent.ACTION_MOVE && !switched && event.getPointerCount() == 2) {
-                float change = distance(event) - span;
-                if (Math.abs(change) > Math.max(12 * getResources().getDisplayMetrics().density, Math.min(24 * getResources().getDisplayMetrics().density, span * .08f))) {
-                    switched = true;
-                    compact.accept(change < 0);
-                }
+            if (pinchFinished) return true;
+            if (event.getPointerCount()>2) {
+                pinchFinished=true; finishPinch(true); return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 2) {
+                float next = distance(event) - span;
+                long elapsed=event.getEventTime()-lastMove;
+                if (elapsed>0) velocity=(next-pinchDelta)*1000/elapsed;
+                pinchDelta=next; lastMove=event.getEventTime();
+                float directed=compactMode ? pinchDelta : -pinchDelta;
+                modeProgress(Math.max(0,Math.min(1,directed/(80*getResources().getDisplayMetrics().density))));
+            }
+            if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+                pinchFinished=true;
+                finishPinch(action == MotionEvent.ACTION_CANCEL);
+                pinchDelta = 0;
             }
             return true;
         }

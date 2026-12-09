@@ -7,12 +7,31 @@ import android.database.sqlite.SQLiteDatabase;
 import java.io.*;
 import java.util.*;
 
-/** Read-only SQLite lookups. The large asset is unpacked once on a worker thread. */
+/** Shared Rime Chinese engine, with auxiliary English and emoji lookups. */
 final class Candidates {
     private volatile SQLiteDatabase db;
+    private volatile RimeEngine rime;
     private final Set<String> english = new HashSet<>();
 
     void open(Context context) throws IOException {
+        openAuxiliaryLexicon(context);
+        try {
+            RimeEngine engine = new RimeEngine();
+            engine.open(context);
+            rime = engine;
+        } catch (Exception | LinkageError error) {
+            throw new IOException("Pinyin engine unavailable", error);
+        }
+    }
+
+    void openAuxiliaryLexicon(Context context) throws IOException {
+        try(var stream=context.getAssets().open("EnglishFrequencies.json")) {
+            var bytes=new ByteArrayOutputStream();byte[] block=new byte[4096];for(int n;(n=stream.read(block))!=-1;)bytes.write(block,0,n);
+            var json=new org.json.JSONObject(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+            Map<String,Integer> loaded=new HashMap<>();for(var it=json.keys();it.hasNext();){String word=it.next();loaded.put(word,json.getInt(word));}
+            frequencies=Map.copyOf(loaded);
+        } catch(org.json.JSONException error) {throw new IOException("English lexicon unavailable",error);}
+
         File dir = context.getNoBackupFilesDir();
         File file =
                 new File(
@@ -57,8 +76,25 @@ final class Candidates {
         return result;
     }
 
+    List<String> emojiSuggestions(List<String> queries) {
+        if (db == null) return Collections.emptyList();
+        Set<String> result = new LinkedHashSet<>();
+        for (String query : queries.subList(0, Math.min(6, queries.size()))) {
+            if (query.length() > 80) continue;
+            try (Cursor c = db.rawQuery("SELECT glyph FROM emoji WHERE keyword=? ORDER BY rank",
+                    new String[]{query.toLowerCase(Locale.ROOT).trim()})) {
+                while (c.moveToNext() && result.size() < 3) result.add(c.getString(0));
+            }
+            if (result.size() == 3) break;
+        }
+        return new ArrayList<>(result);
+    }
+
+    private Map<String,Integer> frequencies = Map.of();
+    String automaticCorrection(String word,String prefix) { return EnglishAutocorrection.replacement(word,prefix,frequencies); }
     boolean isEnglish(String text) { return english.contains(text.toLowerCase(Locale.ROOT)); }
     String correctEnglish(String original) {
+        String automatic=automaticCorrection(original, "");if(automatic!=null)return automatic;
         String lower = original.toLowerCase(Locale.ROOT);
         Map<String, String> contractions = Map.of("im", "I'm", "ive", "I've", "ill", "I'll", "id", "I'd", "dont", "don't", "cant", "can't", "wont", "won't", "isnt", "isn't", "youre", "you're", "thats", "that's");
         if (contractions.containsKey(lower)) return contractions.get(lower);
@@ -85,35 +121,19 @@ final class Candidates {
         return differences == 1;
     }
     List<String> lookup(String spelling) {
-        if (db == null) return Collections.singletonList(spelling);
-        List<String> words = exact(spelling, 100);
-        if (words.isEmpty() && spelling.length() >= 4 && spelling.length() <= 32 && !english.contains(spelling)) {
-            // Try bounded repeated-key and transposition repairs before segmentation.
-            for (int i = 0, attempts = 0; i + 1 < spelling.length() && attempts < 8; i++, attempts++) {
-                String fixed = spelling.charAt(i) == spelling.charAt(i + 1)
-                    ? spelling.substring(0, i) + spelling.substring(i + 1)
-                    : spelling.substring(0, i) + spelling.charAt(i + 1) + spelling.charAt(i) + spelling.substring(i + 2);
-                for (String word : exact(fixed, 3)) if (!words.contains(word)) words.add(word);
-                if (words.size() >= 3) break;
-            }
-        }
-        if (words.isEmpty() && !english.contains(spelling)) {
-            StringBuilder phrase = new StringBuilder();
-            int start = 0;
-            while (start < spelling.length()) {
-                int end = Math.min(spelling.length(), start + 18);
-                List<String> next = Collections.emptyList();
-                while (end > start && (next = exact(spelling.substring(start, end), 1)).isEmpty())
-                    end--;
-                if (end == start) break;
-                phrase.append(next.get(0));
-                start = end;
-            }
-            if (start == spelling.length()) words.add(phrase.toString());
-        }
-        if (words.isEmpty() || english.contains(spelling)) words.add(spelling);
-        return words;
+        RimeEngine engine = rime;
+        return engine == null ? Collections.singletonList(spelling) : engine.lookup(spelling);
     }
+    String preedit(String fallback) {
+        RimeEngine engine = rime;
+        return engine == null || engine.preedit().isEmpty() ? fallback : engine.preedit();
+    }
+    RimeEngine.Selection choose(String spelling, String word) {
+        RimeEngine engine = rime;
+        return engine == null ? new RimeEngine.Selection(word, "", "") : engine.choose(spelling, word);
+    }
+    List<String> morePinyin() { return rime == null ? List.of() : rime.more(); }
+    void resetPinyin() { if (rime != null) rime.reset(); }
 
     List<String> completions(String prefix) {
         if (db == null) return Collections.emptyList();
@@ -127,6 +147,7 @@ final class Candidates {
     }
 
     void close() {
+        if (rime != null) { rime.close(); rime = null; }
         if (db != null) db.close();
     }
 }

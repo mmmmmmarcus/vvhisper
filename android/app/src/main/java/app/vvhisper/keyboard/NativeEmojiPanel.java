@@ -14,9 +14,7 @@ final class NativeEmojiPanel extends LinearLayout {
     private final List<String> categories = new ArrayList<>();
     private final GridView grid;
     private final int ink;
-    private int tone;
-    private String category;
-    NativeEmojiPanel(Context context, int ink, Runnable press, Consumer<String> insert, Runnable close, Runnable delete) {
+    NativeEmojiPanel(Context context, int ink, Runnable press, Consumer<String> insert, Runnable close) {
         super(context); this.ink = ink; setOrientation(VERTICAL);
         try (java.io.InputStream in = context.getAssets().open("EmojiCatalog.json")) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -40,28 +38,31 @@ final class NativeEmojiPanel extends LinearLayout {
         addView(grid, new LayoutParams(-1, 0, 1));
         grid.setOnTouchListener((v,e) -> { if (e.getActionMasked() == MotionEvent.ACTION_DOWN) press.run(); return false; });
         grid.setOnItemClickListener((p,v,pos,id) -> { JSONObject item = (JSONObject) p.getItemAtPosition(pos); insert.accept(item.optString("glyph")); });
-        LinearLayout bottom = new LinearLayout(context); addView(bottom, -1, dp(44));
-        TextView abc = tile("ABC", "Letters"), tones = tile("☝", "Skin tone"), backspace = tile("⌫", "Delete");
-        bottom.addView(abc, new LayoutParams(0, -1, 1)); bottom.addView(tones, new LayoutParams(0, -1, 1)); bottom.addView(backspace, new LayoutParams(0, -1, 1));
-        abc.setOnClickListener(v -> close.run()); backspace.setOnClickListener(v -> delete.run());
-        tones.setOnClickListener(v -> { PopupMenu menu = new PopupMenu(context, tones);
-            for (int i = 0; i <= 5; i++) menu.getMenu().add(0,i,i,i == 0 ? "Default" : new String(Character.toChars(0x1F3FA+i)));
-            menu.setOnMenuItemClickListener(item -> { tone = item.getItemId(); show(category); return true; }); menu.show(); });
+        TextView back = new Keycap(context,"",R.drawable.back_key,"",ink,14,false); back.setContentDescription("Back to letters");
+        groups.addView(back, 0, new LinearLayout.LayoutParams(dp(48), -1));
+        back.setOnClickListener(v -> { KeyFeedback.play(v, HapticFeedbackConstants.KEYBOARD_TAP); close.run(); });
+        grid.setOnItemLongClickListener((parent, anchor, position, id) -> {
+            JSONObject item = (JSONObject) parent.getItemAtPosition(position);
+            List<JSONObject> tones = variants.get(identity(item.optString("glyph")));
+            if (tones == null || tones.size() < 2) return false;
+            PopupMenu menu = new PopupMenu(context, anchor);
+            for (int i = 0; i < tones.size(); i++) menu.getMenu().add(0, i, i, tones.get(i).optString("glyph"));
+            menu.setOnMenuItemClickListener(choice -> {
+                insert.accept(tones.get(choice.getItemId()).optString("glyph"));
+                return true;
+            });
+            menu.show();
+            return true;
+        });
         if (!categories.isEmpty()) show(categories.get(0));
     }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private TextView tile(String text, String label) { TextView v = new TextView(getContext()); v.setGravity(Gravity.CENTER); v.setText(text); v.setTextColor(ink); v.setTextSize(24); v.setContentDescription(label); return v; }
     private static String identity(String text) { StringBuilder out = new StringBuilder(); text.codePoints().filter(c -> c != 0xFE0F && !(c >= 0x1F3FB && c <= 0x1F3FF)).forEach(out::appendCodePoint); return out.toString(); }
     private void show(String group) {
-        category = group; List<JSONObject> items = new ArrayList<>();
+        List<JSONObject> items = new ArrayList<>();
         for (JSONObject item : base) if (item.optString("category").equals(group)) {
-            JSONObject result = item;
-            if (tone > 0) for (JSONObject candidate : variants.get(identity(item.optString("glyph")))) {
-                String glyph = candidate.optString("glyph");
-                if (identity(glyph).equals(identity(item.optString("glyph"))) && glyph.codePoints().anyMatch(c -> c == 0x1F3FA+tone)
-                    && glyph.codePoints().filter(c -> c >= 0x1F3FB && c <= 0x1F3FF).allMatch(c -> c == 0x1F3FA+tone)) { result = candidate; break; }
-            }
-            items.add(result);
+            items.add(item);
         }
         grid.setAdapter(new BaseAdapter() {
             public int getCount() { return items.size(); }

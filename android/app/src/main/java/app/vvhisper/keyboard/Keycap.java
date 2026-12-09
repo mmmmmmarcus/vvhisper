@@ -8,6 +8,8 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 /** Centers functional icons independently of the optional top-row number legend. */
+// The IME uses its own framework theme, independent of the settings activity.
+@android.annotation.SuppressLint("AppCompatCustomView")
 final class Keycap extends TextView {
     private final Paint legendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable icon;
@@ -16,32 +18,96 @@ final class Keycap extends TextView {
     private final float density;
     private final boolean hidesText;
     private boolean listening;
+    private KeyboardSkin skin = KeyboardSkin.NATIVE;
+    private boolean skinNight;
+    private String skinRole = "key";
+    private android.graphics.drawable.GradientDrawable skinFace;
+    private int skinFallback;
+    void setSkinFace(KeyboardSkin skin, boolean night, String role, android.graphics.drawable.GradientDrawable face, int fallback) {
+        this.skin = skin; skinNight = night; skinRole = role; skinFace = face; skinFallback = fallback;
+        skin.paint(face, night, role, fallback, true);
+    }
+    private float faceRadius;
+    void setFaceRadius(float radius) { faceRadius=radius; invalidate(); }
+    private int dictationTargetColor;
+    void setDictationTarget(int color) { dictationTargetColor=color; invalidate(); }
     private float amplitude;
+    private float legendAlpha = 1;
+    private android.animation.ValueAnimator legendAnimation, levelAnimation;
+    private float levelTarget;
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
     void setVoice(boolean active, float level) {
-        listening = active; amplitude = level; invalidate();
+        if (listening != active) {
+            if (skinFace != null) skin.paint(skinFace, skinNight, skinRole, skinFallback, !active || skinRole.equals("action"));
+            if (legendAnimation != null) legendAnimation.cancel();
+            float end = active ? 0 : 1;
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                legendAnimation = android.animation.ValueAnimator.ofFloat(legendAlpha, end);
+                legendAnimation.setDuration(120);
+                legendAnimation.addUpdateListener(a -> { legendAlpha = (float)a.getAnimatedValue(); invalidate(); });
+                legendAnimation.start();
+            } else legendAlpha = end;
+        }
+        listening = active;
+        float target = active && Float.isFinite(level) ? Math.max(0,Math.min(1,level)) : 0;
+        if (levelTarget != target || !active) {
+            levelTarget=target;
+            if (levelAnimation!=null) levelAnimation.cancel();
+            if (active && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                levelAnimation=android.animation.ValueAnimator.ofFloat(amplitude,target);
+                levelAnimation.setDuration(target>amplitude ? 35 : 140);
+                levelAnimation.addUpdateListener(a -> { amplitude=(float)a.getAnimatedValue(); invalidate(); });
+                levelAnimation.start();
+            } else amplitude=target;
+        }
+        invalidate();
+    }
+
+    private boolean languageLegend;
+    private float chineseEmphasis;
+    private android.animation.ValueAnimator languageAnimation;
+    private final Paint languagePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    void setLanguage(boolean chinese, boolean animated) {
+        languageLegend=true; setText("");
+        if(languageAnimation!=null) languageAnimation.cancel();
+        float end=chinese?1:0;
+        chineseEmphasis=animated?1-end:end;
+        if(animated && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            languageAnimation=android.animation.ValueAnimator.ofFloat(chineseEmphasis,end);
+            languageAnimation.setDuration(120);
+            languageAnimation.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            languageAnimation.addUpdateListener(a->{chineseEmphasis=(float)a.getAnimatedValue();invalidate();});
+            languageAnimation.start();
+        } else chineseEmphasis=end;
+        invalidate();
+    }
+    private void drawLanguage(Canvas canvas) {
+        int saved = canvas.save();
+        canvas.clipRect(0, 0, getWidth(), getHeight());
+        float gap = 14 * 1.65f * density;
+        drawLanguageGlyph(canvas, "中", getWidth()/2f + gap*(1-chineseEmphasis), chineseEmphasis);
+        drawLanguageGlyph(canvas, "EN", getWidth()/2f - gap*chineseEmphasis, 1-chineseEmphasis);
+        canvas.restoreToCount(saved);
+    }
+    private void drawLanguageGlyph(Canvas canvas, String text, float x, float active) {
+        languagePaint.setTextSize(14*density);
+        languagePaint.setColor(getCurrentTextColor());
+        languagePaint.setTextAlign(Paint.Align.CENTER);
+        languagePaint.setTypeface(android.graphics.Typeface.create(getTypeface(), android.graphics.Typeface.NORMAL));
+        languagePaint.setAlpha(Math.round(255*(.45f+.55f*active)*legendAlpha));
+        canvas.drawText(text, x, getHeight()/2f-(languagePaint.ascent()+languagePaint.descent())/2, languagePaint);
     }
 
     Keycap(Context context, String label, int iconId, String legend, int ink, int sp, boolean hidesText) {
         super(context);
-        this.hidesText = hidesText;
+        this.hidesText = iconId != R.drawable.backspace && iconId != R.drawable.enter_key
+                && iconId != R.drawable.send_key;
         density = getResources().getDisplayMetrics().density;
+        faceRadius=7*density;
         this.legend = legend;
         icon = iconId == 0 ? null : context.getDrawable(iconId).mutate();
         if (icon != null) icon.setTint(ink);
-        float w = 28, h = 28;
-        if (iconId == R.drawable.face) {
-            w = h = 24;
-        } else if (iconId == R.drawable.shift_on || iconId == R.drawable.shift_off) {
-            w = 25;
-            h = 27.5f;
-        } else if (iconId == R.drawable.backspace) {
-            w = 29;
-            h = 31;
-        } else if (iconId == R.drawable.enter_key) {
-            w = 29;
-            h = 24;
-        }
+        float w = 24, h = 24;
         iconWidth = Math.round(w * density);
         iconHeight = Math.round(h * density);
         setGravity(Gravity.CENTER);
@@ -57,26 +123,44 @@ final class Keycap extends TextView {
         legendPaint.setTextSize(10 * density);
     }
 
+    @Override protected void onDetachedFromWindow() {
+        if (legendAnimation != null) legendAnimation.cancel();
+        if (languageAnimation != null) languageAnimation.cancel();
+        if (levelAnimation != null) levelAnimation.cancel();
+        legendAnimation = levelAnimation = null; listening = false; legendAlpha = 1; amplitude = levelTarget = 0;
+        super.onDetachedFromWindow();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (listening && amplitude > 0) {
             boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
             light.setColor(android.graphics.Color.WHITE); light.setAlpha(Math.round(amplitude * (dark ? 82 : 220)));
-            c.drawRoundRect(0, 0, getWidth(), getHeight(), 7 * density, 7 * density, light);
+            c.drawRoundRect(0, 0, getWidth(), getHeight(), faceRadius, faceRadius, light);
         }
+        if (dictationTargetColor != 0) {
+            light.setColor(dictationTargetColor); light.setAlpha(255);
+            c.drawRoundRect(0,0,getWidth(),getHeight(),faceRadius,faceRadius,light);
+        }
+        if(languageLegend) drawLanguage(c);
         int textPosition = c.save();
         c.translate(0, -Math.round(density / 3));
-        if (!listening || !hidesText) super.onDraw(c);
+        int textLayer = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), hidesText ? Math.round(255 * legendAlpha) : 255);
+        super.onDraw(c);
+        c.restoreToCount(textLayer);
         c.restoreToCount(textPosition);
         int save = c.save();
         c.translate(getScrollX(), getScrollY());
         if (icon != null) {
+            icon.setTint(dictationTargetColor == 0 ? getCurrentTextColor() : android.graphics.Color.WHITE);
+            icon.setAlpha(hidesText ? Math.round(255 * legendAlpha) : 255);
             int x = getWidth() / 2, y = getHeight() / 2;
             int left = x - iconWidth / 2, top = y - iconHeight / 2;
             icon.setBounds(left, top, left + iconWidth, top + iconHeight);
             icon.draw(c);
         }
-        if (!listening && !legend.isEmpty())
+        legendPaint.setAlpha(Math.round(255 * legendAlpha));
+        if (!legend.isEmpty())
             c.drawText(legend, getWidth() - 2 * density, 12 * density, legendPaint);
         c.restoreToCount(save);
     }

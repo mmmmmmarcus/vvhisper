@@ -57,6 +57,9 @@ final class SeedStreams {
 
 
     SeedStreams(WebSocket.Factory client, String key, Dictation.Listener listener) {
+        this(client, key, listener, null);
+    }
+    SeedStreams(WebSocket.Factory client, String key, Dictation.Listener listener, String context) {
         this.listener = listener;
         Request request =
                 new Request.Builder()
@@ -75,6 +78,13 @@ final class SeedStreams {
                         receiver(true));
         String hello =
                 "{\"user\":{\"uid\":\"vvhisper\"},\"audio\":{\"format\":\"pcm\",\"codec\":\"raw\",\"rate\":16000,\"bits\":16,\"channel\":1},\"request\":{\"model_name\":\"bigmodel\",\"enable_ddc\":true,\"enable_itn\":true,\"enable_punc\":true,\"result_type\":\"full\"}}";
+        if (context != null) {
+            try {
+                JSONObject json = new JSONObject(hello);
+                json.getJSONObject("request").put("corpus", new JSONObject().put("context", context));
+                hello = json.toString();
+            } catch (Exception ignored) { }
+        }
         if (!frame(0x10, 0x10, hello.getBytes(StandardCharsets.UTF_8)))
             fail("Seed connection failed");
     }

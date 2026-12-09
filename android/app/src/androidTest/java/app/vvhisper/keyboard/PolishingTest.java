@@ -9,6 +9,22 @@ import org.junit.Test;
 
 public class PolishingTest {
     /** Production edit handlers must cancel the request and ignore a queued result. */
+    @Test public void configuredProfileCanPolishLive() throws Exception {
+        org.junit.Assume.assumeTrue("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("livePolish")));
+        var context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String key=ProviderKey.ARK.read(context);
+        assertFalse("Imported polishing credential exists",key.isEmpty());
+        var finished=new java.util.concurrent.CountDownLatch(1);
+        var succeeded=new java.util.concurrent.atomic.AtomicBoolean();
+        okhttp3.Call call=DictationPolisher.start("I has finished the report and send it yesterday afternoon.",key,(text,error)-> {
+            succeeded.set(error==null && text!=null && !text.isBlank()); finished.countDown();
+        });
+        try {
+            assertTrue("Polishing service responded",finished.await(15,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue("Configured profile authenticates and returns valid polished text",succeeded.get());
+        } finally { call.cancel(); }
+    }
+
     @Test public void keyboardEditsCancelRequestBeforeEditing() {
         var runner = InstrumentationRegistry.getInstrumentation();
         runner.runOnMainSync(() -> {
@@ -40,8 +56,8 @@ public class PolishingTest {
                     PendingDictation draft = new PendingDictation(connection, 0, "hello");
                     okhttp3.Call call = new okhttp3.OkHttpClient().newCall(
                             new okhttp3.Request.Builder().url("https://example.invalid/polish").build());
-                    DictationPolishPipeline pipeline = new DictationPolishPipeline((text, key, translate, completion) -> call);
-                    pipeline.start("hello", "synthetic", false);
+                    DictationPolishPipeline pipeline = new DictationPolishPipeline((text, key, completion) -> call);
+                    pipeline.start("hello", "synthetic");
                     set(service, "pending", draft); set(service, "polishPipeline", pipeline);
                     set(service, "preview", "hello"); set(service, "plainLatin", true);
                     if (delete) {

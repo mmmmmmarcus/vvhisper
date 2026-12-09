@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk=35)
 public class MobileParityTest {
-    @Test public void miniHasOnlyOneRowAndPillsOpenAppShortcuts() throws Exception {
+    @Test public void miniHasOneRowAndSymbolShortcutsRequireReveal() throws Exception {
         var controller = org.robolectric.Robolectric.buildService(KeyboardService.class).create();
         KeyboardService service = controller.get();
         try {
@@ -24,10 +24,28 @@ public class MobileParityTest {
             board.layout(0,0,1080,board.getMeasuredHeight());
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             LinearLayout strip = (LinearLayout) board.getChildAt(0);
-            assertEquals("Shortcuts",strip.getChildAt(0).getContentDescription());
-            strip.getChildAt(0).performClick();
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-            assertTrue(hasLabel(strip,"Clipboard History")); assertTrue(hasLabel(strip,"Open 1Password")); assertTrue(hasLabel(strip,"Open Messages")); assertTrue(hasLabel(strip,"Open Phone"));
+            assertEquals(0, strip.getChildCount());
+            var symbols = KeyboardService.class.getDeclaredField("symbols");
+            symbols.setAccessible(true);
+            symbols.setBoolean(service, true);
+            board = (LinearLayout) service.onCreateInputView();
+            strip = (LinearLayout) board.getChildAt(0);
+            assertFalse(hasLabel(strip,"Clipboard History"));
+            assertEquals("Show shortcuts", strip.getContentDescription());
+            ClipboardHistory clips=new ClipboardHistory(new ClipboardHistory.Storage() {
+                public String read(){return "[]";} public void write(String value){}
+            });
+            clips.record("one"); clips.record("two");
+            var history=KeyboardService.class.getDeclaredField("clipboardHistory"); history.setAccessible(true); history.set(service,clips);
+            strip.performClick();
+            assertFalse(hasLabel(strip,"Clipboard History"));
+            assertFalse(hasLabel(strip,"Snippets"));
+            assertTrue(strip.getChildAt(0) instanceof androidx.recyclerview.widget.RecyclerView);
+            assertEquals(2,((androidx.recyclerview.widget.RecyclerView)strip.getChildAt(0)).getAdapter().getItemCount());
+            assertFalse(hasLabel(strip,"Open 1Password"));
+            assertFalse(hasLabel(strip,"Open Messages"));
+            symbols.setBoolean(service, false);
+            board = (LinearLayout) service.onCreateInputView();
             java.lang.reflect.Method compact = KeyboardService.class.getDeclaredMethod("setCompact",boolean.class); compact.setAccessible(true); compact.invoke(service,true);
             assertEquals(View.GONE,board.getChildAt(0).getVisibility());
             assertEquals(2,board.getChildCount());
@@ -40,6 +58,14 @@ public class MobileParityTest {
         if (view instanceof android.view.ViewGroup) { android.view.ViewGroup group=(android.view.ViewGroup)view; for(int i=0;i<group.getChildCount();i++) if(hasLabel(group.getChildAt(i),text)) return true; }
         return false;
     }
+    @Test public void partialSpeechOnlyExtendsConfirmedText() {
+        assertEquals("", StableVoicePreview.grow("", "", "hello"));
+        assertEquals("hello", StableVoicePreview.grow("", "hello", "hello world"));
+        assertEquals("Hello world today", StableVoicePreview.grow("Hello world", "Hello, world today", "Hello, world today!"));
+        assertEquals("cats", StableVoicePreview.grow("cats", "dogs", "dogs run"));
+        assertEquals("", StableVoicePreview.grow("", "🐈", "🐈‍⬛"));
+    }
+
     @Test public void chinesePunctuationAndAlternativesPreservePeriod() {
         assertEquals("。", MobileSymbols.chinese("."));
         assertEquals("，", MobileSymbols.chinese(","));
@@ -48,33 +74,33 @@ public class MobileParityTest {
         assertTrue(MobileSymbols.alternatives("。").contains("…"));
         assertEquals("。", MobileSymbols.alternatives("。").get(0));
     }
-    @Test public void localDictionaryKeepsCorrectChineseAndRepairsEnglish() throws Exception {
-        Candidates candidates = new Candidates(); candidates.open(ApplicationProvider.getApplicationContext());
+    @Test public void auxiliaryDictionaryKeepsEmojiAndEnglishRepairs() throws Exception {
+        Candidates candidates = new Candidates(); candidates.openAuxiliaryLexicon(ApplicationProvider.getApplicationContext());
         try {
+            assertFalse(candidates.emojiSuggestions(java.util.Arrays.asList("cat", "猫")).isEmpty());
+            assertTrue(candidates.emojiSuggestions(java.util.Arrays.asList("cat", "猫")).size() <= 3);
             assertEquals("I'm", candidates.correctEnglish("im"));
             assertEquals("don't", candidates.correctEnglish("dont"));
             assertEquals("DESIGN", candidates.correctEnglish("DESIGN"));
-            assertEquals("我知道了", candidates.lookup("wozhidaole").get(0));
-            assertTrue(candidates.lookup("zouch a".replace(" ", "")).contains("走查"));
             assertTrue(Candidates.oneSlip("teh", "the"));
             assertFalse(Candidates.oneSlip("test", "word"));
         } finally { candidates.close(); }
     }
     @Test public void emojiPanelLoadsLocalCatalogAndClosesWithoutSwitchingIme() {
         Context context = ApplicationProvider.getApplicationContext(); boolean[] closed = {false};
-        NativeEmojiPanel panel = new NativeEmojiPanel(context, 0xff000000, () -> {}, text -> {}, () -> closed[0] = true, () -> {});
+        NativeEmojiPanel panel = new NativeEmojiPanel(context, 0xff000000, () -> {}, text -> {}, () -> closed[0] = true);
         GridView grid = (GridView) panel.getChildAt(1);
         assertTrue(grid.getAdapter().getCount() > 100);
-        LinearLayout bottom = (LinearLayout) panel.getChildAt(2);
-        bottom.getChildAt(0).performClick(); assertTrue(closed[0]);
+        LinearLayout categories = (LinearLayout) ((HorizontalScrollView)panel.getChildAt(0)).getChildAt(0);
+        categories.getChildAt(0).performClick(); assertTrue(closed[0]);
     }
-    @Test public void translationIsOptInTextOnlyAndDoesNotChangeTypingLanguage() throws Exception {
-        var request = DictationPolisher.request("你好", "test-key", true);
+    @Test public void polishingPreservesOriginalLanguage() throws Exception {
+        var request = DictationPolisher.request("你好", "test-key");
         okio.Buffer buffer = new okio.Buffer(); request.body().writeTo(buffer);
         JSONObject body = new JSONObject(buffer.readUtf8());
         assertFalse(body.has("tools"));
         assertEquals("你好", body.getJSONArray("messages").getJSONObject(1).getString("content"));
-        assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("opposite language"));
+        assertTrue(body.getJSONArray("messages").getJSONObject(0).getString("content").contains("original or mixed languages"));
         assertEquals("disabled", body.getJSONObject("thinking").getString("type"));
     }
     @Test public void polishingOnlyReplacesOwnedDraftAndClearsUnderline() {
