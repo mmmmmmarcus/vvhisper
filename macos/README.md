@@ -17,6 +17,10 @@ Computer Use**, **more device support**, and **product design that fits this dir
 [Product direction](Design/ProductDirection.md) records the intended experience and
 separates current functionality from planned work.
 
+The Siri Remote bridge never changes the Mac’s system microphone. To use remote audio
+in another app, select the vvhisper virtual microphone in that app’s input settings.
+vvhisper’s own dictation reads remote audio directly.
+
 ## Using the Mac alone
 
 In Settings › Dictation, choose a service and configure the keyboard modifier under

@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## BlackHole (VibeRemote audio driver)
 
-The `VibeRemote` virtual audio device shipped in `AudioDriver/VibeRemoteAudio.driver`
+The `vvhisper` virtual audio device shipped in `AudioDriver/VibeRemoteAudio.driver`
 is a **modified build of BlackHole**, © Existential Audio Inc., licensed under the
 **GNU General Public License v3.0**.
 
@@ -44,10 +44,10 @@ Modifications applied:
 1. Branding via BlackHole's supported compile-time constants — `kDriver_Name`,
    `kDevice_Name`, `kDevice2_Name`, `kManufacturer_Name`, `kPlugIn_BundleID`,
    `kHas_Driver_Name_Format=false`, `kNumber_Of_Channels=2` — so the device, driver, and
-   manufacturer all present as "VibeRemote".
+   manufacturer all present as "vvhisper".
 2. One source edit in `BlackHole/BlackHole.c`: the audio box's hardcoded manufacturer
    string is routed through `kManufacturer_Name` (it otherwise ignores the constant).
-3. The driver icon resource is replaced with the VibeRemote icon.
+3. The driver icon resource is replaced with the vvhisper icon.
 4. `scripts/patch_audio_driver.py` integrates `SharedAudio/VRSharedAudio.c` into the HAL
    input callback, fixes hardware rate to 48 kHz, and retains loopback fallback. The
    build pins upstream revision `ffcb74433fbcf8c8ca5c736677c1a4864384dc09`.

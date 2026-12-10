@@ -202,7 +202,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
     private var storedHelperProcess: Process?
     private var storedHelperPID: Int32?
     private var storedPacketLoggerIdentity: SupervisorIdentity?
-    private var storedPreviousDefaultInputDeviceID: AudioDeviceID?
     private var storedLastError: String?
     private var storedRemoteGeneration: RemoteGeneration = .unknown
     /// True only after the complete capture pipeline passes its final startup checks. A live
@@ -227,11 +226,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
     private var packetLoggerIdentity: SupervisorIdentity? {
         get { withStateLock { storedPacketLoggerIdentity } }
         set { withStateLock { storedPacketLoggerIdentity = newValue } }
-    }
-
-    private var previousDefaultInputDeviceID: AudioDeviceID? {
-        get { withStateLock { storedPreviousDefaultInputDeviceID } }
-        set { withStateLock { storedPreviousDefaultInputDeviceID = newValue } }
     }
 
     private var lastError: String? {
@@ -261,7 +255,8 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         workQueue.async { [weak self] in
             guard let self else { return }
             if self.prepareRuntimeDirectory() {
-                self.restoreDefaultInputDevice()
+                // Legacy saved IDs must not override the user’s current choice.
+                self.removePrivateItem(at: self.previousInputDeviceFilePath)
             }
             DispatchQueue.main.async {
                 completion?()
@@ -461,7 +456,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
             packetLoggerAlive: packetLoggerAlive,
             packetLoggerDisconnected: packetLoggerIsDisconnected,
             outputDeviceName: outputDeviceName,
-            defaultInputDeviceName: defaultInputName,
             remoteLineCount: remoteLines.count,
             oldVoiceStartCount: recentOldVoiceStartCount,
             oldAudioFrameCount: recentOldAudioFrameCount,
@@ -565,8 +559,7 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
 
         if isRunningLocked() {
             if let outputDeviceName = preferredOutputDeviceName() {
-                loadPreviousInputDeviceIfNeeded()
-                _ = setDefaultInputDevice(named: outputDeviceName)
+                prepareVirtualInput(named: outputDeviceName)
                 bridgeReady = true
                 clearLastError()
                 appendAppLog("Direct HID microphone bridge already running")
@@ -582,7 +575,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         // Clean up a legacy capture supervisor if an older build left one running. This sends
         // only its private stop signal and never starts PacketLogger or invokes osascript.
         stopPacketLogger()
-        restoreDefaultInputDevice()
 
         guard let helperCandidate = helperExecutablePath() else {
             setLastError("vvhisperVoiceBridge helper was not found.")
@@ -628,20 +620,7 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
                     userInfo: [NSLocalizedDescriptionKey: "Could not record the Direct HID helper identity."]
                 )
             }
-            guard captureDefaultInputDevice() else {
-                throw NSError(
-                    domain: "vvhisper.MicrophoneBridge",
-                    code: 3,
-                    userInfo: [NSLocalizedDescriptionKey: "Could not save the current default input device."]
-                )
-            }
-            guard setDefaultInputDevice(named: outputDeviceName) else {
-                throw NSError(
-                    domain: "vvhisper.MicrophoneBridge",
-                    code: 4,
-                    userInfo: [NSLocalizedDescriptionKey: "Could not select \(outputDeviceName) as the default input device."]
-                )
-            }
+            prepareVirtualInput(named: outputDeviceName)
             bridgeReady = true
             clearLastError()
             appendAppLog("Direct HID microphone bridge started pid=\(helperRunner.processIdentifier); waiting for Siri Remote audio reports")
@@ -659,11 +638,7 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
 
         if isRunningLocked() {
             if let outputDeviceName = preferredOutputDeviceName() {
-                do {
-                    guard captureDefaultInputDevice(), setDefaultInputDevice(named: outputDeviceName) else {
-                        setLastError("Could not select the vvhisper microphone."); return
-                    }
-                }
+                prepareVirtualInput(named: outputDeviceName)
                 bridgeReady = livePacketLoggerIdentity() != nil
                 clearLastError()
                 appendAppLog("Microphone bridge already running")
@@ -677,7 +652,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         bridgeReady = false
         stopUserHelper()
         stopPacketLogger()
-        restoreDefaultInputDevice()
         guard let remoteAddress = configuredOrDetectedRemoteAddress() else {
             setLastError("No paired Siri Remote Bluetooth address found.")
             return
@@ -801,18 +775,7 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
             removeBridgeFIFOs()
             return
         }
-        do {
-            guard captureDefaultInputDevice() else {
-                setLastError("Could not save the current default input device for later restoration.")
-                stopLocked()
-                return
-            }
-            guard setDefaultInputDevice(named: outputDeviceName) else {
-                setLastError("Could not select \(outputDeviceName) as the default input device.")
-                stopLocked()
-                return
-            }
-        }
+        prepareVirtualInput(named: outputDeviceName)
         Thread.sleep(forTimeInterval: 1.5)
         if packetLoggerDisconnected() {
             setLastError("PacketLogger disconnected from OS X Device. Live Bluetooth capture is unavailable.")
@@ -993,26 +956,11 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         }
     }
 
-    private var preservingInputForRestart = false // workQueue-confined
-
-    /// Restart only our capture processes without temporarily switching to the
-    /// previous microphone (which may activate a Bluetooth headset's voice mode).
-    /// Keep the original saved input for real stop/quit and failed recovery.
-    private func preservingInputDuringRestart(_ restart: () -> Void) {
-        preservingInputForRestart = true
-        defer {
-            preservingInputForRestart = false
-            if !bridgeReady { restoreDefaultInputDevice() }
-        }
-        restart()
-    }
-
     private func stopLocked() {
         bridgeReady = false
         stopUserHelper()
         stopPacketLogger()
         removeBridgeFIFOs()
-        restoreDefaultInputDevice()
     }
 
     func maintainBridgeHealth() {
@@ -1024,19 +972,13 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
                 self.healthySince = nil
                 self.bridgeReady = false
                 guard self.retrySchedule.isDue(now: Date()) else { return }
-                self.preservingInputDuringRestart {
-                    self.stopLocked()
-                    self.attemptAutomaticStartLocked(reason: "capture pipeline stopped")
-                }
+                self.stopLocked()
+                self.attemptAutomaticStartLocked(reason: "capture pipeline stopped")
                 return
             }
             if self.healthySince == nil { self.healthySince = Date() }
             if let since = self.healthySince, Date().timeIntervalSince(since) >= 60 {
                 self.retrySchedule.reset()
-            }
-            if let outputDeviceName = self.preferredOutputDeviceName(),
-               self.defaultInputDeviceName() != outputDeviceName {
-                _ = self.setDefaultInputDevice(named: outputDeviceName)
             }
         }
     }
@@ -1082,11 +1024,9 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
             self.appendAppLog(
                 "Microphone bridge restarting after Bluetooth change: \(reason)"
             )
-            self.preservingInputDuringRestart {
-                self.stopLocked()
-                self.retrySchedule.reset()
-                self.attemptAutomaticStartLocked(reason: reason)
-            }
+            self.stopLocked()
+            self.retrySchedule.reset()
+            self.attemptAutomaticStartLocked(reason: reason)
         }
     }
 
@@ -1114,11 +1054,9 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
     func restartAsync(completion: (@Sendable () -> Void)? = nil) {
         workQueue.async { [weak self] in
             if let self {
-                self.preservingInputDuringRestart {
-                    self.stopLocked()
-                    self.wantsBridgeRunning = true
-                    self.startLocked()
-                }
+                self.stopLocked()
+                self.wantsBridgeRunning = true
+                self.startLocked()
             }
             DispatchQueue.main.async {
                 completion?()
@@ -2031,7 +1969,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         packetLoggerAlive: Bool,
         packetLoggerDisconnected: Bool,
         outputDeviceName: String?,
-        defaultInputDeviceName: String?,
         remoteLineCount: Int,
         oldVoiceStartCount: Int,
         oldAudioFrameCount: Int,
@@ -2043,8 +1980,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         var issues: [String] = []
         if outputDeviceName == nil {
             issues.append("The vvhisper audio device is missing.")
-        } else if defaultInputDeviceName != outputDeviceName {
-            issues.append("System default input is \(defaultInputDeviceName ?? "unknown"), not \(outputDeviceName ?? "vvhisper").")
         }
         if !helperAlive {
             issues.append("Voice helper is not running.")
@@ -2126,16 +2061,11 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
         return devices.first { deviceName($0) == expectedName }
     }
 
-    @discardableResult
-    private func setDefaultInputDevice(named expectedName: String) -> Bool {
-        guard let deviceID = audioDeviceID(named: expectedName) else {
-            lastError = "\(expectedName) is not installed."
-            return false
-        }
-        // A freshly installed virtual device can come up attenuated (observed at 0.47),
-        // which buries remote speech under the noise floor and looks like "no audio".
+    /// Prepare only the bridge device. The system microphone belongs to the user;
+    /// startup, recovery and shutdown must never change it.
+    private func prepareVirtualInput(named expectedName: String) {
+        guard let deviceID = audioDeviceID(named: expectedName) else { return }
         raiseInputVolumeIfNeeded(deviceID, name: expectedName)
-        return setDefaultInputDevice(deviceID)
     }
 
     /// Ensures the virtual device's input volume is at unity so decoded speech is audible.
@@ -2171,69 +2101,6 @@ final class MicrophoneBridgeManager: @unchecked Sendable {
                 appendAppLog("Raised \(name) input volume from \(volume) to 1.0")
             }
             if element == 0 { return }
-        }
-    }
-
-    @discardableResult
-    private func setDefaultInputDevice(_ id: AudioDeviceID) -> Bool {
-        // Re-setting the same device can still send CoreAudio configuration changes.
-        guard defaultInputDeviceID() != id else { return true }
-        var deviceID = id
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        return AudioObjectSetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &addr,
-            0,
-            nil,
-            size,
-            &deviceID
-        ) == noErr
-    }
-
-    private func captureDefaultInputDevice() -> Bool {
-        loadPreviousInputDeviceIfNeeded()
-        if previousDefaultInputDeviceID != nil {
-            return true
-        }
-        guard let currentDeviceID = defaultInputDeviceID() else {
-            return false
-        }
-        previousDefaultInputDeviceID = currentDeviceID
-        guard writePrivateFile("\(currentDeviceID)\n", at: previousInputDeviceFilePath) else {
-            previousDefaultInputDeviceID = nil
-            return false
-        }
-        return true
-    }
-
-    private func loadPreviousInputDeviceIfNeeded() {
-        guard previousDefaultInputDeviceID == nil,
-              let text = readPrivateFile(at: previousInputDeviceFilePath),
-              let deviceID = AudioDeviceID(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              deviceName(deviceID) != nil else {
-            return
-        }
-        previousDefaultInputDeviceID = deviceID
-    }
-
-    private func restoreDefaultInputDevice() {
-        guard !preservingInputForRestart else { return }
-        loadPreviousInputDeviceIfNeeded()
-        guard let deviceID = previousDefaultInputDeviceID else {
-            removePrivateItem(at: previousInputDeviceFilePath)
-            return
-        }
-        if setDefaultInputDevice(deviceID) {
-            appendAppLog("Microphone bridge restored previous input device: \(deviceName(deviceID) ?? String(deviceID))")
-            previousDefaultInputDeviceID = nil
-            removePrivateItem(at: previousInputDeviceFilePath)
-        } else {
-            appendAppLog("Microphone bridge could not restore previous input device id=\(deviceID)")
         }
     }
 

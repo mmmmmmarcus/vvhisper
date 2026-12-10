@@ -711,10 +711,10 @@ supervisor boundary, even if helper approval changes during startup. Reconnect
 recovery must also cover an already-stopped bridge. Mac wake requests recovery.
 The independent HID registry watchdog remains at 15 seconds.
 
-Capture-only restarts preserve the current system input and its saved original device.
-Do not restore the previous microphone between stop/start: it may be a Bluetooth headset
-and cause a temporary voice-profile switch. Restore on explicit stop/quit or failed restart.
-Skip CoreAudio default-input writes when that device is already selected.
+The bridge must never change the system default input, including startup, health checks,
+Bluetooth recovery, explicit stop, quit and failure paths. Discard legacy saved input IDs
+without restoring them. Keep virtual-device audio routing explicit; third-party apps must
+select the virtual microphone themselves when needed.
 
 Reject non-ATT ACL records from their bounded eight-byte header before decoding the full
 payload. Continuations are eligible only for a pending ATT handle; a new packet on that
