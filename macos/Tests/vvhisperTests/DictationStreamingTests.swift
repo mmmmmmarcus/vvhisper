@@ -2,6 +2,18 @@ import XCTest
 @testable import vvhisper
 
 final class DictationStreamingTests: XCTestCase {
+    func testMonoidVerifiesInsertedTextWithoutTrustingZeroCaret() {
+        let check = DictationTypewriterPlan.confirmsInsertion
+        XCTAssertTrue(check("", "你好世界", "你好世界"))
+        XCTAssertTrue(check("原文", "原文👋", "👋"))
+        XCTAssertTrue(check("前后", "前中间后", "中间"))
+        XCTAssertTrue(check("ab", "aab", "a"))
+        XCTAssertFalse(check("abc", "abc", "abc"))
+        XCTAssertFalse(check("abc", "acxb", "x"))
+        XCTAssertFalse(check("abc", "abzc", "x"))
+        XCTAssertFalse(check("", "", ""))
+    }
+
     private func bigEndian(_ value: UInt32) -> [UInt8] {
         [UInt8(value >> 24 & 0xff), UInt8(value >> 16 & 0xff), UInt8(value >> 8 & 0xff), UInt8(value & 0xff)]
     }

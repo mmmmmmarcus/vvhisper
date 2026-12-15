@@ -604,6 +604,7 @@ private final class CaretAXQuery {
         let text: String
         let selection: CFRange
         let bounds: CGRect
+        let estimatesEnd: Bool
     }
     var geometryCorrection: (element: AXUIElement, mode: CaretRangeGeometry.Correction)?
     private var markerGeometry: MarkerGeometry?
@@ -626,7 +627,7 @@ private final class CaretAXQuery {
         let value = unsafeBitCast(raw, to: AXValue.self)
         return AXValueGetType(value) == type && AXValueGetValue(value, type, &result)
     }
-    func observe() -> Editor? {
+    func observe(forIndicator: Bool = false) -> Editor? {
         func blocked(_ reason: String) -> Editor? { entryDiagnostic(reason); return nil }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.02)
@@ -654,12 +655,24 @@ private final class CaretAXQuery {
         guard attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return blocked("secure field") }
         guard attribute(element, "AXTextInputMarkedTextMarkerRange") == nil else { return blocked("marked text present") }
         let writableStatus = AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &writable)
-        guard writableStatus == .success, writable.boolValue else { return blocked("selection not writable status=\(writableStatus.rawValue)") }
-        guard let text = attribute(element, kAXValueAttribute) as? String, text.utf16.count <= 16_384 else { return blocked("text value unavailable or too large") }
+        // Monoid exposes a read-only AX selection. Only the visual indicator may
+        // observe it. Movement and editing still require a writable selection.
+        let estimatesEnd = !writable.boolValue && role == kAXTextFieldRole &&
+            CaretInsertionPoint.allowsReadOnlySelection(forIndicator: forIndicator,
+                bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
+        guard writableStatus == .success, writable.boolValue || estimatesEnd else {
+            return blocked("selection not writable status=\(writableStatus.rawValue)")
+        }
+        // Monoid omits AXValue on an empty composer and reports offset zero even
+        // after typing. Never feed this estimate to navigation or selection writes.
+        let value = attribute(element, kAXValueAttribute) as? String
+        guard let text = value ?? (estimatesEnd ? "" : nil), text.utf16.count <= 16_384 else {
+            return blocked("text value unavailable or too large")
+        }
         var selection = CFRange(), position = CGPoint.zero, size = CGSize.zero
         // Separate reasons, with offsets and counts only (never text), so a failure below a line
         // break can be told apart from a missing selection (2026-11-12).
-        guard unpack(attribute(element, kAXSelectedTextRangeAttribute), .cfRange, &selection) else { return blocked("selection unavailable") }
+        guard unpack(attribute(element, kAXSelectedTextRangeAttribute), .cfRange, &selection) || estimatesEnd else { return blocked("selection unavailable") }
         guard selection.length == 0 else { return blocked("selection not collapsed (length \(selection.length))") }
         guard CaretNavigation.boundaries(text).contains(selection.location) else {
             let breaks = text.filter(\.isNewline).count
@@ -668,7 +681,7 @@ private final class CaretAXQuery {
         guard unpack(attribute(element, kAXPositionAttribute), .cgPoint, &position),
               unpack(attribute(element, kAXSizeAttribute), .cgSize, &size), size.width > 0, size.height > 0,
               position.x.isFinite, position.y.isFinite, size.width.isFinite, size.height.isFinite else { return blocked("selection or editor bounds unavailable") }
-        return Editor(element: element, pid: pid, text: text, selection: selection, bounds: CGRect(origin: position, size: size))
+        return Editor(element: element, pid: pid, text: text, selection: selection, bounds: CGRect(origin: position, size: size), estimatesEnd: estimatesEnd)
     }
     /// Read-only fallback data stays inside the focused editor and does not use stale markers.
     func draftRectangles(_ range: NSRange, in editor: Editor) -> [CGRect]? {
@@ -1083,6 +1096,10 @@ private final class CaretAXQuery {
 /// thread, which is also where the dictation typewriter sends its keystrokes. The unchecked
 /// conformance transfers `query` to that queue; `inFlight` and `pending` stay on main.
 final class CaretInsertionPoint: @unchecked Sendable {
+    static func allowsReadOnlySelection(forIndicator: Bool, bundleID: String?) -> Bool {
+        forIndicator && bundleID == "build.monoid.desktop"
+    }
+
     enum Accuracy: String, Sendable {
         /// Calibrated against real glyphs, exactly as caret positioning measures it.
         case glyph
@@ -1188,7 +1205,7 @@ final class CaretInsertionPoint: @unchecked Sendable {
 
     private func measure() -> Reading? {
         query.lastStep = nil
-        guard let editor = query.observe() else { return nil }
+        guard let editor = query.observe(forIndicator: true) else { return nil }
         requestFullAccessibility(editor.pid)
         var reading = measure(editor)
         let utf16 = Array(editor.text.utf16), caret = min(Int(editor.selection.location), utf16.count)
@@ -1198,6 +1215,9 @@ final class CaretInsertionPoint: @unchecked Sendable {
     }
 
     private func measure(_ editor: CaretAXQuery.Editor) -> Reading? {
+        if editor.estimatesEnd {
+            return Self.monoidIndicator(text: editor.text, bounds: editor.bounds)
+        }
         if showsPlaceholder(editor) {
             // ChatGPT's empty composer reports its placeholder as its value. Measuring that as text
             // failed (no calibration, caret not at its end), so the bubble waited ~3 s for the first
@@ -1476,6 +1496,26 @@ final class CaretInsertionPoint: @unchecked Sendable {
         caret == 0 && text.allSatisfy(\.isNewline)
     }
 
+    static func monoidIndicator(text: String, bounds: CGRect) -> Reading {
+        let start = editorStart(bounds)
+        guard !text.isEmpty else {
+            return Reading(caret: start, editor: bounds, accuracy: .editorStart, offset: 0)
+        }
+        let offset = text.utf16.count
+        // The AX frame spans the composer, not the rendered line. A single
+        // line needs a measured width before using the text-leaf estimator.
+        if bounds.height <= 30, !text.contains(where: \.isNewline) {
+            let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15)]).width
+            var caret = start
+            caret.origin.x = min(bounds.maxX - caret.width, bounds.minX + width)
+            return Reading(caret: caret, editor: bounds, accuracy: .estimatedCaret, offset: offset)
+        }
+        let leaf = TextLeaf(text: text, frame: bounds)
+        let caret = estimatedCaret(text: text, offset: offset, leaves: [leaf], editor: bounds,
+                                   fontSize: 15, lineHeight: 22) ?? start
+        return Reading(caret: caret, editor: bounds, accuracy: .estimatedCaret, offset: offset)
+    }
+
     /// The first character's spot in an empty editor, in AX (top-left) coordinates: centered in
     /// a single-line field, near the top of a taller text area. A small inset only: Chromium's
     /// editable box starts at its text, while AppKit adds about 5 pt of line padding.
@@ -1520,7 +1560,7 @@ enum CaretProbe {
         }
         let query = CaretAXQuery()
         query.diagnosingEntry = true
-        if let editor = query.observe() {
+        if let editor = query.observe(forIndicator: true) {
             print("editor bounds=\(editor.bounds) length=\(editor.text.utf16.count) caret=\(editor.selection.location) onlyNewlines=\(editor.text.allSatisfy(\.isNewline))")
             // What the element says about itself: attribute names, and for the text-like ones
             // only their length and whether they equal the value. Never their text.

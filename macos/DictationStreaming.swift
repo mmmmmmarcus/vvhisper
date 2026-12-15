@@ -296,6 +296,22 @@ final class SeedStreamingSession: @unchecked Sendable {
 
 /// The typewriter's decisions, kept pure so diffing, pacing and the caret guard are testable.
 enum DictationTypewriterPlan {
+    // Monoid exposes the value but not a reliable caret. Check the complete
+    // insertion against the original draft, including text on either side.
+    static func confirmsInsertion(before: String, after: String, inserted: String) -> Bool {
+        guard !inserted.isEmpty, after.utf16.count == before.utf16.count + inserted.utf16.count else { return false }
+        let prefix = before.commonPrefix(with: after)
+        let split = prefix.utf16.count
+        let original = before as NSString
+        let result = after as NSString
+        // Matching characters can extend into the insertion (e.g. "ab" → "aab").
+        let suffix = zip(before.utf16.reversed(), after.utf16.reversed()).prefix { $0 == $1 }.count
+        let first = original.length - suffix
+        guard first <= split else { return false }
+        let range = NSRange(location: first, length: split - first + inserted.utf16.count)
+        return result.range(of: inserted, options: .literal, range: range).location != NSNotFound
+    }
+
     static let tick: TimeInterval = 0.012
     /// Aim to type a backlog in about one audio packet, so text flows instead of bursting.
     static let spread: TimeInterval = 0.18
@@ -486,6 +502,7 @@ final class DictationTypewriter {
         /// so the caret should then sit at anchor + typed length. Re-anchored when the editor's
         /// count turns out to differ (see `DictationTypewriterPlan.reanchor`).
         var anchor: Int?
+        var monoidDraft: String? = nil
     }
 
     private(set) var displayed = ""
@@ -586,7 +603,15 @@ final class DictationTypewriter {
             if finishing {
                 // Keyboard-event posting has no delivery acknowledgement. Where the
                 // editor exposes text and selection, verify its final text before success.
-                if !displayed.isEmpty, let focus, let element = focus.element,
+                if !displayed.isEmpty, let focus, let before = focus.monoidDraft, let element = focus.element {
+                    guard let after = Self.value(element),
+                          DictationTypewriterPlan.confirmsInsertion(before: before, after: after, inserted: displayed) else {
+                        finalConfirmationWaits += 1
+                        if finalConfirmationWaits <= 10 { schedule(0.03); return }
+                        stop("the input field did not confirm the dictated text")
+                        return
+                    }
+                } else if !displayed.isEmpty, let focus, let element = focus.element,
                    let selection = Self.selection(element), let value = Self.value(element) {
                     let confirmed = selection.length == 0 &&
                         DictationTypewriterPlan.reanchor(value: value, caret: selection.location, displayed: displayed) != nil
@@ -609,6 +634,17 @@ final class DictationTypewriter {
         if focus == nil { focus = Self.captureFocus() }
         guard let focus else { stop("no focused app"); return }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == focus.pid else { stop("focus moved to another app"); return }
+        // With no reliable selection, never type a partial that would later
+        // require blind backspaces. Keep the original field pinned until release.
+        if let before = focus.monoidDraft {
+            guard finishing else { return }
+            guard plan.delete == 0, let element = focus.element,
+                  let current = Self.focusedElement(pid: focus.pid), CFEqual(current, element),
+                  (Self.value(element) ?? "") == before else {
+                stop("the input field changed while dictating")
+                return
+            }
+        }
         let now = ProcessInfo.processInfo.systemUptime
         if plan.delete > 0 || now - lastElementCheck > 0.1 {
             lastElementCheck = now
@@ -739,6 +775,18 @@ final class DictationTypewriter {
     private static func captureFocus() -> Focus? {
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
         let element = focusedElement(pid: pid)
+        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "build.monoid.desktop",
+           let element {
+            var role: CFTypeRef?, subrole: CFTypeRef?, writable = DarwinBoolean(false)
+            AXUIElementSetMessagingTimeout(element, 0.03)
+            _ = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            _ = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
+            if role as? String == kAXTextFieldRole, subrole as? String != kAXSecureTextFieldSubrole,
+               AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &writable) == .success,
+               !writable.boolValue {
+                return Focus(pid: pid, element: element, anchor: nil, monoidDraft: value(element) ?? "")
+            }
+        }
         return Focus(pid: pid, element: element, anchor: element.flatMap(selection).map { Int($0.location) })
     }
 

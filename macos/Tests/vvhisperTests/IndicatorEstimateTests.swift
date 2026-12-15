@@ -4,6 +4,27 @@ import XCTest
 
 /// The dictation cursor's fallbacks for editors without per-character geometry (ChatGPT).
 final class IndicatorEstimateTests: XCTestCase {
+    func testMonoidEmptyAndPopulatedField() {
+        let frame = CGRect(x: 365, y: 813, width: 598, height: 22)
+        let empty = CaretInsertionPoint.monoidIndicator(text: "", bounds: frame)
+        XCTAssertEqual(empty.offset, 0)
+        XCTAssertTrue(frame.contains(empty.caret))
+        let text = "你好👋"
+        let end = CaretInsertionPoint.monoidIndicator(text: text, bounds: frame)
+        XCTAssertEqual(end.offset, text.utf16.count)
+        XCTAssertTrue(frame.intersects(end.caret))
+        XCTAssertGreaterThan(end.caret.minX, empty.caret.minX)
+        XCTAssertLessThan(end.caret.minX, frame.midX)
+    }
+
+    func testReadOnlySelectionIsLimitedToMonoidIndicator() {
+        let allows = CaretInsertionPoint.allowsReadOnlySelection
+        XCTAssertTrue(allows(true, "build.monoid.desktop"))
+        XCTAssertFalse(allows(false, "build.monoid.desktop"))
+        XCTAssertFalse(allows(true, "build.monoid.desktop.helper"))
+        XCTAssertFalse(allows(true, nil))
+    }
+
     private let editor = CGRect(x: 90, y: 490, width: 500, height: 240)
 
     private func estimate(_ text: String, _ offset: Int, _ leaves: [CaretInsertionPoint.TextLeaf],
