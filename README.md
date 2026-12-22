@@ -1,43 +1,70 @@
-# vvhisper
+<p align="center">
+  <img src="website/assets/icon-256.png" width="88" height="88" alt="">
+</p>
 
-Formerly VibeRemote. The name starts with two lowercase **v** characters: **vvhisper**.
+<h1 align="center">vvhisper</h1>
 
-vvhisper is a general voice interface for macOS: speak to write, or speak to get
-something done. The baseline experience uses the Mac’s built-in microphone and keyboard;
-no Siri Remote or other dedicated accessory is required. Siri Remote and future supported
-devices enhance that experience with convenient controls and additional input options.
+<p align="center">
+  An English and Chinese keyboard for iPhone, iPad and Android.<br>
+  Type offline or hold a letter to dictate without leaving your app.
+</p>
 
-The four development priorities are:
+## Try it
 
-- **General dictation:** improve speed, accuracy, text insertion, and feedback across Mac apps.
-- **Computer Use:** make spoken tasks faster and easier to start, follow, and stop.
-- **More devices:** let additional devices access the same core voice capabilities.
-- **Product design:** make onboarding, navigation, and communication reflect a voice-first
-  product with optional device enhancements.
+In Chinese mode, type `nihao` and press **Space** to insert **你好**.
+To continue by voice, hold a letter, speak, then release. You can switch between
+typing and dictation in the same text field.
 
-See [Product direction](macos/Design/ProductDirection.md) for the intended experience,
-current foundations, and implementation boundaries. Additional device support and the
-product redesign are planned work, not claims about features already shipped.
+| On the full keyboard | Gesture |
+| --- | --- |
+| Switch between English and Pinyin | Tap the language key. |
+| Move the cursor | Hold **Space** and drag. |
+| Cancel dictation | Slide onto **Delete** while speaking. |
+| Translate what you say | Slide onto the language key and release. English becomes Simplified Chinese, and Chinese becomes English. |
 
-| Folder | What it holds |
-|---|---|
-| [`macos/`](macos/) | The macOS product — SwiftPM package, build/sign scripts, tests, release tooling. Start with [macos/README.md](macos/README.md). |
-| [`ios/`](ios/) | iOS companion app and custom voice keyboard. See [ios/README.md](ios/README.md). |
-| [`android/`](android/) | Android system keyboard with English, offline Chinese Pinyin, and voice dictation. See [android/README.md](android/README.md). |
-| [`website/`](website/) | The official static website. See [website/README.md](website/README.md). |
+**What works offline?** English typing, Chinese Pinyin and cursor movement work
+offline. Dictation sends audio to a cloud speech service. Optional polishing
+and translation send text to a cloud language service.
 
-```bash
-cd macos
-./install.sh        # Developer ID signed build into /Applications
-swift test
-```
+## Enable the keyboard
 
-Download the latest build from [GitHub Releases](https://github.com/mmmmmmarcus/VibeRemote/releases/latest).
+After installing the app, follow the steps for your device.
 
-Agent and contributor guidance lives in [AGENTS.md](AGENTS.md). vvhisper is MIT licensed
-([LICENSE](LICENSE)); third-party components keep their own terms
-([macos/THIRD_PARTY_NOTICES.md](macos/THIRD_PARTY_NOTICES.md)).
+**iPhone and iPad · iOS or iPadOS 27+**
 
-For shared features and device updates, use the
-[cross-platform delivery workflow](macos/Design/CrossPlatformDelivery.md), including
-the reusable iPhone Duo polishing-setup verification flow.
+1. Open **Settings → General → Keyboard → Keyboards → Add New Keyboard** and select **vvhisper**.
+2. For dictation, enable **Allow Full Access** for vvhisper and grant microphone access in the vvhisper app.
+3. In a text field, hold the globe key and choose **vvhisper**.
+
+**Android · Android 10+**
+
+1. Open **vvhisper**, tap **Enable vvhisper** and turn it on in system settings.
+2. Tap **Choose keyboard**, select **vvhisper** and type in the **Try keyboard** field.
+3. Grant microphone access if you want to dictate.
+
+## Build from source
+
+The build scripts bundle provider credentials. Set `VVHISPER_PRIVATE_CREDENTIALS`
+to the path of a private JSON file with `seed` and `ark` keys, or use the
+configured macOS Keychain. Keep credentials, personal profiles and builds
+containing your keys private.
+
+Run the command for your platform from the repository root.
+
+| Platform guide | Requirements | Build |
+| --- | --- | --- |
+| [iOS and iPadOS](ios/README.md) | Xcode 27+, XcodeGen, Python 3 and Apple signing for the app and keyboard extension | `./ios/build.sh` |
+| [Android](android/README.md) | JDK 17 or 21, Android SDK 35 and Python 3.9+ | `(cd android && ./gradlew :app:assembleDebug)` |
+
+## What happened to the Mac app?
+
+Development and releases of vvhisper for macOS have ended. The [Mac source](macos/)
+remains available for reference. The older Mac downloads do not include the mobile keyboard.
+
+Siri Remote and Soundcore Work support continues in [VibeBridge](https://github.com/mmmmmmarcus/VibeBridge),
+a separate Mac utility that lets other apps use those devices as microphones.
+The VibeBridge repository is private.
+
+## License
+
+vvhisper is [MIT licensed](LICENSE). Third-party components retain their own licenses.
