@@ -64,10 +64,7 @@ struct SettingsRootView: View {
                                restoreDefaults: restoreDefaults, actions: actions,
                                setIdleTimeout: { timeout in setIdleTimeout(timeout) })
                 case .dictation:
-                    let using = model.snapshot.profiles.profiles(withSiri: .vvhisperDictation)
-                    DictationPane(profiles: using.map(\.name),
-                                  everywhere: using.count == model.snapshot.profiles.all.count)
-                case .dictionary: DictionaryPane()
+                    DictationPane()
                 case .agent: AgentPane(generation: model.snapshot.generation,
                                        openPanel: actions.openAgentPanel)
                 case .soundcore: SoundcorePane()

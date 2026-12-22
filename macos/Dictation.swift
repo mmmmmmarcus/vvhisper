@@ -13,6 +13,15 @@ import RemoteAudioProtocol
 
 /// The user's dictation choices. Private credentials are bundled; preferences live in defaults.
 struct DictationSettings: Equatable, Sendable {
+    // Device-local master switch, independent of profiles and synced vocabulary.
+    static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: "dictationEnabled") as? Bool ?? true
+    }
+
+    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: "dictationEnabled")
+    }
+
     var provider: DictationProvider = .senseVoice
     var polishDictation = true
     var polishModel: DictationPolishModel = .doubao
@@ -261,6 +270,10 @@ enum DictationAudioDevice {
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id)
         return status == noErr && id != 0 ? id : nil
+    }
+
+    static var hasVVhisperInput: Bool {
+        allDevices().contains { uid(of: $0) == "vvhisper_UID" && hasInput($0) }
     }
 
     private static func uid(of id: AudioDeviceID) -> String? {
@@ -808,6 +821,18 @@ final class DictationController: ObservableObject {
     /// hold's status. Its text is still typed: the user spoke it.
     private var holdCount = 0
     private var editMonitor: DictationEditMonitor?
+    private var processingMonitors: [Int: DictationEditMonitor] = [:]
+
+    func disable() {
+        holdCount += 1
+        if recordingSource == .soundcore { SoundcoreManager.shared.endDictation(cancel: true) }
+        cancel()
+        for monitor in processingMonitors.values { monitor.cancel() }
+        processingMonitors.removeAll()
+        indicator.hide()
+        DictationNoticePresenter.shared.dismiss()
+        phase = .idle
+    }
     private var latency: DictationLatency?
     private var captureSettings: DictationSettings?
 
@@ -841,7 +866,7 @@ final class DictationController: ObservableObject {
 
     /// `followsLaterSessions`: a first-generation remote, whose tail re-press continues the hold.
     func begin(source: Source = .remote, followsLaterSessions: Bool = false, remoteGeneration: RemoteGeneration = .unknown) {
-        guard recorder == nil else { return }
+        guard DictationSettings.isEnabled(), recorder == nil else { return }
         DictationNoticePresenter.shared.dismiss()
         let settings = DictationSettings.load()
         // The remote's voice comes straight from the voice helper; only the Mac's own
@@ -999,7 +1024,8 @@ final class DictationController: ObservableObject {
     /// The probe's answer: a focused text field keeps the hold an ordinary dictation; anything
     /// else opens Computer Use and sends the words there.
     private func resolve(_ target: HoldTarget, textInput: Bool, live: DictationLiveHold?, hold: Int) {
-        guard target.kind == .pending else { return }
+        guard target.kind == .pending, DictationSettings.isEnabled(),
+              hold == holdCount || processingMonitors[hold] != nil else { return }
         guard !textInput, let handoff = computerUse, !handoff.isBusy() else {
             target.kind = .editor
             live?.route(.typewriter)
@@ -1150,8 +1176,13 @@ final class DictationController: ObservableObject {
         captureSettings = nil
         let monitor = editMonitor
         editMonitor = nil
+        processingMonitors[hold] = monitor
         let processing = Task { @MainActor in
-            defer { monitor?.stop(); latency.save() }
+            defer {
+                self.processingMonitors[hold] = nil
+                monitor?.stop()
+                latency.save()
+            }
             // No drain grace: the remote's audio comes from the helper's completed session
             // file, not from the virtual device's loopback, so nothing is still in flight.
             let audio = recorder.stop()

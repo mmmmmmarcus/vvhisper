@@ -36,7 +36,8 @@ int main(void) {
     if(child==0) {vr_audio_write(writer,input,4);_exit(0);}
     int status;waitpid(child,&status,0);assert(WIFEXITED(status)&&WEXITSTATUS(status)==0);
     vr_audio_read(reader,18,out,4,1);assert(out[0]==0.25f&&vr_audio_consumed(writer)==4);
-    atomic_store(&r->heartbeat,0);assert(vr_audio_read(reader,22,out,4,1)==0);
+    vr_audio_suspend(writer);assert(vr_audio_read(reader,22,out,4,1)==0);
+    vr_audio_begin(writer);assert(vr_audio_read(reader,26,out,4,1)==1&&out[0]==0);
     free(writer);free(reader);munmap(r,sizeof(*r));
     puts("Shared audio: silence, clamping, multicast cache, reset, wrap, stale ack and cross-process tests passed");
 }

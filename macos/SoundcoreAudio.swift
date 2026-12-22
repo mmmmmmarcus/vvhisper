@@ -1,10 +1,12 @@
 import AVFoundation
 import Foundation
+import os
 import RemoteAudioProtocol
 
 /// Memory-only audio for one dictation hold. All mutable state and the native decoder
 /// are serialized; stop detaches delivery before returning the final clip.
 final class SoundcoreAudioSource: DictationAudioSource, @unchecked Sendable {
+    private let retainClip: Bool
     private let gain: VoiceInputGain
     private let lock = NSLock()
     private var samples: [Float] = []
@@ -15,7 +17,7 @@ final class SoundcoreAudioSource: DictationAudioSource, @unchecked Sendable {
     private let pcmFormat: AVAudioFormat
     private(set) var frames = 0
 
-    init(gain: VoiceInputGain = VoiceInputGain(), onSamples: @escaping @Sendable ([Float]) -> Void) throws {
+    init(gain: VoiceInputGain = VoiceInputGain(), retainClip: Bool = true, onSamples: @escaping @Sendable ([Float]) -> Void) throws {
         var description = AudioStreamBasicDescription(mSampleRate: 16_000, mFormatID: kAudioFormatOpus,
             mFormatFlags: 0, mBytesPerPacket: 0, mFramesPerPacket: 320, mBytesPerFrame: 0,
             mChannelsPerFrame: 1, mBitsPerChannel: 0, mReserved: 0)
@@ -25,6 +27,7 @@ final class SoundcoreAudioSource: DictationAudioSource, @unchecked Sendable {
               let converter = AVAudioConverter(from: compressed, to: pcm) else {
             throw SoundcoreProtocol.Failure.decode
         }
+        self.retainClip = retainClip
         self.gain = gain
         self.compressedFormat = compressed
         self.pcmFormat = pcm
@@ -67,8 +70,10 @@ final class SoundcoreAudioSource: DictationAudioSource, @unchecked Sendable {
             throw SoundcoreProtocol.Failure.decode
         }
         let decoded = gain.apply(Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength))))
-        guard samples.count + decoded.count <= 16_000 * 120 else { throw SoundcoreProtocol.Failure.invalidSlices }
-        samples.append(contentsOf: decoded)
+        if retainClip {
+            guard samples.count + decoded.count <= 16_000 * 120 else { throw SoundcoreProtocol.Failure.invalidSlices }
+            samples.append(contentsOf: decoded)
+        }
         frames += 1
         callback?(decoded)
         return DictationLevelMeter.rms(decoded)
@@ -82,5 +87,107 @@ final class SoundcoreAudioSource: DictationAudioSource, @unchecked Sendable {
         let audio = DictationAudio(samples: samples)
         samples.removeAll()
         return audio
+    }
+}
+
+/// Soundcore can deliver over a second of buffered Opus in a single startup
+/// burst. Keep only the newest 160 ms so the stream catches up to live speech.
+struct SoundcoreLivePCM {
+    static let packet = 320
+    private var samples = [Float](repeating: 0, count: 8 * packet)
+    private var head = 0
+    private(set) var count = 0
+
+    mutating func append(_ input: [Float]) {
+        for sample in input {
+            samples[(head + count) % samples.count] = sample
+            if count == samples.count { head = (head + 1) % samples.count }
+            else { count += 1 }
+        }
+    }
+
+    mutating func render(into output: UnsafeMutableBufferPointer<Float>) {
+        for index in output.indices {
+            guard count > 0 else { output[index] = 0; continue }
+            output[index] = samples[head]
+            head = (head + 1) % samples.count
+            count -= 1
+        }
+    }
+}
+
+/// Core Audio pulls at a steady cadence, independent of BLE packet arrivals.
+/// Dispose waits for callbacks, so they must never wait for the main actor.
+@MainActor
+final class SoundcoreSystemInput {
+    private var queue: AudioQueueRef?
+    private struct State {
+        var pcm = SoundcoreLivePCM()
+        var stopping = false
+        var failed = false
+    }
+    private let stream = OSAllocatedUnfairLock(initialState: State())
+    var failed: Bool { stream.withLock { $0.failed } }
+
+    init() throws {
+        guard DictationAudioDevice.hasVVhisperInput,
+              let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1) else {
+            throw SoundcoreProtocol.Failure.decode
+        }
+        var description = format.streamDescription.pointee
+        description.mFormatFlags &= ~kAudioFormatFlagIsNonInterleaved
+        var output: AudioQueueRef?
+        let callbacks = DispatchQueue(label: "com.vvhisper.soundcore.recycle")
+        let result = AudioQueueNewOutputWithDispatchQueue(&output, &description, 0, callbacks) { [stream] queue, buffer in
+            // The callback owns this pointer only for this synchronous fill.
+            let active = stream.withLockUnchecked { state in
+                guard !state.stopping else { return false }
+                let data = buffer.pointee.mAudioData.assumingMemoryBound(to: Float.self)
+                state.pcm.render(into: UnsafeMutableBufferPointer(start: data, count: SoundcoreLivePCM.packet))
+                return true
+            }
+            guard active else { return }
+            buffer.pointee.mAudioDataByteSize = UInt32(SoundcoreLivePCM.packet * MemoryLayout<Float>.stride)
+            if AudioQueueEnqueueBuffer(queue, buffer, 0, nil) != noErr {
+                stream.withLock { $0.failed = true }
+            }
+        }
+        guard result == noErr, let output else { throw SoundcoreProtocol.Failure.decode }
+        queue = output
+        var uid = "vvhisper_UID" as CFString
+        let bound = withUnsafePointer(to: &uid) {
+            AudioQueueSetProperty(output, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size))
+        }
+        guard bound == noErr else { stop(); throw SoundcoreProtocol.Failure.decode }
+        let bytes = SoundcoreLivePCM.packet * MemoryLayout<Float>.stride
+        for _ in 0..<3 {
+            var buffer: AudioQueueBufferRef?
+            guard AudioQueueAllocateBuffer(output, UInt32(bytes), &buffer) == noErr, let buffer else {
+                stop()
+                throw SoundcoreProtocol.Failure.decode
+            }
+            memset(buffer.pointee.mAudioData, 0, bytes)
+            buffer.pointee.mAudioDataByteSize = UInt32(bytes)
+            guard AudioQueueEnqueueBuffer(output, buffer, 0, nil) == noErr else {
+                stop()
+                throw SoundcoreProtocol.Failure.decode
+            }
+        }
+        guard AudioQueueStart(output, nil) == noErr else {
+            stop()
+            throw SoundcoreProtocol.Failure.decode
+        }
+    }
+
+    func append(_ samples: [Float]) {
+        guard queue != nil else { return }
+        stream.withLock { $0.pcm.append(samples) }
+    }
+
+    func stop() {
+        guard let output = queue else { return }
+        queue = nil
+        stream.withLock { $0.stopping = true }
+        AudioQueueDispose(output, true)
     }
 }

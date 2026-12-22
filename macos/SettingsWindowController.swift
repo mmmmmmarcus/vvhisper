@@ -289,9 +289,9 @@ struct SettingsActions {
 
 enum SettingsTab: String, CaseIterable, Identifiable {
     // Legacy raw values remain readable; only current tabs appear in the sidebar.
-    case dictation, dictionary, agent, remote, remoteGlass, device, soundcore, about
+    case dictation, agent, remote, remoteGlass, device, soundcore, about
     var id: String { rawValue }
-    static let systemTabs: [SettingsTab] = [.dictation, .dictionary, .agent]
+    static let systemTabs: [SettingsTab] = [.dictation, .agent]
     static let deviceTabs: [SettingsTab] = [.remoteGlass, .remote, .soundcore]
     static let appTabs: [SettingsTab] = [.about]
     static let allCases = systemTabs + deviceTabs + appTabs
@@ -309,7 +309,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .remoteGlass: return "Siri Remote · Black Glass"
         case .soundcore: return "Soundcore Work"
         case .dictation: return "Dictation"
-        case .dictionary: return "Dictionary"
         case .agent: return "Computer Use"
         case .about: return "About"
         }
@@ -327,7 +326,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .remoteGlass: return "appletvremote.gen1"
         case .soundcore: return "mic"
         case .dictation: return "waveform"
-        case .dictionary: return "character.book.closed"
         case .agent: return "cursorarrow.motionlines"
         case .about: return "info.circle"
         }

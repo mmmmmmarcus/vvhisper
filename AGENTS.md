@@ -121,11 +121,11 @@ deployment target, and generated app bundle minimum system version aligned at 27
 ## Device-independent settings (2026-11-16)
 
 This section supersedes older Settings/menu descriptions below. Settings defaults to Dictation.
-The sidebar is System: Dictation, Dictionary, Computer Use; Device: Siri Remote Black Glass,
+The sidebar is System: Dictation, Computer Use; Device: Siri Remote Black Glass,
 Siri Remote Aluminum, Soundcore Work; About at bottom. `.remoteGlass` selects glass and
 legacy `.remote` selects aluminum; `.device` is accepted but excluded from sidebar/allCases.
 Selecting a model tab updates the existing editing-generation owner before editing mappings.
-No model picker remains. Dictionary retains the same saved entries/settings as Dictation.
+No model picker remains. Dictionary lives inside Dictation. The local Enable Dictation switch defaults on and stops built-in dictation without clearing preferences.
 About opens one retained Diagnostics window, sharing the Settings model and existing managers.
 Hardware reports, logs, helper/daemon repair and local Soundcore audio testing live there.
 Connection/pairing, battery, mappings, Auto Disconnect and Getting Started stay in device tabs.

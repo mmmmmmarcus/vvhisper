@@ -66,7 +66,7 @@ struct DictationNoticeThrottle {
 final class DictationNoticePresenter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = DictationNoticePresenter()
     var openSettings: (() -> Void)?
-    private let center = UNUserNotificationCenter.current()
+    private lazy var center = UNUserNotificationCenter.current()
     private var delivery: Task<Void, Never>?
     private var pendingID: String?
     private var throttle = DictationNoticeThrottle()

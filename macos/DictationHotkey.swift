@@ -191,7 +191,7 @@ final class DictationHotkeyMonitor {
     private var monitors: [Any] = []
 
     func start() {
-        guard monitors.isEmpty else { return }
+        guard DictationSettings.isEnabled(), monitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
@@ -202,10 +202,20 @@ final class DictationHotkeyMonitor {
         }) { monitors.append(local) }
     }
 
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+        gate = DictationHotkeyGate()
+        taps.reset()
+        soundcoreGesture.reset()
+        lastHotkey = .none
+    }
+
     func resetSoundcoreGesture() { soundcoreGesture.reset() }
 
     private func handleSoundcore(_ effect: DictationHotkeyGate.Effect, at time: TimeInterval) {
         let microphone = SoundcoreManager.shared
+        guard !microphone.bridging else { soundcoreGesture.reset(); return }
         let action: SoundcoreHotkeyGesture.Effect
         switch effect {
         case .none: return

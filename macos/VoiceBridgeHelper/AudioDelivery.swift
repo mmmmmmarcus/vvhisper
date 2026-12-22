@@ -98,7 +98,6 @@ final class AudioDelivery: @unchecked Sendable {
 final class SharedAudioOutput: VoiceAudioOutput, @unchecked Sendable {
     private let handle: OpaquePointer
     private let queue = DispatchQueue(label: "com.vvhisper.sharedAudio")
-    private let timer: DispatchSourceTimer
     private let delivery = AudioDelivery()
     // Enqueue happens on the stdin decode thread. Shared ring counters are C atomics.
     private var epoch: UInt64 = 0
@@ -107,18 +106,15 @@ final class SharedAudioOutput: VoiceAudioOutput, @unchecked Sendable {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
         self.handle = handle
-        timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: .seconds(1))
-        timer.setEventHandler { [weak self] in
-            guard let self else { return }; vr_audio_heartbeat(self.handle)
-        }
-        timer.resume()
         print("Audio output: shared-memory HAL, 48000 Hz mono"); fflush(stdout)
     }
-    deinit { timer.cancel(); vr_audio_close(handle) }
+    deinit { vr_audio_close(handle) }
     func voiceStarted() {
-        queue.sync { epoch &+= 1 }
-        delivery.begin(); vr_audio_begin(handle)
+        queue.sync {
+            epoch &+= 1
+            delivery.begin()
+            vr_audio_begin(handle)
+        }
     }
     func enqueue(_ buffer: AVAudioPCMBuffer, traceFirstPacket: Bool, captureTime: Date?) {
         guard let samples = buffer.floatChannelData?[0], buffer.format.sampleRate == 48000 else {
@@ -138,8 +134,14 @@ final class SharedAudioOutput: VoiceAudioOutput, @unchecked Sendable {
     }
     private func waitForDrain(target: UInt64, token: UUID, generation: UInt64, deadline: DispatchTime) {
         guard generation == epoch else { return }
-        if vr_audio_consumed(handle) >= target { delivery.complete(token); return }
-        guard DispatchTime.now() < deadline else { return }
+        // The HAL prefers shared PCM while the heartbeat is live. Release it
+        // after Siri drains so other apps hear Soundcore through loopback again.
+        let drained = vr_audio_consumed(handle) >= target
+        if drained || DispatchTime.now() >= deadline {
+            vr_audio_suspend(handle)
+            if drained { delivery.complete(token) }
+            return
+        }
         queue.asyncAfter(deadline: .now() + 0.01) { [weak self] in
             self?.waitForDrain(target: target, token: token, generation: generation, deadline: deadline)
         }

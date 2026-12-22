@@ -9,6 +9,19 @@ import SwiftUI
 final class DictationSettingsStore: ObservableObject {
     /// Settings and the menu edit one live value, so either surface cannot save a stale input.
     static let shared = DictationSettingsStore()
+    @Published var enabled = DictationSettings.isEnabled() {
+        didSet {
+            guard enabled != oldValue else { return }
+            DictationSettings.setEnabled(enabled)
+            if enabled {
+                DictationHotkeyMonitor.shared.start()
+                refresh()
+            } else {
+                DictationHotkeyMonitor.shared.stop()
+                DictationController.shared.disable()
+            }
+        }
+    }
     @Published var settings = DictationSettings.load() {
         didSet {
             if settings != oldValue { settings.save() }
@@ -88,6 +101,7 @@ final class DictationSettingsStore: ObservableObject {
     }
 
     func refresh() {
+        guard enabled else { return }
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         whisperRevision += 1
         prepareCachedSenseVoice()
@@ -217,11 +231,6 @@ final class AudioDeviceWatcher: @unchecked Sendable {
 struct DictationPane: View {
     @State private var geminiKey = ""
     @State private var geminiKeySaved = PrivateCredentials.key("gemini") != nil
-    /// Read only: the profiles whose Siri is set to Dictation. The Siri button's own choice in
-    /// Settings › Controls is the one switch (per profile), so this pane carries no second toggle.
-    let profiles: [String]
-    /// Every profile resolves Siri to Dictation, so naming them adds nothing.
-    var everywhere = false
     @ObservedObject private var store = DictationSettingsStore.shared
     @ObservedObject private var soundcore = SoundcoreManager.shared
 
@@ -233,133 +242,143 @@ struct DictationPane: View {
 
     var body: some View {
         SettingsPane(title: "Dictation") {
-            if needsMicrophone {
-                Section {
-                    if needsMicrophone {
-                        SettingsRow(title: "Microphone Access", statusDot: .red) {
-                            Button(store.microphone == .notDetermined ? "Allow…" : "Open Settings…",
-                                   action: store.requestMicrophone)
-                        }
-                    }
-                }
-            }
-            // The service and everything that belongs to it, in one group (2026-11-11).
             Section {
-                SettingsRow(title: "Service") {
-                    Picker("", selection: $store.settings.provider) {
-                        ForEach(DictationProvider.selectable, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("settings.dictation.provider")
-                }
-                SettingsRow(title: "Language") {
-                    if store.settings.provider == .seedASR {
-                        // Seed's current stream/refinement paths use its default bilingual
-                        // model. The shared single-language preference is for other engines.
-                        Text("Chinese + English")
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("settings.dictation.bilingualLanguage")
-                    } else if store.settings.provider == .senseVoice || store.settings.provider.additionalLocalModel != nil {
-                        Text("Automatic").foregroundStyle(.secondary)
-                            .accessibilityIdentifier("settings.dictation.senseVoiceLanguage")
-                    } else {
-                        Picker("", selection: $store.settings.language) {
-                            ForEach(DictationLanguage.choices, id: \.id) { Text($0.title).tag($0.id) }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        .accessibilityIdentifier("settings.dictation.language")
-                    }
-                }
-                providerRows
-                if store.settings.provider.supportsLocalStreaming {
-                    SettingsRow(title: "Streaming Output", subtitle: "Show a live draft; finalize after release.") {
-                        Toggle("", isOn: $store.settings.localStreaming)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .accessibilityIdentifier("settings.dictation.localStreaming")
-                    }
-                }
-            } header: {
-                Text("Service")
+                Toggle("Enable Dictation", isOn: $store.enabled)
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("settings.dictation.enabled")
             }
-            Section {
-                Toggle("Sentence Punctuation", isOn: $store.settings.sentencePunctuation)
-                    .accessibilityIdentifier("settings.dictation.sentencePunctuation")
-            } footer: {
-                Text("Add ending punctuation to a single short sentence. Longer or multi-sentence dictation keeps its punctuation.")
-            }
-            Section {
-                Toggle("Polish Dictation", isOn: $store.settings.polishDictation)
-                    .accessibilityIdentifier("settings.dictation.polish")
-                SettingsRow(title: "Polishing Model") {
-                    Picker("", selection: $store.settings.polishModel) {
-                        ForEach(DictationPolishModel.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .accessibilityIdentifier("settings.dictation.polishModel")
-                }
-                if store.settings.polishModel == .gemini {
-                    VStack(alignment: .leading) {
-                        Text("Gemini API Key")
-                        HStack {
-                        SecureField("API Key", text: $geminiKey)
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Gemini API Key")
-                            .accessibilityIdentifier("settings.dictation.geminiKey")
-                        Button("Save") {
-                            let key = geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                            do {
-                                try PrivateCredentials.setKey(key, role: .gemini)
-                                geminiKey = ""
-                                geminiKeySaved = true
-                            } catch { DictationNoticePresenter.shared.show(.polishing) }
-                        }
-                        .disabled(PrivateCredentials.validKey(geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
-                        }
-                        Text(geminiKeySaved ? "Key saved" : "Add a Google AI Studio key")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .contain)
-                }
-            } footer: {
-                Text("Correct grammar and spelling while preserving your meaning.")
-            }
-            Section {
-                SettingsRow(title: "Hotkey") {
-                    Picker("", selection: $store.settings.hotkey) {
-                        ForEach(DictationHotkey.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("settings.dictation.hotkey")
-                }
-                SettingsRow(title: "Microphone") {
-                    Picker("", selection: Binding(get: {
-                        soundcore.useForHotkey ? "__soundcore__" : store.hotkeyMicrophoneUID
-                    }, set: { value in
-                        soundcore.useForHotkey = value == "__soundcore__"
-                        if value != "__soundcore__" { store.hotkeyMicrophoneUID = value }
-                    })) {
-                        Text(systemMicrophoneTitle).tag("")
-                        ForEach(store.microphones, id: \.uid) { Text($0.name).tag($0.uid) }
-                        Text(soundcore.ready ? "Soundcore Work" : "Soundcore Work (Not Connected)").tag("__soundcore__")
-                        if let missing = missingMicrophone {
-                            Text("\(missing.name) (Not Connected)").tag(missing.uid)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("settings.dictation.hotkeyMicrophone")
-                }
-            } header: {
-                Text("Voice Input")
-            }
+            if store.enabled { options }
         }
         .onAppear(perform: store.refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refresh()
+        }
+    }
+
+    @ViewBuilder private var options: some View {
+        if needsMicrophone {
+            Section {
+                if needsMicrophone {
+                    SettingsRow(title: "Microphone Access", statusDot: .red) {
+                        Button(store.microphone == .notDetermined ? "Allow…" : "Open Settings…",
+                               action: store.requestMicrophone)
+                    }
+                }
+            }
+        }
+        // The service and everything that belongs to it, in one group (2026-11-11).
+        Section {
+            SettingsRow(title: "Service") {
+                Picker("", selection: $store.settings.provider) {
+                    ForEach(DictationProvider.selectable, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("settings.dictation.provider")
+            }
+            SettingsRow(title: "Language") {
+                if store.settings.provider == .seedASR {
+                    // Seed's current stream/refinement paths use its default bilingual
+                    // model. The shared single-language preference is for other engines.
+                    Text("Chinese + English")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.dictation.bilingualLanguage")
+                } else if store.settings.provider == .senseVoice || store.settings.provider.additionalLocalModel != nil {
+                    Text("Automatic").foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.dictation.senseVoiceLanguage")
+                } else {
+                    Picker("", selection: $store.settings.language) {
+                        ForEach(DictationLanguage.choices, id: \.id) { Text($0.title).tag($0.id) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("settings.dictation.language")
+                }
+            }
+            providerRows
+            if store.settings.provider.supportsLocalStreaming {
+                SettingsRow(title: "Streaming Output", subtitle: "Show a live draft; finalize after release.") {
+                    Toggle("", isOn: $store.settings.localStreaming)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.dictation.localStreaming")
+                }
+            }
+        } header: {
+            Text("Service")
+        }
+        Section {
+            Toggle("Sentence Punctuation", isOn: $store.settings.sentencePunctuation)
+                .accessibilityIdentifier("settings.dictation.sentencePunctuation")
+        } footer: {
+            Text("Add ending punctuation to a single short sentence. Longer or multi-sentence dictation keeps its punctuation.")
+        }
+        Section {
+            Toggle("Polish Dictation", isOn: $store.settings.polishDictation)
+                .accessibilityIdentifier("settings.dictation.polish")
+            SettingsRow(title: "Polishing Model") {
+                Picker("", selection: $store.settings.polishModel) {
+                    ForEach(DictationPolishModel.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("settings.dictation.polishModel")
+            }
+            if store.settings.polishModel == .gemini {
+                VStack(alignment: .leading) {
+                    Text("Gemini API Key")
+                    HStack {
+                    SecureField("API Key", text: $geminiKey)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Gemini API Key")
+                        .accessibilityIdentifier("settings.dictation.geminiKey")
+                    Button("Save") {
+                        let key = geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                        do {
+                            try PrivateCredentials.setKey(key, role: .gemini)
+                            geminiKey = ""
+                            geminiKeySaved = true
+                        } catch { DictationNoticePresenter.shared.show(.polishing) }
+                    }
+                    .disabled(PrivateCredentials.validKey(geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                    }
+                    Text(geminiKeySaved ? "Key saved" : "Add a Google AI Studio key")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .contain)
+            }
+        } footer: {
+            Text("Correct grammar and spelling while preserving your meaning.")
+        }
+        DictionarySection(entries: $store.settings.dictionary, provider: store.settings.provider)
+        Section {
+            SettingsRow(title: "Hotkey") {
+                Picker("", selection: $store.settings.hotkey) {
+                    ForEach(DictationHotkey.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("settings.dictation.hotkey")
+            }
+            SettingsRow(title: "Microphone") {
+                Picker("", selection: Binding(get: {
+                    soundcore.useForHotkey ? "__soundcore__" : store.hotkeyMicrophoneUID
+                }, set: { value in
+                    soundcore.useForHotkey = value == "__soundcore__"
+                    if value != "__soundcore__" { store.hotkeyMicrophoneUID = value }
+                })) {
+                    Text(systemMicrophoneTitle).tag("")
+                    ForEach(store.microphones, id: \.uid) { Text($0.name).tag($0.uid) }
+                    Text(soundcore.ready ? "Soundcore Work" : "Soundcore Work (Not Connected)").tag("__soundcore__")
+                    if let missing = missingMicrophone {
+                        Text("\(missing.name) (Not Connected)").tag(missing.uid)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("settings.dictation.hotkeyMicrophone")
+            }
+        } header: {
+            Text("Voice Input")
         }
     }
 
@@ -520,15 +539,6 @@ private struct DictionarySection: View {
             .accessibilityIdentifier("settings.dictation.addWord")
         } header: {
             Text("Dictionary")
-        }
-    }
-}
-
-struct DictionaryPane: View {
-    @ObservedObject private var store = DictationSettingsStore.shared
-    var body: some View {
-        SettingsPane(title: "Dictionary") {
-            DictionarySection(entries: $store.settings.dictionary, provider: store.settings.provider)
         }
     }
 }

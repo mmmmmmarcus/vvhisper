@@ -54,12 +54,59 @@ final class SoundcoreTests: XCTestCase {
     func testNativeDecoderReceivesSyntheticOpusWithoutSavingAudio() throws {
         // 20 ms 440 Hz sine, ffmpeg libopus 32 kbps, 16 kHz mono. No user audio.
         let packet = Data(base64Encoded: "SIFZrL24LvWisk6yEIsYo13toc6UKbnxVjxf6sqIqubbDZhamQgqVrEtR7AMoZl+8e6CJk+SeRCRhWqM8dRBWaRzbZeh4JE4S+xv8ak1QvHgI8D4QuyGnGxKLBqM+RszGbw7IZ6DlbkRagtY4A==")!
+        let stream = try SoundcoreAudioSource(retainClip: false) { samples in
+            XCTAssertEqual(samples.count, 320)
+        }
+        for _ in 0...6000 { _ = try stream.append(packet) }
+        XCTAssertEqual(stream.frames, 6001)
+        XCTAssertTrue(stream.stop().samples.isEmpty)
+
         let source = try SoundcoreAudioSource(onSamples: { _ in })
         _ = try source.append(packet + Data(repeating: 0, count: 160 - packet.count))
         let audio = source.stop()
         XCTAssertEqual(audio.samples.count, 320)
         XCTAssertGreaterThan(audio.rms, 0.001)
         XCTAssertTrue(source.stop().samples.isEmpty)
+    }
+
+    func testStartupBurstKeepsLatestAudioAndResumesAfterUnderrun() {
+        var pcm = SoundcoreLivePCM()
+        for index in 1...70 { pcm.append(Array(repeating: Float(index), count: 320)) }
+        XCTAssertEqual(pcm.count, 8 * 320)
+        var output = [Float](repeating: -1, count: 320)
+        for index in 63...70 {
+            output.withUnsafeMutableBufferPointer { pcm.render(into: $0) }
+            XCTAssertTrue(output.allSatisfy { $0 == Float(index) })
+        }
+        pcm.append([0.5])
+        output.withUnsafeMutableBufferPointer { pcm.render(into: $0) }
+        XCTAssertEqual(output[0], 0.5)
+        XCTAssertTrue(output.dropFirst().allSatisfy { $0 == 0 })
+    }
+
+    @MainActor
+    func testInstalledSoundcoreLoopback() async throws {
+        guard ProcessInfo.processInfo.environment["VVHISPER_TEST_LOOPBACK"] == "1" else {
+            throw XCTSkip("Requires the installed vvhisper driver")
+        }
+        let output = try SoundcoreSystemInput()
+        defer { output.stop() }
+        // 1 kHz at -20 dBFS for an external client to verify without microphone capture.
+        let packet = (0..<320).map { 0.1 * sin(Float($0) * .pi / 8) }
+        for _ in 0..<70 { output.append(packet) }
+        XCTAssertFalse(output.failed)
+        let clock = ContinuousClock()
+        let epoch = clock.now
+        for index in 1...80 {
+            if !(31...45).contains(index) { output.append(packet) } // 300 ms BLE stall
+            try await clock.sleep(until: epoch + .milliseconds(index * 20), tolerance: .milliseconds(1))
+            XCTAssertFalse(output.failed)
+        }
+        try await Task.sleep(for: .milliseconds(150))
+        let start = ContinuousClock.now
+        output.stop()
+        XCTAssertLessThan(start.duration(to: .now), .seconds(1))
+        output.append([0])
     }
 
     func testKnownCommandAndFragmentedNotifications() {

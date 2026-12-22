@@ -681,12 +681,9 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     /// height is measured from the labels rather than hardcoded, so the space above and below
     /// stays equal to this whatever the text metrics do.
     private static let statusRowPadding: CGFloat = 6.5
-    private static let batteryGaugeDiameter: CGFloat = 34
 
     private func makeDeviceStatusItem(microphoneStatus: MicrophoneBridgeStatus, soundcore: Bool = false) -> NSMenuItem {
         let connected = soundcore || remoteConnected
-        let item = NSMenuItem()
-        let padding = Self.statusRowPadding
 
         let statusTitle: String
         if !connected {
@@ -704,13 +701,46 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
             case .unknown: deviceName = remoteName ?? "Siri Remote"
             }
         }
+        let info = soundcore ? SoundcoreManager.shared.info : nil
+        return Self.deviceStatusItem(deviceName: deviceName, statusTitle: statusTitle, connected: connected,
+                                     percent: soundcore ? info?.battery : remoteBatteryPercent,
+                                     soundcore: soundcore, casePercent: info?.caseBattery)
+    }
+
+    private static func soundcoreGauges(mic: Int?, casePercent: Int?) -> NSStackView {
+        func column(_ name: String, _ value: Int?, _ description: String) -> NSStackView {
+            let ring = RemoteBatteryRingView(percent: value)
+            ring.setAccessibilityLabel(description)
+            let caption = NSTextField(labelWithString: name)
+            caption.font = .systemFont(ofSize: 10, weight: .medium)
+            caption.textColor = .secondaryLabelColor
+            let stack = NSStackView(views: [ring, caption])
+            stack.orientation = .vertical
+            stack.alignment = .centerX
+            stack.spacing = 0
+            return stack
+        }
+        let gauges = NSStackView(views: [
+            column("Mic", mic, "Microphone battery"),
+            column("Case", casePercent, "Charging case battery")
+        ])
+        gauges.orientation = .horizontal
+        gauges.alignment = .centerY
+        gauges.spacing = 8
+        return gauges
+    }
+
+    static func deviceStatusItem(deviceName: String, statusTitle: String, connected: Bool,
+                                 percent: Int?, soundcore: Bool, casePercent: Int?) -> NSMenuItem {
+        let item = NSMenuItem()
+        let padding = statusRowPadding
         let title = NSTextField(labelWithString: deviceName)
         title.translatesAutoresizingMaskIntoConstraints = false
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         title.textColor = .labelColor
 
         var supportingLabel: NSTextField?
-        var battery: RemoteBatteryRingView?
+        var battery: NSView?
         let rowHeight: CGFloat
         if connected {
             let subtitle = NSTextField(labelWithString: statusTitle)
@@ -718,14 +748,18 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
             subtitle.font = .systemFont(ofSize: 11.5)
             subtitle.textColor = .secondaryLabelColor
 
-            let gauge = RemoteBatteryRingView(percent: soundcore ? SoundcoreManager.shared.info?.battery : remoteBatteryPercent)
+            let gauge: NSView = soundcore
+                ? soundcoreGauges(mic: percent, casePercent: casePercent)
+                : RemoteBatteryRingView(percent: percent)
+            subtitle.lineBreakMode = .byTruncatingTail
+            subtitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             gauge.translatesAutoresizingMaskIntoConstraints = false
             supportingLabel = subtitle
             battery = gauge
             // The gauge is centered, so it needs the same breathing room as the text stack.
             rowHeight = max(
                 padding * 2 + ceil(title.fittingSize.height) + 2 + ceil(subtitle.fittingSize.height),
-                padding * 2 + Self.batteryGaugeDiameter
+                padding * 2 + ceil(gauge.fittingSize.height)
             )
         } else {
             rowHeight = padding * 2 + ceil(title.fittingSize.height)
@@ -741,15 +775,15 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
 
             NSLayoutConstraint.activate([
                 title.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
-                title.topAnchor.constraint(equalTo: container.topAnchor, constant: padding),
+                title.topAnchor.constraint(equalTo: container.topAnchor, constant: (rowHeight - ceil(title.fittingSize.height) - 2 - ceil(supportingLabel.fittingSize.height)) / 2),
                 title.trailingAnchor.constraint(lessThanOrEqualTo: battery.leadingAnchor, constant: -12),
                 supportingLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
                 supportingLabel.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
                 supportingLabel.trailingAnchor.constraint(lessThanOrEqualTo: battery.leadingAnchor, constant: -12),
                 battery.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
                 battery.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                battery.widthAnchor.constraint(equalToConstant: Self.batteryGaugeDiameter),
-                battery.heightAnchor.constraint(equalToConstant: Self.batteryGaugeDiameter),
+                battery.widthAnchor.constraint(equalToConstant: battery.fittingSize.width),
+                battery.heightAnchor.constraint(equalToConstant: battery.fittingSize.height),
             ])
         } else {
             NSLayoutConstraint.activate([
@@ -921,7 +955,7 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
             : store.settings.hotkeyMicrophone.map { .device($0) } ?? .system
         guard saved != choice else { return }
         switch DictationController.shared.recordingSource {
-        case .soundcore: soundcore.endDictation(cancel: true)
+        case .soundcore: if !soundcore.bridging { soundcore.endDictation(cancel: true) }
         case .macMicrophone: DictationController.shared.cancel()
         default: break
         }

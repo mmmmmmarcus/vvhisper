@@ -1466,6 +1466,7 @@ final class RemoteInputHandler {
     /// Press a virtual key and retain its exact specification until this HID button is released.
     private func beginHoldAction(_ action: ButtonAction, button: String, generation: RemoteGeneration) {
         if action == .vvhisperDictation {
+            guard DictationSettings.isEnabled() else { return }
             if beginDictationHold(button: button, generation: generation) { markSiriHoldStarted(button) }
             return
         }

@@ -80,7 +80,11 @@ if pgrep -f "$installed_process_pattern" >/dev/null 2>&1; then
 fi
 
 python3 "$REPLACER" install "$STAGING_DIR" "$INSTALL_PATH"
-open "$INSTALL_PATH"
+if [ "${1:-}" = "--verify-soundcore-system-input" ]; then
+    open "$INSTALL_PATH" --args --verify-soundcore-system-input
+else
+    open "$INSTALL_PATH"
+fi
 # LaunchServices accepting the request does not mean the executable started. Retain
 # the old bundle until the exact installed process is observed, with a bounded wait.
 installed_app_is_running() {

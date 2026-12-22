@@ -22,6 +22,13 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
     @Published private(set) var connecting = false
     @Published private(set) var ready = false
     @Published private(set) var info: SoundcoreProtocol.DeviceInfo?
+    var onSystemInputChange: (() -> Void)?
+    @Published private var systemInput: SoundcoreSystemInput? {
+        didSet {
+            if (oldValue != nil) != bridging { onSystemInputChange?() }
+        }
+    }
+    var bridging: Bool { systemInput != nil }
     @Published private(set) var microphoneActive = false
     @Published private(set) var handsFree = false
     @Published private(set) var dictationListening = false
@@ -87,9 +94,41 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
     func start() {
         guard reconnect.enabled else { return }
         scheduleReconnect(after: 0)
-        if CommandLine.arguments.contains("--verify-soundcore-continuity") {
+        if CommandLine.arguments.contains("--verify-soundcore-system-input") {
+            Task { await verifySystemInput() }
+        } else if CommandLine.arguments.contains("--verify-soundcore-continuity") {
             Task { await runContinuityCheck() }
         }
+    }
+
+    /// One explicitly requested check, bounded independently of UI automation.
+    /// Never stop a replacement session or restart capture after disconnect.
+    private func verifySystemInput() async {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !ready, !shuttingDown, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard ready, !shuttingDown, capture == nil, DictationController.shared.recordingSource == nil else {
+            rmDebug("🎤 Soundcore system input check unavailable")
+            return
+        }
+        setSystemInput(true)
+        guard bridging else {
+            rmDebug("🎤 Soundcore system input check failed to start")
+            return
+        }
+        let token = session
+        defer {
+            if token == session, bridging { setSystemInput(false) }
+            rmDebug("🎤 Soundcore system input check finished active=\(bridging)")
+        }
+        rmDebug("🎤 Soundcore system input check started")
+        try? await Task.sleep(for: .seconds(5))
+        guard token == session, bridging else {
+            rmDebug("🎤 Soundcore system input check interrupted")
+            return
+        }
+        rmDebug("🎤 Soundcore system input check frames=\(frameCount) healthy=\(systemInput?.failed == false)")
     }
 
     /// Explicit developer verification only: memory-only captures, no ASR or files.
@@ -306,6 +345,8 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         resetDictationListening()
         stopTask?.cancel()
         audioTimeout?.cancel()
+        systemInput?.stop()
+        systemInput = nil
         capture = nil
         microphoneActive = false
         level = 0
@@ -624,7 +665,14 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
                                    (ProcessInfo.processInfo.systemUptime - captureStartedUptime) * 1000))
                 }
                 frameCount += 1
-                if !stopping { status = releaseCountdown.token == nil ? (handsFree ? "Listening · hands-free" : "Listening") : "Recording release buffer…" }
+                if systemInput?.failed == true {
+                    endDictation(cancel: true)
+                    reportSystemInputFailure()
+                    return
+                }
+                if bridging {
+                    if frameCount == 1 { status = "Streaming to vvhisper" }
+                } else if !stopping { status = releaseCountdown.token == nil ? (handsFree ? "Listening · hands-free" : "Listening") : "Recording release buffer…" }
             }
         case (0x1A, 0x0A), (0x1B, 0x0A):
             preparedCapture.invalidate()
@@ -647,9 +695,32 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         ready = true
         connecting = false
         connectionTimeout?.cancel()
-        status = "Connected"
+        if capture == nil { status = "Connected" }
         prepareIdleCapture()
         rmDebug("🎤 Soundcore microphone connection ready")
+    }
+
+    func setSystemInput(_ enabled: Bool) {
+        guard enabled != bridging else { return }
+        guard enabled else { endDictation(cancel: true); return }
+        guard ready, capture == nil else { return }
+        do {
+            let output = try SoundcoreSystemInput()
+            systemInput = output
+            _ = try makeCapture { [weak output] samples in
+                // The BLE delegate decodes and delivers synchronously on main.
+                MainActor.assumeIsolated { output?.append(samples) }
+            }
+        } catch {
+            systemInput?.stop()
+            systemInput = nil
+            reportSystemInputFailure()
+        }
+    }
+
+    private func reportSystemInputFailure() {
+        error = "Check the vvhisper audio driver in Diagnostics and try again."
+        DictationNoticePresenter.shared.show(.audioSetup)
     }
 
     func makeCapture(onSamples: @escaping @Sendable ([Float]) -> Void) throws -> SoundcoreAudioSource {
@@ -657,7 +728,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
             throw NSError(domain: "Soundcore", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "Connect Soundcore Work in Settings before using it as your microphone."])
         }
-        let source = try SoundcoreAudioSource(gain: VoiceInputGain.load(.soundcore), onSamples: onSamples)
+        let source = try SoundcoreAudioSource(gain: VoiceInputGain.load(.soundcore), retainClip: !bridging, onSamples: onSamples)
         capture = source
         releaseBuffer = VoiceReleaseBuffer.load(.soundcore)
         error = nil
@@ -697,7 +768,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
                     self.failAudio("Soundcore stopped sending audio. Reconnecting; please repeat your last phrase.")
                     return
                 }
-                if Date().timeIntervalSince(start) > 115 { self.endDictation(cancel: false); return }
+                if !self.bridging, Date().timeIntervalSince(start) > 115 { self.endDictation(cancel: false); return }
             }
         }
         rmDebug("🎤 Soundcore microphone requested")
@@ -813,7 +884,7 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         if !stopping && !preparingAudio { send(0x18, 0x82, [2]) }
         stopping = true
         audioTimeout?.cancel()
-        if cancel {
+        if cancel || bridging {
             if DictationController.shared.recordingSource == .soundcore { DictationController.shared.cancel() }
             clearAudio()
             return
@@ -856,6 +927,8 @@ final class SoundcoreManager: NSObject, ObservableObject, @preconcurrency CBCent
         stopTask?.cancel()
         stopTask = nil
         audioTimeout?.cancel()
+        systemInput?.stop()
+        systemInput = nil
         capture = nil
         audioID = nil
         headReady = false
@@ -932,6 +1005,18 @@ struct SoundcorePane: View {
                 }
             } footer: {
                 Text("After connecting once, vvhisper reconnects when Soundcore Work is nearby and available. Disconnect pauses automatic reconnect until you choose Reconnect or reopen vvhisper. Keep the phone Bluetooth connection off; its app pairing can stay intact.")
+            }
+            Section {
+                Toggle("Use as System Input", isOn: Binding(
+                    get: { microphone.bridging }, set: { microphone.setSystemInput($0) }
+                ))
+                .disabled(!microphone.ready || (microphone.microphoneActive && !microphone.bridging))
+                if microphone.bridging {
+                    ProgressView(value: Double(min(1, microphone.level * 10)))
+                        .accessibilityLabel("Soundcore input level")
+                }
+            } footer: {
+                Text("Select vvhisper as the microphone in other apps. Soundcore streams continuously until you turn this off or disconnect. Soundcore dictation and Siri Remote audio pause while streaming. The device may keep a recording.")
             }
             Section {
                 Text("Hold the dictation key and release to finish, or tap once to listen hands-free and tap again to stop.")

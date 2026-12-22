@@ -2,6 +2,23 @@ import XCTest
 @testable import vvhisper
 
 final class DictationTests: XCTestCase {
+    func testMasterSwitchDefaultsOnAndPreservesPreferences() throws {
+        let name = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertTrue(DictationSettings.isEnabled(in: defaults))
+        var settings = DictationSettings()
+        settings.dictionary = [DictationDictionaryEntry(word: "Monoid")]
+        settings.save(to: defaults)
+        DictationSettings.setEnabled(false, in: defaults)
+        let saved = DictationSettings.load(from: defaults)
+        saved.save(to: defaults)
+        XCTAssertFalse(DictationSettings.isEnabled(in: defaults))
+        DictationSettings.setEnabled(true, in: defaults)
+        XCTAssertTrue(DictationSettings.isEnabled(in: defaults))
+        XCTAssertEqual(DictationSettings.load(from: defaults).dictionary.map(\.word), ["Monoid"])
+    }
+
     func testWAVHeaderDescribes16kMonoPCM() {
         let audio = DictationAudio(samples: [0, 1, -1, 0.5])
         let wav = audio.wavData()

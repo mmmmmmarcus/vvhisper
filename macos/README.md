@@ -45,7 +45,7 @@ being translated. Recognition accuracy still needs checking with the user's spee
 
 ## Settings and diagnostics
 
-Dictionary has its own Settings tab and uses the same saved vocabulary across voice inputs.
+Settings › Dictation includes Dictionary and a local Enable Dictation switch. Turning it off cancels active dictation and disables the hotkey and built-in remote dictation while keeping your vocabulary and preferences.
 Open **About → Open Diagnostics…** for hardware reports, helper/daemon repair, logs and
 Soundcore microphone testing. Diagnostics opens in a separate retained window; it can
 stay open when Settings closes. It shares the app's existing hardware connections.
@@ -168,7 +168,7 @@ Siri mapping, then the main gestures. Finish saves the choice; closing leaves se
 unfinished. Existing configured installations keep their mapping without a forced tour.
 Reopen the guide with **Getting Started** in Settings › Siri Remote.
 
-The Settings sidebar has two groups. **System** holds Dictation, Dictionary and Computer
+The Settings sidebar has two groups. **System** holds Dictation and Computer
 Use. **Device** holds separate Black Glass and Aluminum Siri Remote tabs, plus Soundcore
 Work. Each Siri tab contains its own model, profiles, controls, cursor guide and connection
 settings. About sits at the bottom and opens the separate Diagnostics window. Settings
@@ -221,7 +221,7 @@ Live draft words have a temporary orange underline while awaiting refinement. It
 when the final text is ready or dictation stops. This is visual feedback, not saved text
 formatting; it appears where the editor exposes usable accessibility text geometry.
 
-**Dictionary.** Settings › Dictionary lists names and terms dictation tends to get
+**Dictionary.** Settings › Dictation › Dictionary lists names and terms dictation tends to get
 wrong. Seed ASR listens for them when it refines the text after you let go, OpenAI is given them
 as its vocabulary, and every engine writes them with your capitalization.
 
@@ -247,9 +247,18 @@ Once a hotkey is set, its **Microphone** menu chooses what it records:
   nearby and available, including after restarting the app. Disconnect pauses this
   until Reconnect or the next app launch. Keep its phone Bluetooth connection off.
 - **A specific microphone**: any connected input, such as a USB mic or a Bluetooth headset.
-  vvhisper's own device, BlackHole and Soundflower are not listed, because they carry only the
-  remote's voice. A chosen microphone that is not connected shows as "(Not Connected)", and
+  The virtual inputs are excluded from this list to avoid feedback. A chosen microphone that is not connected shows as "(Not Connected)", and
   holds use Same as System until it comes back.
+
+The Soundcore Work menu shows separate Mic and Case battery rings. A dash means the level is unavailable. Continuous streaming is off by default.
+
+To use Soundcore Work in a call or recording app, connect it in **Settings → Soundcore Work**
+and turn on **Use as System Input**. Choose **vvhisper** in the other app’s microphone menu.
+The vvhisper audio driver is required. The system default stays unchanged. Streaming continues
+even when no app is listening. Stop it in Settings → Soundcore Work. Disconnecting or quitting
+also stops it, and reconnecting leaves it off. While streaming, Soundcore dictation and Siri
+Remote audio are unavailable. vvhisper does not transcribe or save this stream. Soundcore
+firmware may retain audio on the device.
 
 The hotkey never changes the system input; it records the chosen microphone directly. Opening a
 Bluetooth headset's microphone usually switches the headset to its call profile for the hold, so

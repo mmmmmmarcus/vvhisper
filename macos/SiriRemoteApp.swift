@@ -246,6 +246,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.caretVoiceSuppressed = blocked
             self.updateInteractionVoiceSuppression()
         }
+        SoundcoreManager.shared.onSystemInputChange = { [weak self] in
+            self?.updateInteractionVoiceSuppression()
+        }
         advancedMenu.onVoiceSuppression = { [weak self] _ in self?.updateInteractionVoiceSuppression() }
         caretController.onDirectionalSwipe = { [weak self] direction in
             self?.remoteInputHandler?.performTouchSwipe(direction)
@@ -685,7 +688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func updateInteractionVoiceSuppression() {
-        microphoneBridgeManager.setVoiceSuppressed(caretVoiceSuppressed || advancedMenu.suppressesVoice)
+        microphoneBridgeManager.setVoiceSuppressed(caretVoiceSuppressed || advancedMenu.suppressesVoice || SoundcoreManager.shared.bridging)
     }
 
     private func usesPassiveButtonCapture(generation: RemoteGeneration) -> Bool {

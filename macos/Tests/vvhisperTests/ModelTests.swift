@@ -7,6 +7,94 @@ import XCTest
 @testable import vvhisper
 
 final class ModelTests: XCTestCase {
+    @MainActor
+    func testSoundcoreMenuBatteryRings() throws {
+        _ = NSApplication.shared
+        func rings(_ view: NSView) -> [RemoteBatteryRingView] {
+            if let ring = view as? RemoteBatteryRingView { return [ring] }
+            return view.subviews.flatMap { rings($0) }
+        }
+        for level in [80, nil] as [Int?] {
+            let item = MenuBarManager.deviceStatusItem(deviceName: "Soundcore Work", statusTitle: "Connected",
+                connected: true, percent: 50, soundcore: true, casePercent: level)
+            let row = try XCTUnwrap(item.view)
+            let window = NSWindow(contentRect: row.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .darkAqua)
+            row.wantsLayer = true
+            row.layer?.backgroundColor = NSColor(white: 0.18, alpha: 1).cgColor
+            window.contentView = row
+            row.layoutSubtreeIfNeeded()
+            let gauges = rings(row)
+            XCTAssertEqual(gauges.count, 2)
+            let mic = try XCTUnwrap(gauges.first)
+            let box = try XCTUnwrap(gauges.last)
+            XCTAssertEqual(mic.accessibilityValue() as? String, "50%")
+            XCTAssertEqual(box.accessibilityValue() as? String, level == nil ? "Unknown" : "80%")
+            XCTAssertEqual(box.accessibilityLabel(), "Charging case battery")
+            let left = mic.convert(mic.bounds, to: row)
+            let right = box.convert(box.bounds, to: row)
+            XCTAssertLessThan(left.maxX, right.minX)
+            XCTAssertEqual(left.width, 34, accuracy: 0.5)
+            XCTAssertTrue(row.bounds.contains(right))
+            if let folder = ProcessInfo.processInfo.environment["VVHISPER_RING_RENDER"] {
+                let bitmap = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+                window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    row.cacheDisplay(in: row.bounds, to: bitmap)
+                }
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    .write(to: URL(fileURLWithPath: folder + (level == nil ? "/missing.png" : "/rings.png")))
+            }
+        }
+        let remote = MenuBarManager.deviceStatusItem(deviceName: "Siri Remote", statusTitle: "Connected",
+            connected: true, percent: 70, soundcore: false, casePercent: nil)
+        XCTAssertEqual(rings(try XCTUnwrap(remote.view)).count, 1)
+    }
+
+    @MainActor
+    func testDictationMasterSwitchBlocksAllSources() throws {
+        _ = NSApplication.shared
+        let store = DictationSettingsStore.shared
+        let previous = store.enabled
+        let saved = UserDefaults.standard.object(forKey: "dictationEnabled")
+        defer {
+            store.enabled = previous
+            DictationHotkeyMonitor.shared.stop()
+            UserDefaults.standard.set(saved, forKey: "dictationEnabled")
+        }
+        let controller = SettingsWindowController(
+            snapshot: RemoteSettingsSnapshot(connected: false, batteryPercent: nil, siriAction: .vvhisperDictation),
+            setSiriAction: { _ in }, resetSiriAction: {})
+        let window = try XCTUnwrap(controller.window)
+        let frame = try XCTUnwrap(window.contentView?.superview)
+        func render(_ name: String) throws {
+            guard let output = ProcessInfo.processInfo.environment["VVHISPER_DICTATION_RENDER"] else { return }
+            window.appearance = NSAppearance(named: .aqua)
+            frame.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            let bitmap = try XCTUnwrap(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+            window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                frame.cacheDisplay(in: frame.bounds, to: bitmap)
+            }
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: output + "/" + name + ".png"))
+        }
+        store.enabled = true
+        try render("enabled")
+        window.setContentSize(NSSize(width: 720, height: 1100))
+        try render("dictionary")
+        window.setContentSize(SettingsWindowController.size)
+        store.enabled = false
+        XCTAssertFalse(DictationSettings.isEnabled())
+        for source in [DictationController.Source.macMicrophone, .remote, .soundcore] {
+            DictationController.shared.begin(source: source)
+            XCTAssertNil(DictationController.shared.recordingSource)
+            XCTAssertEqual(DictationController.shared.phase, .idle)
+        }
+        try render("disabled")
+        store.enabled = true
+        XCTAssertTrue(DictationSettings.isEnabled())
+    }
+
     func testVoiceInputGainDefaultsValidationAndIndependentDevices() throws {
         let suite = "VoiceInputGainTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -1297,7 +1385,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(SettingsTab.device.title, "Siri Remote · Aluminum", "renamed from Device on 2026-11-15")
         XCTAssertEqual(SettingsTab.remoteGlass.remoteGeneration, .glassTouchSurface)
         XCTAssertEqual(SettingsTab.remote.remoteGeneration, .aluminumClickpad)
-        XCTAssertNil(SettingsTab.dictionary.remoteGeneration)
+        XCTAssertFalse(SettingsTab.allCases.map(\.title).contains("Dictionary"))
         XCTAssertEqual(SettingsTab.device.rawValue, "device")
         XCTAssertEqual(SettingsTab.remote.rawValue, "remote", "the raw value survives the rename")
         // Computer Use's demo runs on one loop: the instruction types out, the agent
@@ -1310,7 +1398,7 @@ final class ModelTests: XCTestCase {
             let progress = AgentDemo.progress(at: Date(timeIntervalSinceReferenceDate: date))
             XCTAssertTrue((0..<1).contains(progress), "loop left 0..<1 at \(date)")
         }
-        XCTAssertEqual(SettingsTab.systemTabs, [.dictation, .dictionary, .agent])
+        XCTAssertEqual(SettingsTab.systemTabs, [.dictation, .agent])
         XCTAssertEqual(SettingsTab.deviceTabs, [.remoteGlass, .remote, .soundcore])
         // Diagnostics merged into About, which is pinned alone to the sidebar's bottom (2026-11-11).
         XCTAssertEqual(SettingsTab.appTabs, [.about])

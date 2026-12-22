@@ -72,10 +72,13 @@ VRSharedHandle *vr_audio_open(uid_t uid,int writer) {
     VRSharedHandle *h=calloc(1,sizeof(*h));if(!h){munmap(r,sizeof(*r));close(fd);return NULL;}
     h->region=r;h->fd=fd;h->writer=writer;h->sampleTime=NAN;atomic_flag_clear(&h->rendering);
     mach_timebase_info_data_t tb;mach_timebase_info(&tb);h->staleTicks=(uint64_t)(3e9*(double)tb.denom/tb.numer);
-    if(writer) vr_audio_begin(h);
+    // Only a live voice session should override the driver loopback.
     return h;
 }
 void vr_audio_close(VRSharedHandle *h){if(!h)return;if(h->writer)atomic_store(&h->region->heartbeat,0);munmap(h->region,sizeof(VRRegion));close(h->fd);free(h);}
+void vr_audio_suspend(VRSharedHandle *h){
+    if(h&&h->writer)atomic_store(&h->region->heartbeat,0);
+}
 void vr_audio_heartbeat(VRSharedHandle *h){if(h&&h->writer)atomic_store_explicit(&h->region->heartbeat,mach_absolute_time(),memory_order_release);}
 void vr_audio_begin(VRSharedHandle *h){
     if(!h||!h->writer)return;

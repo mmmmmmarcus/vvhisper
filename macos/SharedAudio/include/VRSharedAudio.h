@@ -11,6 +11,7 @@ int vr_audio_prepare(uid_t uid);
 VRSharedHandle *vr_audio_open(uid_t uid, int writer);
 void vr_audio_close(VRSharedHandle *handle);
 void vr_audio_heartbeat(VRSharedHandle *handle);
+void vr_audio_suspend(VRSharedHandle *handle);
 void vr_audio_begin(VRSharedHandle *handle);
 uint64_t vr_audio_write(VRSharedHandle *handle, const float *samples, uint32_t count);
 uint64_t vr_audio_written(VRSharedHandle *handle);
