@@ -1,4 +1,4 @@
-<!-- Exact foreground path from macos/vvhisper.icon/Assets/Voice Balloon.svg, also used by iOS. -->
+<!-- Exact foreground path from shared/vvhisper.icon/Assets/Voice Balloon.svg, also used by iOS. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">

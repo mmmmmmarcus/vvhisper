@@ -60,3 +60,4 @@ ios/.derived/
 
 # Personal-build credentials, generated locally (never publish private app archives)
 /macos/Resources/PrivateCredentials/credentials.json
+/shared/Resources/PrivateCredentials/credentials.json

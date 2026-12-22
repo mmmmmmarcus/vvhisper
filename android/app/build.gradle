@@ -40,7 +40,7 @@ tasks.register('prepareRimeAssets', Exec) {
 def bundledCredentials = layout.buildDirectory.dir('generated/credentials')
 tasks.register('prepareCredentials', Exec) {
     outputs.upToDateWhen { false }
-    commandLine 'python3', '../../macos/scripts/prepare-private-credentials.py', '--output', bundledCredentials.get().file('credentials.json').asFile
+    commandLine 'python3', '../../shared/scripts/prepare-private-credentials.py', '--output', bundledCredentials.get().file('credentials.json').asFile
 }
 
 android {

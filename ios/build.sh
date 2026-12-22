@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 ../macos/scripts/prepare-private-credentials.py
+python3 ../shared/scripts/prepare-private-credentials.py
 python3 scripts/keyboard-skins.py
 configuration=${IOS_BUILD_CONFIGURATION:-Debug}
 case "$configuration" in Debug|Release) ;; *) echo "Unsupported iOS build configuration: $configuration" >&2; exit 1 ;; esac

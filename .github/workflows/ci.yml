@@ -1,34 +1,21 @@
-name: CI
+name: Mobile IME
+on: [push, pull_request]
 
-on:
-  push:
-  pull_request:
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
-    runs-on: xcode-27
-    defaults:
-      run:
-        # The product lives in macos/; website/ is static and has no build step.
-        working-directory: macos
+  mobile:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
-        run: swift --version
-      - name: Build
-        run: swift build
-      - name: Enable motion for animation tests
-        run: defaults write com.apple.universalaccess reduceMotion -bool false
-      - name: Test
-        run: swift test
-      - name: Concurrency diagnostics
-        run: swift build -Xswiftc -warn-concurrency -Xswiftc -strict-concurrency=complete
-      - name: Validate scripts and metadata
+      - name: Verify the frozen vvhisper Mac source
+        run: test "$(git rev-parse HEAD:macos)" = 5f9bb13fbf00269e1f802537485b454a5f6c87a8
+      - name: Check mobile resources and build scripts
         run: |
-          bash -n build.sh create_app_bundle.sh build_audio_driver.sh install.sh scripts/clean-build.sh scripts/prepare-update.sh
-          plutil -lint vvhisper.entitlements
-          python3 -B scripts/test_updates.py
-          python3 -B -m unittest discover -s scripts/tests
-      - name: Clean build caches
-        if: always()
-        run: ./scripts/clean-build.sh
+          python3 ios/scripts/keyboard-skins.py
+          python3 -B -m unittest discover -s shared/scripts/tests
+          bash -n ios/build.sh
+          bash -n ios/archive-testflight.sh
+          bash -n android/gradlew
+          ! grep -F 'macos/' ios/project.yml ios/build.sh ios/archive-testflight.sh android/app/build.gradle

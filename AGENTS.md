@@ -1,3 +1,17 @@
+# vvhisper mobile IME (2026-12-22)
+
+Active development covers iOS, iPadOS, Android and supporting services.
+Read ios/AGENTS.md for iOS changes. Mobile profile code, the icon and credential
+staging live under shared/. Keep generated secrets and user profiles out of Git.
+
+The entire macos/ tree is a frozen archive. Do not modify, build, install, update
+or release it during mobile work. Hardware bridging continues in the separate
+VibeBridge repository. The earlier Mac development, installation, release and
+cross-platform instructions below are historical. Preserve the existing installed
+development copy, system microphone selection, user data and release feeds.
+
+---
+
 ## Bundled release credentials (2026-12-03)
 
 The owner explicitly authorized bundled provider keys for iOS, Android and macOS,

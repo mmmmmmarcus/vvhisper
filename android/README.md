@@ -244,7 +244,7 @@ have an extra shortcut while their original clip remains available in the full l
 
 The adaptive foreground and monochrome layer now use `drawable/vvhisper_cursor.xml`,
 converted directly from the iOS Icon Composer foreground at
-`../macos/vvhisper.icon/Assets/Voice Balloon.svg` (legacy filename). The original
+`../shared/vvhisper.icon/Assets/Voice Balloon.svg` (legacy filename). The original
 path, tint, and bottom-edge crop are preserved; its 1024-unit canvas maps to the
 adaptive icon's central 72 dp. The separate background is solid white. Normal and
 round launcher icons reference the same adaptive resource; the legacy 192 px

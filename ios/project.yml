@@ -26,14 +26,14 @@ targets:
     platform: iOS
     sources:
       - App
-      - path: ../macos/vvhisper.icon
+      - path: ../shared/vvhisper.icon
         type: file
         buildPhase: resources
       - Shared
       - ASR
       - Dictation
-      - ../macos/SharedConfiguration
-      - path: ../macos/Resources/PrivateCredentials
+      - ../shared/SharedConfiguration
+      - path: ../shared/Resources/PrivateCredentials
         type: folder
         buildPhase: resources
       - path: Typing
@@ -65,8 +65,8 @@ targets:
       - Keyboard
       - ASR
       - Dictation
-      - ../macos/SharedConfiguration
-      - path: ../macos/Resources/PrivateCredentials
+      - ../shared/SharedConfiguration
+      - path: ../shared/Resources/PrivateCredentials
         type: folder
         buildPhase: resources
       - Shared

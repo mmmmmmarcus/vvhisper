@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 ../macos/scripts/prepare-private-credentials.py
+python3 ../shared/scripts/prepare-private-credentials.py
 python3 scripts/keyboard-skins.py
 python3 scripts/prepare-rime.py
 python3 scripts/compile-rime.py

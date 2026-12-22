@@ -800,7 +800,7 @@ See [third-party notices](THIRD_PARTY_NOTICES.md) for pinned versions and licens
 
 ## App icon
 
-The iOS target compiles `../macos/vvhisper.icon` directly, sharing the updated
+The iOS target compiles `../shared/vvhisper.icon` directly, sharing the updated
 Figma balloon and voice bars with macOS. Edit that Icon Composer source to keep
 both platforms in sync; no separate flattened iOS icon needs regeneration.
 
