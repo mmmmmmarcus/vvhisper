@@ -27,6 +27,18 @@ final class PinyinTests: XCTestCase {
         }
     }
 
+    func testLongSentenceAfterUnmatchedInitialKeepsEveryKey() async {
+        let input = "v" + String(repeating: "nihao", count: 4)
+        let snapshot = await type(input)
+        XCTAssertEqual(snapshot.input, input)
+        for policy in [BilingualCandidates.Policy.conservative, .experimental] {
+            let choices = BilingualCandidates().choices(for: snapshot, letterCase: .lowercase, policy: policy)
+            XCTAssertEqual(choices.first?.text, "v你好你好你好你好")
+        }
+        let raw = await action(.literal)
+        XCTAssertEqual(raw.committed, input)
+    }
+
     func testBrowsingPastFirstPagePreservesSpaceAndAbsoluteSelection() async throws {
         let first = await type("shi")
         let start = first.candidates.count

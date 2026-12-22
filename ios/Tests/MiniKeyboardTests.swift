@@ -178,6 +178,21 @@ import UIKit
         }
     }
 
+    func testFastChineseBurstAcrossPendingChordAndOldQueueLimit() async throws {
+        try await withKeyboard(language: .chinese) { keyboard, proxy in
+            let n = try key("n", keyboard), i = try key("i", keyboard), h = try key("h", keyboard)
+            _ = n.accessibilityActivate()
+            keyboard.beginModeChord(at: [center(i, in: keyboard), center(h, in: keyboard)])
+            await waitUntil { proxy.editor.text == "n" }
+            keyboard.finishModeChord(direction: nil, replayTaps: true)
+            for value in "ao" + String(repeating: "nihao", count: 14) {
+                _ = try key(String(value), keyboard).accessibilityActivate()
+            }
+            _ = try key("space", keyboard).accessibilityActivate()
+            await waitUntil { proxy.editor.text == String(repeating: "你好", count: 15) }
+        }
+    }
+
     func testMiniCommitsFirstChineseCandidateBeforeHidingItAndExpandRestoresFullMode() async throws {
         try await withKeyboard(language: .chinese) { keyboard, proxy in
             for value in "haode" { _ = try key(String(value), keyboard).accessibilityActivate() }

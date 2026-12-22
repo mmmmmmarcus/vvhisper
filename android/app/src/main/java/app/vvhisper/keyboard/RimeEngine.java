@@ -71,6 +71,17 @@ final class RimeEngine {
         for(int i=1;i<data.length;i++) nativeList.add(text(data[i]));
         nativeWords=nativeList;
         List<String> fixes=validated(repair.oneSlip(spelling),false,Long.MAX_VALUE);
+        // An invalid initial must not hide the rest of a sentence. Keep
+        // unmatched letters and require a full Chinese commit for the suffix.
+        if (nativeList.isEmpty() && fixes.isEmpty() && spelling.length() >= 16) {
+            int start = 0;
+            while (start < spelling.length() && "iuv".indexOf(spelling.charAt(start)) >= 0) start++;
+            if (start > 0 && start < spelling.length()) {
+                String prefix = spelling.substring(0,start);
+                fixes = validated(List.of(spelling.substring(start)),false,Long.MAX_VALUE);
+                fixes.replaceAll(word -> prefix + word);
+            }
+        }
         correctionWords=fixes;
         long deadline=System.nanoTime()+60_000_000L;
         List<String> guesses=validated(repair.search(spelling),true,deadline);

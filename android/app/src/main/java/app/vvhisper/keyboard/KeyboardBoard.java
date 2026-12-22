@@ -11,6 +11,12 @@ import java.util.function.Consumer;
 final class KeyboardBoard extends LinearLayout {
     private final Consumer<Boolean> compact;
     private View target;
+    java.util.function.BooleanSupplier canReplay = () -> false;
+    private final java.util.ArrayList<Runnable> taps = new java.util.ArrayList<>();
+    private long pairedAt;
+    private int firstPointer;
+    private float firstX, firstY, secondX, secondY;
+    private boolean rolling;
     private boolean pinching, pinchFinished;
     private float pinchDelta;
     private float span;
@@ -26,7 +32,7 @@ final class KeyboardBoard extends LinearLayout {
             MotionEvent cancel = MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0, 0, 0);
             dispatchKey(cancel, MotionEvent.ACTION_CANCEL); cancel.recycle(); target = null;
         }
-        pinching = false; pinchDelta = 0; modeProgress(0);
+        taps.clear(); rolling = false; pinching = false; pinchDelta = 0; modeProgress(0);
     }
     private void modeProgress(float progress) {
         boolean motion = android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -105,6 +111,54 @@ final class KeyboardBoard extends LinearLayout {
         return (float) Math.hypot(event.getX(1) - event.getX(), event.getY(1) - event.getY());
     }
 
+    private View keyAt(float x, float y) {
+        View nearest = null;
+        for (int i = 1; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (y < child.getTop() || y >= child.getBottom()) continue;
+            KeyboardRow row;
+            if (child instanceof AlphabetKeys)
+                row = ((AlphabetKeys) child).rowAt(y - child.getTop());
+            else if (child instanceof KeyboardRow) row = (KeyboardRow) child;
+            else continue;
+            if (row == null) return null;
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            float closest = Float.MAX_VALUE;
+            for (int k = 0; k < row.getChildCount(); k++) {
+                View key = row.getChildAt(k);
+                if (!key.isClickable()) continue;
+                key.getDrawingRect(bounds);
+                offsetDescendantRectToMyCoords(key, bounds);
+                float dx =
+                        Math.max(
+                                0,
+                                Math.max(
+                                        bounds.left - x,
+                                        x - bounds.right));
+                if (dx < closest) {
+                    closest = dx;
+                    nearest = key;
+                }
+            }
+            break;
+        }
+        return nearest;
+    }
+
+    private void queueTap(View view, boolean newPress) {
+        if (view instanceof Keycap key && key.rollover != null) {
+            if (newPress) KeyFeedback.play(key, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            taps.add(key.rollover);
+        }
+    }
+
+    private void replay() {
+        // A click may rebuild the board, so snapshot both actions first.
+        Runnable[] batch = taps.toArray(new Runnable[0]);
+        taps.clear();
+        for (Runnable tap : batch) tap.run();
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
@@ -113,39 +167,31 @@ final class KeyboardBoard extends LinearLayout {
             target = null;
             pinching = false;
             pinchDelta = 0;
-            for (int i = 1; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (event.getY() < child.getTop() || event.getY() >= child.getBottom()) continue;
-                KeyboardRow row;
-                if (child instanceof AlphabetKeys)
-                    row = ((AlphabetKeys) child).rowAt(event.getY() - child.getTop());
-                else if (child instanceof KeyboardRow) row = (KeyboardRow) child;
-                else continue;
-                if (row == null) return true;
-                android.graphics.Rect bounds = new android.graphics.Rect();
-                float closest = Float.MAX_VALUE;
-                for (int k = 0; k < row.getChildCount(); k++) {
-                    View key = row.getChildAt(k);
-                    if (!key.isClickable()) continue;
-                    key.getDrawingRect(bounds);
-                    offsetDescendantRectToMyCoords(key, bounds);
-                    float dx =
-                            Math.max(
-                                    0,
-                                    Math.max(
-                                            bounds.left - event.getX(),
-                                            event.getX() - bounds.right));
-                    if (dx < closest) {
-                        closest = dx;
-                        target = key;
-                    }
-                }
-                break;
+            firstX = event.getX(); firstY = event.getY();
+            target = keyAt(firstX, firstY);
+        }
+        // A thumb may remain down across several more taps. Its action has
+        // already been replayed, so only collect newly arriving pointers.
+        if (rolling) {
+            if (action == MotionEvent.ACTION_POINTER_DOWN)
+                queueTap(keyAt(event.getX(event.getActionIndex()), event.getY(event.getActionIndex())), true);
+            if (action == MotionEvent.ACTION_POINTER_UP) replay();
+            if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+                taps.clear(); rolling = false;
             }
+            return true;
         }
         if (target != null
                 && action == MotionEvent.ACTION_POINTER_DOWN
                 && event.getPointerCount() == 2) {
+            pairedAt = event.getEventTime();
+            int second = event.getActionIndex();
+            secondX = event.getX(second); secondY = event.getY(second);
+            firstPointer = event.getPointerId(1 - second);
+            if (canReplay.getAsBoolean() && pairedAt - event.getDownTime() < 350) {
+                queueTap(target, false);
+                queueTap(keyAt(secondX, secondY), true);
+            }
             dispatchKey(event, MotionEvent.ACTION_CANCEL);
             target = null;
             pinching = true; pinchFinished=false;
@@ -155,6 +201,13 @@ final class KeyboardBoard extends LinearLayout {
             if (pinchFinished) return true;
             if (event.getPointerCount()>2) {
                 pinchFinished=true; finishPinch(true); return true;
+            }
+            if (event.getPointerCount() == 2) {
+                float slop = 12 * getResources().getDisplayMetrics().density;
+                int first = event.findPointerIndex(firstPointer);
+                if (first < 0 || Math.hypot(event.getX(first)-firstX, event.getY(first)-firstY) >= slop
+                        || Math.hypot(event.getX(1-first)-secondX, event.getY(1-first)-secondY) >= slop
+                        || Math.abs(distance(event)-span) >= slop) taps.clear();
             }
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 2) {
                 float next = distance(event) - span;
@@ -166,7 +219,15 @@ final class KeyboardBoard extends LinearLayout {
             }
             if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
                 pinchFinished=true;
-                finishPinch(action == MotionEvent.ACTION_CANCEL);
+                if (action == MotionEvent.ACTION_POINTER_UP && !taps.isEmpty()
+                        && event.getEventTime()-pairedAt < 350) {
+                    modeProgress(0);
+                    rolling = true;
+                    replay();
+                } else {
+                    taps.clear();
+                    finishPinch(action == MotionEvent.ACTION_CANCEL);
+                }
                 pinchDelta = 0;
             }
             return true;

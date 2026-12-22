@@ -32,6 +32,9 @@ static void feed(RimeSessionId id, const char* input) {
   std::string current = api->get_input(id) ? api->get_input(id) : "";
   std::string next(input);
   if (current == next) return;
+  // A fresh correction session has no selected segments to preserve. Parse
+  // the suffix once instead of recomputing every prefix on the IME thread.
+  if (current.empty() && next.size() > 1 && api->set_input(id, input)) return;
   if (next.rfind(current, 0) == 0) {
     for (size_t i=current.size();i<next.size();++i) api->process_key(id,next[i],0);
   } else if (current.rfind(next, 0) == 0) {

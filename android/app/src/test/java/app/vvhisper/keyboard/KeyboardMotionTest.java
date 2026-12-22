@@ -3,6 +3,7 @@ package app.vvhisper.keyboard;
 import static org.junit.Assert.*;
 import android.os.Looper;
 import android.view.View;
+import android.view.MotionEvent;
 import android.widget.TextView;
 import androidx.test.core.app.ApplicationProvider;
 import java.time.Duration;
@@ -16,6 +17,54 @@ import org.robolectric.util.ReflectionHelpers;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class KeyboardMotionTest {
+    private void touch(KeyboardBoard board, int action, long time, float... xs) {
+        MotionEvent.PointerProperties[] ids = new MotionEvent.PointerProperties[xs.length];
+        MotionEvent.PointerCoords[] points = new MotionEvent.PointerCoords[xs.length];
+        for (int i = 0; i < xs.length; i++) {
+            ids[i] = new MotionEvent.PointerProperties();
+            ids[i].id = i;
+            points[i] = new MotionEvent.PointerCoords();
+            points[i].x = xs[i]; points[i].y = 50;
+        }
+        MotionEvent event = MotionEvent.obtain(0,time,action,xs.length,ids,points,0,0,1,1,0,0,0,0);
+        try { board.dispatchTouchEvent(event); } finally { event.recycle(); }
+    }
+
+    @Test public void overlappingThumbsReplayOnceInDownOrderButPinchesDoNotType() {
+        android.content.Context context = ApplicationProvider.getApplicationContext();
+        KeyboardBoard board = new KeyboardBoard(context, mode -> {});
+        board.canReplay = () -> true;
+        board.setOrientation(1);
+        board.addView(new View(context), 200, 0);
+        KeyboardRow row = new KeyboardRow(context);
+        board.addView(row, 200, 100);
+        StringBuilder typed = new StringBuilder();
+        for (String label : new String[]{"a","b"}) {
+            Keycap key = new Keycap(context,label,0,"",0,22,true);
+            key.setClickable(true);
+            key.rollover = () -> typed.append(label);
+            row.addView(key, new android.widget.LinearLayout.LayoutParams(0,100,1));
+        }
+        board.measure(View.MeasureSpec.makeMeasureSpec(200,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(100,View.MeasureSpec.EXACTLY));
+        board.layout(0,0,200,100);
+        int down = MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+        int up = MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+        touch(board,MotionEvent.ACTION_DOWN,0,50);
+        touch(board,down,30,50,150);
+        touch(board,up,55,50,150);
+        touch(board,down,78,50,150);
+        touch(board,MotionEvent.ACTION_POINTER_UP,95,50,150);
+        touch(board,MotionEvent.ACTION_UP,110,150);
+        assertEquals("abb",typed.toString());
+        touch(board,MotionEvent.ACTION_DOWN,0,50);
+        touch(board,down,30,50,150);
+        touch(board,MotionEvent.ACTION_MOVE,45,95,105);
+        touch(board,up,55,95,105);
+        touch(board,MotionEvent.ACTION_UP,80,95);
+        assertEquals("abb",typed.toString());
+    }
+
     @Test public void quietPhoneSpeechRemainsVisibleWithoutLightingDigitalSilence() {
         assertEquals(0f,VoiceLevel.fromRms(0),0);
         assertEquals(0f,VoiceLevel.fromRms(.0001),0);

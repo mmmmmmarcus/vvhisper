@@ -11,6 +11,7 @@ import android.widget.TextView;
 // The IME uses its own framework theme, independent of the settings activity.
 @android.annotation.SuppressLint("AppCompatCustomView")
 final class Keycap extends TextView {
+    Runnable rollover;
     private final Paint legendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable icon;
     private final int iconWidth, iconHeight;

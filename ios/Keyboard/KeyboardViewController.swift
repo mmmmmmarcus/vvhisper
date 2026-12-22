@@ -1556,13 +1556,11 @@ final class KeyboardViewController: UIInputViewController {
         if command != nil { cancelHold() }
         let waitingForPinyin = usesPinyin && !pinyinReady && (value != "language" || !deferredTaps.isEmpty)
         if typingPending || waitingForPinyin {
-            if deferredTaps.count < 64 {
-                deferredTaps.append(value)
-                // Cancel only speculative multi-error work, never the ordered
-                // Rime edit or its callback. Space still uses the displayed path.
-                if value == "delete" || value.utf8.count == 1 && value.first?.isLetter == true {
-                    PinyinEngine.shared.cancelCorrectionSearch()
-                }
+            deferredTaps.append(value)
+            // Cancel only speculative multi-error work, never the ordered
+            // Rime edit or its callback. Space still uses the displayed path.
+            if value == "delete" || value.utf8.count == 1 && value.first?.isLetter == true {
+                PinyinEngine.shared.cancelCorrectionSearch()
             }
             return
         }
@@ -1735,6 +1733,9 @@ final class KeyboardViewController: UIInputViewController {
             self.typingPending = false
             self.pinyin = result
             if let error = result.error { self.pendingMiniMode = nil; self.cursorKey?.cancelPress(); self.showError(error) }
+            // A pending edit may finish between the second thumb landing and
+            // lifting. Advance the chord guard only across our own verified edit.
+            let ownsChord = self.modeChordActive && self.modeChordDestination == KeyboardTextDestination(self.textDocumentProxy)
             self.insertingTypedText = true
             // Replace the marked spelling with one plain insertion, never append a
             // second copy of it. Real hosts coalesce a turn's proxy writes and can
@@ -1753,6 +1754,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.textDocumentProxy.unmarkText()
             }
             self.rememberTypingDestination()
+            if ownsChord { self.modeChordDestination = KeyboardTextDestination(self.textDocumentProxy) }
             if self.deleteDestination != nil { self.deleteDestination = KeyboardTextDestination(self.textDocumentProxy) }
             if self.currentKey?.value == "space", self.currentKey?.isPressed == true {
                 self.cursorPressDestination = KeyboardTextDestination(self.textDocumentProxy)
@@ -1767,14 +1769,12 @@ final class KeyboardViewController: UIInputViewController {
 
     private func drainTypingTaps() {
         guard !typingPending, (!usesPinyin || pinyinReady) else { return }
-        guard !deferredTaps.isEmpty else {
-            prepareCursorDrag()
-            if let pendingMiniMode { setMiniMode(pendingMiniMode) }
-            return
+        while !deferredTaps.isEmpty {
+            tap(deferredTaps.removeFirst())
+            guard !typingPending, (!usesPinyin || pinyinReady) else { return }
         }
-        let value = deferredTaps.removeFirst()
-        tap(value)
-        if !typingPending { drainTypingTaps() }
+        prepareCursorDrag()
+        if let pendingMiniMode { setMiniMode(pendingMiniMode) }
     }
 
     private func resetComposition() {

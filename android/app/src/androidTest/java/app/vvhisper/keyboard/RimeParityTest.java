@@ -61,6 +61,12 @@ public class RimeParityTest {
             RimeEngine.Selection rest=engine.choose(prefix.remaining(),engine.nativeCandidates().get(0));
             assertTrue(rest.committed().startsWith("你")); assertEquals("",rest.remaining());
             engine.reset(); assertEquals("你好",engine.lookup("nihao").get(0));
+            String sentence = "nihao".repeat(15);
+            String first = engine.lookup(sentence).get(0);
+            assertEquals("你好".repeat(15), first);
+            assertEquals(first, engine.choose(sentence, first).committed());
+            engine.reset();
+            assertEquals("v你好你好你好你好", engine.lookup("v" + "nihao".repeat(4)).get(0));
         } finally { engine.close(); }
     }
 }

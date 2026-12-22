@@ -163,8 +163,14 @@ final class PinyinEngine: @unchecked Sendable {
             }
         case .key(let key):
             let count = api.get_input!(session).map { strlen($0) } ?? 0
-            // Bound composition memory; backspace/space remain available at the cap.
-            if count < 64 || key == 0xff08 || key == 0x20 { _ = api.process_key!(session, key, 0) }
+            // Keep a bounded working sentence without discarding the next key.
+            if count >= 256, key != 0xff08, key != 0x20 {
+                if api.commit_composition!(session) == 0 {
+                    literal = api.get_input!(session).map { String(cString: $0) } ?? ""
+                    api.clear_composition!(session)
+                }
+            }
+            _ = api.process_key!(session, key, 0)
         case .choose(let index): _ = api.select_candidate_on_current_page!(session, index)
         case .chooseAbsolute(let index):
             if index >= 0 { _ = api.select_candidate!(session, index) }
@@ -197,6 +203,15 @@ final class PinyinEngine: @unchecked Sendable {
         if snapshot.input != correctedInput {
             correctedInput = snapshot.input
             correctionCache = correctedCandidates(for: snapshot.input)
+            if snapshot.candidates.isEmpty, correctionCache.isEmpty, snapshot.input.utf8.count >= 16 {
+                // Rime cannot start a syllable with i/u/v. Preserve those keys
+                // verbatim and accept only a complete conversion of the suffix.
+                let prefix = snapshot.input.prefix { "iuv".contains($0) }
+                if !prefix.isEmpty, prefix.count < snapshot.input.count {
+                    let suffix = String(snapshot.input.dropFirst(prefix.count))
+                    correctionCache = completeConversions([suffix]).map { String(prefix) + $0 }
+                }
+            }
             suggestionCache = []
             if isCurrent(request), let typoIndex {
                 let deadline = ProcessInfo.processInfo.systemUptime + 0.060
@@ -242,12 +257,16 @@ final class PinyinEngine: @unchecked Sendable {
     /// A separate, queue-owned Rime session tests repairs without editing the
     /// real composition. Only complete Chinese commits can become suggestions.
     private func correctedCandidates(for input: String) -> [String] {
+        completeConversions(PinyinTypo.spellings(for: input))
+    }
+
+    private func completeConversions(_ spellings: [String]) -> [String] {
         guard correctionSession != 0 else { return [] }
         let api = rime_get_api()!.pointee
         var result: [String] = []
-        for spelling in PinyinTypo.spellings(for: input) {
+        for spelling in spellings {
             api.clear_composition!(correctionSession)
-            for byte in spelling.utf8 { _ = api.process_key!(correctionSession, Int32(byte), 0) }
+            _ = spelling.withCString { api.set_input!(correctionSession, $0) }
             _ = api.select_candidate!(correctionSession, 0)
             var commit = RimeCommit()
             commit.data_size = Int32(MemoryLayout<RimeCommit>.size - MemoryLayout<Int32>.size)

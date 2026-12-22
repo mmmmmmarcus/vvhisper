@@ -20,6 +20,12 @@ final class BilingualCandidates {
 
     func choices(for snapshot: PinyinEngine.Snapshot, letterCase: EnglishLetterCase,
                  policy: Policy = .experimental, correctEnglish: Bool = true) -> [Candidate] {
+        // A partial final syllable or a spell checker skipping long tokens
+        // does not turn a sentence into an English word. Return still keeps raw input.
+        if snapshot.input.utf8.count >= 16, !snapshot.candidates.isEmpty || !snapshot.corrections.isEmpty,
+           !Self.bundledWordSet.contains(snapshot.input.lowercased()) {
+            return PinyinCandidates().choices(for: snapshot, letterCase: letterCase)
+        }
         var choices = uncorrectedChoices(for: snapshot, letterCase: letterCase, policy: policy)
         if correctEnglish, snapshot.page == 0, !PinyinSpelling.isComplete(snapshot.input) {
             // In Chinese mode keep this especially conservative: only repair to

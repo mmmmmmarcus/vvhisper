@@ -201,6 +201,9 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public View onCreateInputView() {
         board = new KeyboardBoard(this, this::setCompact);
+        board.canReplay = () -> activeGesture != null && !activeGesture.consumed
+                && !activeGesture.dictating && !activeGesture.cursor && !activeGesture.deleteSwipe
+                && activeGesture.pressOwner == editor();
         board.setOrientation(LinearLayout.VERTICAL);
         board.setOnApplyWindowInsetsListener(
                 (v, insets) -> {
@@ -934,6 +937,8 @@ public final class KeyboardService extends InputMethodService {
                     if (voice != null || pending != null) cancelVoice(true);
                     click.run();
                 });
+        if (kind.equals("letter") || kind.equals("symbol") || desc.equals("Space") || desc.equals("Delete"))
+            ((Keycap) key).rollover = click;
         key.setOnTouchListener(new KeyGesture(key, kind));
         return key;
     }
@@ -995,7 +1000,7 @@ public final class KeyboardService extends InputMethodService {
                     || !after.isEmpty() && !Character.isWhitespace(after.charAt(0))))trackEnglish=false;
         }
         if (letter && zh() && !shifted && !caps) {
-            if (spelling.length() >= 64) finishSpelling(true);
+            if (spelling.length() >= 256) finishSpelling(true);
             spelling += label;
             compose();
         } else {
