@@ -382,6 +382,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        DiagnosticLog.record(.keyboardOpened)
         documentDetached = false
         englishTextChanging = false; englishSelectionChanging = false
         refreshEnglishShift()
@@ -400,6 +401,7 @@ final class KeyboardViewController: UIInputViewController {
         poll()
     }
     override func viewWillDisappear(_ animated: Bool) {
+        DiagnosticLog.record(.keyboardClosed)
         clearSnippetSession()
         hideDeleteExpansion(animated: false)
         // The remote document may already be gone, including its nominally nonnull UUID.
@@ -2421,7 +2423,7 @@ final class KeyboardViewController: UIInputViewController {
 #if KEYBOARD_TESTING
         if testingVoiceAvailable { return true }
 #endif
-        return VoiceConfiguration.microphoneAllowed
+        return VoiceConfiguration.microphoneAllowed && (ServiceSession.baseURL == nil || ServiceSession.isEnrolled)
     }
     private func writeVoiceCommand(_ command: VoiceCommand, translate: Bool = false) throws {
 #if KEYBOARD_TESTING
@@ -2431,15 +2433,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func beginHold() {
+        DiagnosticLog.record(.hold)
         typingAssistance.clear(); renderCandidates()
         wordEdits.clear(); editingSwipeDestination = nil
         pasteGeneration += 1
         guard !typingPending, pinyin.input.isEmpty, deferredTaps.isEmpty else {
+            DiagnosticLog.record(.compositionPending)
             showError("Finish the current word before dictating."); return
         }
-        guard command == nil else { showError("Please wait for your previous dictation."); return }
-        guard voiceAccessAllowed else { showError("Enable Allow Full Access for vvhisper in Settings."); return }
-        guard voiceReady else { showError("Open vvhisper once to allow microphone access.", offerHostLaunch: true); return }
+        guard command == nil else { DiagnosticLog.record(.busy); showError("Please wait for your previous dictation."); return }
+        guard voiceAccessAllowed else { DiagnosticLog.record(.fullAccessMissing); showError("Enable Allow Full Access for vvhisper in Settings."); return }
+        guard voiceReady else { DiagnosticLog.record(.activationRequired); showError("Open vvhisper to activate voice input.", offerHostLaunch: true); return }
         #if !KEYBOARD_TESTING
         webCapture.attach(to: view)
         #endif
@@ -2465,12 +2469,14 @@ final class KeyboardViewController: UIInputViewController {
     private func endHold(submitAfterPolish: Bool = false, translate: Bool = false) {
         guard var command, command.phase == .recording, started else { return }
         guard sameDestination else { cancelHold(); showError("Text field changed. Dictation cancelled."); return }
+        DiagnosticLog.record(translate ? .translate : submitAfterPolish ? .send : .released)
         command.phase = .finish; command.updatedAt = Date(); self.command = command; releaseTime = Date()
         dictationText?.finishRecording(submitAfterPolish: submitAfterPolish)
         stopQuietKeys(animated: true)
         try? writeVoiceCommand(command, translate: translate); status.text = translate ? "Translating…" : "Polishing…"; updateHeader()
     }
     private func cancelHold(discard: Bool = false) {
+        if command != nil { DiagnosticLog.record(.cancelled) }
         stopQuietKeys(animated: false)
         if var command { command.phase = .cancel; command.updatedAt = Date(); try? writeVoiceCommand(command) }
         command = nil; started = false; releaseTime = nil
@@ -2485,6 +2491,7 @@ final class KeyboardViewController: UIInputViewController {
         guard command != nil, let dictationText else { return false }
         switch dictationText.receive(reply, in: textDocumentProxy) {
         case .finished:
+            DiagnosticLog.record(.commitAcknowledged)
             let needsManualSend = dictationText.needsManualSend
             stopQuietKeys(animated: true)
             command = nil; self.dictationText = nil; started = false; releaseTime = nil
@@ -2501,6 +2508,7 @@ final class KeyboardViewController: UIInputViewController {
             updateHeader()
             return true
         case .destinationChanged:
+            DiagnosticLog.record(.destinationChanged)
             cancelHold(); showError("Text field changed. Dictation cancelled."); return true
         case .partial:
             return false
@@ -2570,11 +2578,10 @@ final class KeyboardViewController: UIInputViewController {
                 voiceSession.acknowledge(reply)
                 return
             }
-            if let releaseTime, Date().timeIntervalSince(releaseTime) > VoiceReply.finalWait { cancelHold(); showError("Recognition timed out. Try again.") }
+            if let releaseTime, Date().timeIntervalSince(releaseTime) > VoiceReply.finalWait { DiagnosticLog.record(.commitTimeout); cancelHold(); showError("Recognition timed out. Try again.") }
             else if !voiceAccessAllowed { cancelHold(); showError("Enable Full Access for dictation.") }
-        } else if Date() > errorUntil {
-            status.text = hasFullAccess && voiceReady ? "Hold a letter key to speak" : "Open vvhisper"
         }
+        // Idle status is hidden. Avoid reading the shared Keychain on every polling tick.
     }
     private func showError(_ message: String, offerHostLaunch: Bool = false) {
         offersHostLaunch = offerHostLaunch

@@ -64,6 +64,19 @@ import XCTest
         .init(id: id, phase: phase, updatedAt: Date())
     }
     private func settle() async throws { try await Task.sleep(for: .milliseconds(30)) }
+    func testVoiceActivationWaitsForCloudAndCanRetry() async {
+        let host = VoiceHost()
+        await host.activate(granted: false) { XCTFail("No activation without permission") }
+        XCTAssertFalse(host.enabled)
+        await host.activate(granted: true) {
+            XCTAssertFalse(host.enabled)
+            throw URLError(.userAuthenticationRequired)
+        }
+        XCTAssertFalse(host.enabled)
+        XCTAssertTrue(host.status.contains("authorization"))
+        await host.activate(granted: true) { XCTAssertFalse(host.enabled) }
+        XCTAssertTrue(host.enabled)
+    }
     func testMissingCloudConfigurationDoesNotStartCapture() {
         let capture = PublicTestCapture()
         let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "", publicService: true) },

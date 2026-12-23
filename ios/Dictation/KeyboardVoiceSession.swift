@@ -119,7 +119,9 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         self.cloudAvailable = cloudAvailable
         self.recents = recents; self.timings = timings; self.clock = clock
         capture.onAudio = { [weak self] id, data, rms in self?.audio(id: id, data: data, rms: rms) }
-        capture.onFailure = { [weak self] id, message in self?.fail(id: id, message: message) }
+        capture.onFailure = { [weak self] id, message in
+            DiagnosticLog.record(.captureFailed)
+            self?.fail(id: id, message: message) }
     }
     func command(_ command: VoiceCommand, translate: Bool = false, at time: Date? = nil) {
         let now = time ?? clock()
@@ -141,6 +143,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             openStreams(id: command.id, settings: settings)
             // Request headers now own the in-flight credential; no key enters WebKit.
             self.settings?.seedKey = ""
+            DiagnosticLog.record(.captureStarted)
             capture.start(id: command.id)
         case .finish:
             guard activeID == command.id, !finishing else { return }
@@ -151,7 +154,11 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             refinementDeadline = now.addingTimeInterval(Budget.refinement)
             recognitionDeadline = now.addingTimeInterval(Budget.recognition)
             timing?.hold = Self.seconds(now, since: startedAt)
-            guard receivedAudio else { finishReply(text: "", empty: true); return }
+            guard receivedAudio else {
+                DiagnosticLog.record(.noAudio)
+                let notice = now.timeIntervalSince(startedAt) >= 1 ? "Microphone did not start. Reopen the keyboard and try again." : nil
+                finishReply(text: "", notice: notice, empty: true); return
+            }
             stream?.finish(); refinement?.finish()
             speculate(at: now)
             resolve(at: now)
@@ -168,6 +175,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         } else if polishing {
             guard now >= polishDeadline else { return }
             // Commit the unpolished text now; the cancelled request can never replace it.
+            DiagnosticLog.record(.polishTimeout)
             polisher.cancel()
             timing?.polish = .timedOut; timing?.polishDuration = polishStartedAt.map { Self.seconds(now, since: $0) }
             finishReply(text: settings?.output.finalize(polishSource) ?? polishSource, notice: translating ? "Translation timed out. Kept the transcript." : nil)
@@ -223,7 +231,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private func audio(id: UUID, data: Data, rms: Double) {
         guard activeID == id, !finishing, !data.isEmpty, data.count <= 16384, data.count.isMultiple(of: 2), rms.isFinite else { return }
         let now = clock()
-        if !receivedAudio { receivedAudio = true; timing?.micLive = Self.seconds(now, since: startedAt) }
+        if !receivedAudio { DiagnosticLog.record(.firstAudio); receivedAudio = true; timing?.micLive = Self.seconds(now, since: startedAt) }
         if !audioOverflow {
             if audioBuffer.count + data.count <= Budget.audioBytes { audioBuffer.append(data) }
             else { audioOverflow = true; audioBuffer = Data() }
@@ -238,23 +246,36 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         let now = clock()
         switch event {
         case .partial(let result):
+            guard result.text.nonempty != nil else { return }
             switch source {
             case .live:
+                if latest.isEmpty { DiagnosticLog.record(.liveFirstText) }
                 if timing?.firstText == nil, !result.text.isEmpty { timing?.firstText = Self.seconds(now, since: startedAt) }
                 latest = result.text; pendingReply = VoiceReply(id: id, text: result.text, isFinal: false)
             case .refined: latestRefined = result.text
             case .retry: latestRetry = result.text
             }
         case .final(let result):
+            let empty = result?.text.nonempty == nil
+            switch source {
+            case .live: DiagnosticLog.record(empty ? .liveEmpty : .liveFinal)
+            case .refined: DiagnosticLog.record(empty ? .refinedEmpty : .refinedFinal)
+            case .retry: DiagnosticLog.record(empty ? .retryEmpty : .retryFinal)
+            }
             if timing?.firstText == nil, let result, !result.text.isEmpty { timing?.firstText = Self.seconds(now, since: startedAt) }
             let elapsed = releasedAt.map { Self.seconds(now, since: $0) }
             switch source {
-            case .live: liveFinal = result?.text ?? latest; timing?.liveFinal = elapsed
-            case .refined: refinedFinal = result?.text ?? latestRefined; timing?.refinedFinal = elapsed
-            case .retry: retry = nil; complete(result?.text ?? latestRetry, path: .retry, at: now); return
+            case .live: liveFinal = result?.text.nonempty ?? latest; timing?.liveFinal = elapsed
+            case .refined: refinedFinal = result?.text.nonempty ?? latestRefined; timing?.refinedFinal = elapsed
+            case .retry: retry = nil; complete(result?.text.nonempty ?? latestRetry.nonempty ?? bestRecognized ?? "", path: .retry, at: now); return
             }
             if finishing { speculate(at: now); resolve(at: now) }
         case .failed(let kind):
+            switch source {
+            case .live: DiagnosticLog.record(.liveFailed, failure: kind)
+            case .refined: DiagnosticLog.record(.refinedFailed, failure: kind)
+            case .retry: DiagnosticLog.record(.retryFailed, failure: kind)
+            }
             // Keep the most specific class; transport noise must not hide a key or quota error.
             if failure == nil || failure == .other { failure = kind }
             switch source {
@@ -274,12 +295,21 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             if now >= recognitionDeadline { retry.cancel(); self.retry = nil; giveUp(.timeout) }
             return
         }
-        if let refinedFinal { complete(refinedFinal, path: .refined, at: now); return }
-        if refinement == nil, let liveFinal { complete(liveFinal, path: .live, at: now); return }
+        // An empty final ends its own stream only. The other stream may still have text in flight.
+        if let text = refinedFinal?.nonempty { complete(text, path: .refined, at: now); return }
+        if refinedFinal != nil || refinement == nil {
+            if let text = liveFinal?.nonempty { complete(text, path: .live, at: now); return }
+            if liveFinal != nil || (stream == nil && refinedFinal != nil) {
+                if let text = bestRecognized { complete(text, path: .partial, at: now) }
+                else if let failure { giveUp(failure) }
+                else { complete("", path: .live, at: now) }
+                return
+            }
+        }
         let streamsDead = stream == nil && refinement == nil
         if !streamsDead, now < refinementDeadline { return }
-        if refinement != nil { timing?.refinedTimedOut = true }
-        if let liveFinal { complete(liveFinal, path: .live, at: now); return }
+        if refinement != nil && refinedFinal == nil { timing?.refinedTimedOut = true }
+        if let text = liveFinal?.nonempty { complete(text, path: .live, at: now); return }
         if stream != nil, let text = latest.nonempty { complete(text, path: .partial, at: now); return }
         // The live stream died or is silent: wait a little longer for anything usable,
         // then resend the full buffer rather than keep a truncated partial.
@@ -291,6 +321,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         let kind = failure ?? .timeout
         guard let id = activeID, !retried, kind.retryable, !audioOverflow, !audioBuffer.isEmpty, let settings,
               let key = configuration()?.seedKey, settings.publicService || !key.isEmpty else { giveUp(kind); return }
+        DiagnosticLog.record(.retryStarted)
         retried = true; timing?.retried = true; timing?.error = failure
         stream?.cancel(); refinement?.cancel(); stream = nil; refinement = nil
         let fresh = makeStream { [weak self] event in Task { @MainActor in self?.event(event, id: id, source: .retry) } }
@@ -324,7 +355,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         timing?.path = path
         if let releasedAt { timing?.recognition = Self.seconds(now, since: releasedAt) }
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { finishReply(text: "", empty: true); return }
+        guard !clean.isEmpty else { finishReply(text: "", notice: "No speech recognized. Try again.", empty: true); return }
         polishing = true; polishSource = clean
         if !translating {
             let skip: DictationTiming.Polish? = !settings.polish.enabled ? .disabled
@@ -360,6 +391,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         startPolish(clean, id: id, settings: settings)
     }
     private func startPolish(_ text: String, id: UUID, settings: Configuration) {
+        DiagnosticLog.record(.polishStarted)
         polisher.start(text: text, settings: settings.polish, key: settings.arkKey, publicService: settings.publicService, translate: translating, load: polishLoad) { [weak self] result in
             guard let self, self.activeID == id, self.finishing else { return }
             if self.polishing { self.acceptPolish(result) }
@@ -373,6 +405,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         let completed = completedAt ?? now
         guard completed < polishDeadline else { tick(at: now); return }
         if let polishStartedAt { timing?.polishDuration = Self.seconds(completed, since: polishStartedAt) }
+        DiagnosticLog.record(.polishFinished, failure: result.failure)
         timing?.polish = result.failure != nil ? .failed : .polished
         if let failure = result.failure, timing?.error == nil { timing?.error = failure }
         finishReply(text: translating && result.failure == nil ? result.text : settings.output.finalize(result.text), notice: result.notice)
@@ -380,7 +413,8 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private func finishReply(text: String, notice: String? = nil, empty: Bool = false) {
         guard let id = activeID else { return }
         let now = clock()
-        if !text.isEmpty { recents.record(text, at: now) }
+        if !text.isEmpty { DiagnosticLog.record(.textReady, path: timing?.path); recents.record(text, at: now) }
+        else if receivedAudio { DiagnosticLog.record(.noSpeech) }
         if var record = timing {
             if empty { record.path = .empty }
             if let releasedAt { record.textReady = Self.seconds(now, since: releasedAt) }
@@ -392,6 +426,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private func fail(id: UUID, message: String, kind: DictationFailureKind? = nil) {
         guard activeID == id else { return }
         if var record = timing {
+            DiagnosticLog.record(.failed, failure: kind)
             record.path = .failed; record.error = kind ?? record.error
             timing = nil; timings.append(record)
         }
@@ -425,4 +460,4 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     }
     isolated deinit { capture.stop(); stream?.cancel(); refinement?.cancel(); retry?.cancel(); polisher.cancel() }
 }
-private extension String { var nonempty: String? { isEmpty ? nil : self } }
+private extension String { var nonempty: String? { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self } }

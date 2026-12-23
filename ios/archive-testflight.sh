@@ -9,7 +9,7 @@ python3 scripts/compile-rime.py
 VV_VOICE_ORIGIN="$VV_SERVICE_URL" xcodegen generate
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/vvhisper-ios-archive.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT INT TERM
-archive="build/testflight/vvhisper-cloud-30.xcarchive"
+archive="build/testflight/vvhisper-cloud-31.xcarchive"
 [[ ! -e "$archive" ]] || { echo "Archive already exists: $archive" >&2; exit 1; }
 xcodebuild -project vvhisperIOS.xcodeproj -scheme vvhisperIOS -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$scratch" \

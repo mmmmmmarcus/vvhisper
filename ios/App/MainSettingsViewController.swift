@@ -17,6 +17,11 @@ final class MainSettingsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "vvhisper"
+        if ServiceSession.baseURL != nil {
+            VoiceHost.shared.onChange = { [weak self] in
+                self?.tableView.reloadRows(at: [IndexPath(row: 3, section: 0)], with: .none)
+            }
+        }
         navigationItem.largeTitleDisplayMode = .always
         navigationItem.backButtonDisplayMode = .minimal
         tableView.accessibilityIdentifier = "settings"
@@ -32,11 +37,22 @@ final class MainSettingsViewController: UITableViewController {
         tableView.reloadData()
     }
     override func numberOfSections(in tableView: UITableView) -> Int { 4 }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [ServiceSession.baseURL == nil ? 4 : 3, 5, 1, 1][section] }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [4, 5, 1, 2][section] }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         ["Voice Input", "On-screen Keyboard", nil, nil][section]
     }
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        if path.section == 0, path.row == 3, ServiceSession.baseURL != nil {
+            let host = VoiceHost.shared
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+            cell.textLabel?.text = "Voice Access"
+            cell.detailTextLabel?.text = host.status
+            cell.detailTextLabel?.numberOfLines = 0
+            cell.imageView?.image = UIImage(systemName: host.enabled ? "checkmark.circle" : "mic")
+            cell.selectionStyle = host.enabling || host.enabled ? .none : .default
+            cell.accessibilityIdentifier = "settings.voice-access"
+            return cell
+        }
         let rows: [[(String, String, String)]] = [
             [("Polishing", "text.badge.checkmark", "polishing"),
              ("Sentence Punctuation", "textformat", "sentence-punctuation"),
@@ -48,7 +64,7 @@ final class MainSettingsViewController: UITableViewController {
              ("Haptics", "hand.tap", "haptics"),
              ("Keyboard Skin", "paintpalette", "keyboard-skins")],
             [("Keyboard Playground", "character.cursor.ibeam", "try-keyboard")],
-            [("Sync", "icloud", "sync-transfer")]
+            [("Sync", "icloud", "sync-transfer"), ("Diagnostics", "stethoscope", "diagnostics")]
         ]
         let (title, symbol, identifier) = rows[path.section][path.row]
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
@@ -71,6 +87,12 @@ final class MainSettingsViewController: UITableViewController {
         switch (path.section, path.row) {
         case (0, 0): destination = PolishSettingsViewController()
         case (0, 2): destination = DictionarySettingsViewController()
+        case (0, 3) where ServiceSession.baseURL != nil:
+            guard !VoiceHost.shared.enabled, !VoiceHost.shared.enabling else { return }
+            if !VoiceConfiguration.microphoneAllowed {
+                UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+            } else { VoiceHost.shared.enable() }
+            return
         case (0, 3): destination = APIKeysViewController()
         case (1, 0): UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!); return
         case (1, 1): destination = TypingSettingsViewController(load: loadPreferences, save: savePreferences)
@@ -79,6 +101,7 @@ final class MainSettingsViewController: UITableViewController {
         case (1, 4): destination = KeyboardSkinSettingsViewController(load: loadPreferences, save: savePreferences)
         case (2, 0): destination = KeyboardTestViewController()
         case (3, 0): destination = FileProfileViewController(style: .insetGrouped)
+        case (3, 1): destination = DiagnosticLogViewController()
         default: return
         }
         navigationController?.pushViewController(destination, animated: true)

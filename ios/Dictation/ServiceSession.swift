@@ -78,6 +78,12 @@ actor ServiceSession {
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.httpBody = data
         let (data, response) = try await transport.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        switch path {
+        case "v1/enroll": DiagnosticLog.record(.enrollment, http: status)
+        case "v1/session/renew": DiagnosticLog.record(.renewal, http: status)
+        default: break
+        }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count <= 100_000 else {
             if (response as? HTTPURLResponse)?.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
             throw URLError(.badServerResponse)
@@ -128,12 +134,14 @@ actor ServiceSession {
                 var request = URLRequest(url: url, timeoutInterval: 8)
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 let stream = SeedStreamingSession(onEvent: self.onEvent); self.stream = stream
+                DiagnosticLog.record(refined ? .refinedConnecting : .liveConnecting)
                 stream.start(request, appID: "", context: context, removeFillers: removeFillers, sentenceSilence: nil)
                 for offset in stride(from: 0, to: self.buffer.count, by: 3200) { stream.appendPCM16(self.buffer.subdata(in: offset..<min(offset + 3200, self.buffer.count))) }
                 self.buffer = Data()
                 if self.ended { stream.finish() }
             } catch {
                 guard !Task.isCancelled, self.generation == generation else { return }
+                DiagnosticLog.record(.authorizationFailed, failure: .classify(error))
                 self.onEvent(.failed(DictationFailureKind.classify(error)))
             }
         }

@@ -18,7 +18,7 @@ settings:
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '30'
+    CURRENT_PROJECT_VERSION: '31'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Typing/RimeModule'
 targets:
   vvhisperIOS:

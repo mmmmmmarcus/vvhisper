@@ -26,6 +26,7 @@ enum DictationFailureKind: String, Codable, Sendable, CaseIterable {
         let error = error as NSError
         guard error.domain == NSURLErrorDomain else { return .other }
         let code = URLError.Code(rawValue: error.code)
+        if code == .userAuthenticationRequired { return .auth }
         if code == .timedOut { return .timeout }
         return offlineCodes.contains(code) ? .offline : .other
     }

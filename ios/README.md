@@ -1517,3 +1517,18 @@ to the side in 120 ms. Both labels keep the same size and remain flat; the origi
 key width and touch target are unchanged. The inactive language peeks through the
 clipped edge. Rapid taps reverse from the current animation, and Reduce Motion
 switches immediately. Holding the key still opens the native keyboard picker.
+
+## TestFlight diagnostics
+
+In the host app open **Diagnostics** and tap **Start Recording**. Switch to the
+app where the problem occurs and use the vvhisper keyboard. Return to Diagnostics,
+tap **Stop Recording**, then choose Markdown, JSON or plain text. The iOS share
+sheet lets you save the file or send it yourself. The keyboard needs Full Access
+to write to the App Group. A session survives a change of app or process.
+
+Recording captures vvhisper lifecycle and dictation events only. It includes
+relative milliseconds, start and stop times, version, system version, failure
+categories and selected HTTP statuses. It excludes keystrokes, audio, transcripts,
+clipboard, host app identity and credentials. The newest 2,000 events are retained.
+The previous session stays local until replaced or deleted. Share only a log you
+have reviewed. This does not collect system-wide logs from other apps.

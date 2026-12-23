@@ -38,6 +38,28 @@ private actor DeferredPolish {
     private func consume(_ session: KeyboardVoiceSession) -> VoiceReply? {
         guard let reply = session.reply else { return nil }; session.acknowledge(reply); return reply
     }
+    func testEmptyFinalDoesNotDiscardSpeechFromEitherStream() async {
+        for emptyFirst in [true, false] {
+            let capture = TestCapture(); var streams: [TestStream] = []
+            let session = KeyboardVoiceSession(capture: capture,
+                configuration: { .init(seedKey: "synthetic", polish: .init(enabled: false)) },
+                makeStream: { let stream = TestStream($0); streams.append(stream); return stream },
+                recents: .init(fileURL: nil), timings: .init(fileURL: nil))
+            let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
+            let words = SeedStreamResult(text: "你好。", definiteUtterances: 1)
+            let blank = SeedStreamResult(text: " ", definiteUtterances: 0)
+            if !emptyFirst {
+                streams[0].event(.partial(words)); await settle()
+                streams[0].event(.partial(blank)); await settle()
+            }
+            session.command(command(id, .finish))
+            streams[1].event(.final(nil)); await settle()
+            XCTAssertEqual(session.activeID, id)
+            streams[0].event(.final(emptyFirst ? words : blank)); await settle()
+            XCTAssertEqual(session.reply?.text, words.text)
+            XCTAssertEqual(session.reply?.isFinal, true)
+        }
+    }
     func testTranslationOfShortSpeechEvenWithPolishDisabled() async throws {
         for (source, target) in [("你好", "Hello"), ("Hello", "你好")] {
             let capture = TestCapture(); var streams: [TestStream] = []
