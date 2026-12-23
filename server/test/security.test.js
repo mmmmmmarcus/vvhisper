@@ -1,21 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Store, Denied } from '../src/security.js';
-import { AudioProtocol, frame, MAX_AUDIO } from '../src/protocol.js';
+import { Store } from '../src/store.js';
+import { Denied } from '../src/security.js';
+import { MeteredAudio, AudioProtocol, frame, MAX_AUDIO } from '../src/protocol.js';
 import { createService, configuration } from '../src/server.js';
 
 const key = 'synthetic-test-secret-not-a-real-key-123456789';
-test('tokens expire, reject forgery, and stop immediately on revocation', () => {
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const publicKey = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+const hash = body => createHash('sha256').update(JSON.stringify(body)).digest('hex');
+test('24 hour grants, operation binding, single use, expiry, possession and revocation', () => {
   let time = 1000; const store = new Store(':memory:', key, () => time);
   try {
-    const grant = store.enroll('device');
-    assert.equal(store.authorize(`Bearer ${grant.token}`), 'device');
-    assert.throws(() => store.authorize(`Bearer ${grant.token}x`), Denied);
-    assert.throws(() => store.authorize(`Bearer ${grant.token.split('.')[0]}.` + '0'.repeat(64)), Denied);
-    time += 600; assert.throws(() => store.authorize(`Bearer ${grant.token}`), Denied);
-    const next = store.refresh(grant.refreshToken); assert.equal(store.authorize(`Bearer ${next.token}`), 'device');
-    store.revoke('device'); assert.throws(() => store.authorize(`Bearer ${next.token}`), Denied);
-    assert.throws(() => store.refresh(grant.refreshToken), Denied);
+    const grant = store.enroll(publicKey), auth = 'Bearer ' + grant.token;
+    const path = '/v1/asr/live', issue = () => 'Bearer ' + store.ticket(auth, path, '').ticket;
+    assert.equal(grant.expiresAt, time + 86400);
+    const first = issue();
+    assert.throws(() => store.authorize(auth, path), Denied);
+    assert.throws(() => store.authorize(first + 'x', path), Denied);
+    assert.throws(() => store.authorize(first, '/v1/asr/refined'), Denied);
+    const device = store.authorize(first, path);
+    assert.throws(() => store.authorize(first, path), Denied);
+    const expired = issue(); time += 60;
+    assert.throws(() => store.authorize(expired, path), Denied);
+    time = grant.expiresAt - 1; const last = issue(); time++;
+    assert.throws(() => store.authorize(last, path), Denied);
+    assert.throws(issue, Denied);
+    const sig = sign('sha256', Buffer.from('vvhisper-renew-v1:test'), pair.privateKey).toString('base64');
+    assert.throws(() => store.renew(publicKey, 'other', sig), Denied);
+    const next = store.renew(publicKey, 'test', sig);
+    const ticket = store.ticket('Bearer ' + next.token, path, '').ticket;
+    store.revoke(device);
+    assert.throws(() => store.authorize('Bearer ' + ticket, path), Denied);
+    assert.throws(() => store.renew(publicKey, 'test', sig), Denied);
+    const invite = store.invite(); store.consumeInvite(invite);
+    assert.throws(() => store.consumeInvite(invite), Denied);
+    const stale = store.invite(); time += 600;
+    assert.throws(() => store.consumeInvite(stale), Denied);
   } finally { store.close(); }
 });
 test('one-use challenges are peer bound and expire', () => {
@@ -62,7 +84,8 @@ test('HTTP enrollment validates attestation; provider secrets never leave the se
   const store = new Store(':memory:', key); let validations = 0, calls = 0;
   const config = { secret: key, team: 'TESTTEAM', bundle: 'com.vvhisper.ios', polishDevice: 1, polishDaily: 10, arkKey: 'synthetic-provider-secret' };
   const { server } = createService(config, { store, verifyAttestation: value => {
-    validations++; assert.equal(value.allowDevelopmentEnvironment, false); assert.equal(value.authenticatorExtensions.required, true);
+    validations++;
+    assert.ok(value.challenge.endsWith(':' + publicKey)); assert.equal(value.allowDevelopmentEnvironment, false); assert.equal(value.authenticatorExtensions.required, true);
     assert.deepEqual(value.authenticatorExtensions.allowedValidationCategories, [2, 4]);
     if (value.attestation.toString() !== 'synthetic-valid-proof') throw Error('private diagnostic');
     return { keyId: value.keyId };
@@ -81,11 +104,63 @@ test('HTTP enrollment validates attestation; provider secrets never leave the se
   try {
     assert.equal((await post('/v1/polish', { text: 'hello', operation: 'polish' })).status, 401);
     const challenge = (await post('/v1/challenge', {})).value.challenge;
-    const enrollment = await post('/v1/enroll', { challenge, keyId: 'test-key', attestation: Buffer.from('synthetic-valid-proof').toString('base64') });
+    const enrollment = await post('/v1/enroll', { challenge, publicKey, keyId: 'test-key', attestation: Buffer.from('synthetic-valid-proof').toString('base64') });
     assert.equal(enrollment.status, 200); assert.equal(validations, 1);
-    assert.equal((await post('/v1/enroll', { challenge, keyId: 'test-key', attestation: 'YQ==' })).status, 401);
-    assert.equal((await post('/v1/polish', { text: 'hello', operation: 'polish', dictionary: ['Codex'], url: 'https://evil.invalid' }, enrollment.value.token)).value.text, 'Hello');
-    assert.equal((await post('/v1/polish', { text: 'hello', operation: 'polish' }, enrollment.value.token)).status, 429);
+    assert.equal((await post('/v1/enroll', { challenge, publicKey, keyId: 'test-key', attestation: 'YQ==' })).status, 401);
+    const path = '/v1/polish', body = { text: 'hello', operation: 'polish', dictionary: ['Codex'], url: 'https://evil.invalid' };
+    const issue = async () => (await post('/v1/ticket', { path, hash: hash(body) }, enrollment.value.token)).value.ticket;
+    const once = await issue();
+    assert.equal((await post(path, { ...body, operation: 'translate' }, once)).status, 401);
+    const results = await Promise.all([post(path, body, once), post(path, body, once)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 401]);
+    assert.equal(results.find(r => r.status === 200).value.text, 'Hello');
+    assert.equal((await post(path, body, await issue())).status, 429);
     assert.equal(calls, 1);
   } finally { await new Promise(resolve => server.close(resolve)); store.close(); }
+});
+
+test('short holds reserve 10 seconds per stream and reject PCM over the budget', () => {
+  const store = new Store(':memory:', key);
+  try {
+    const stream = new MeteredAudio(store, { audioDevice: 10, audioDaily: 100 }, 'device');
+    stream.accept(frame(1, 0, 1, Buffer.from('{}')));
+    for (let i = 0; i < 100; i++) stream.accept(frame(2, 0, 0, Buffer.alloc(3200)));
+    assert.throws(() => stream.accept(frame(2, 2, 0, Buffer.alloc(2))), error => error.status === 429);
+  } finally { store.close(); }
+});
+
+test('signed sessions require possession, fresh nonce, exact route and bytes, and cannot issue legacy tickets', () => {
+  let now = 1800000000;
+  const store = new Store(':memory:', key, () => now);
+  try {
+    const grant = store.enroll(publicKey, true);
+    const live = '/v1/asr/live', refined = '/v1/asr/refined', edit = '/v1/polish';
+    const proof = (path, body = '', nonce = 'a'.repeat(32), time = now, signer = pair.privateKey) => {
+      const message = ['vvhisper-request-v2', grant.token, time, nonce, body ? 'POST' : 'GET', path, body].join('\n');
+      const signature = sign('sha256', Buffer.from(message), signer).toString('base64');
+      return 'Bearer ' + ['v2', grant.token, time, nonce, signature].join('.');
+    };
+    assert.throws(() => store.ticket('Bearer ' + grant.token, live, ''), Denied);
+    const wrong = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    assert.throws(() => store.authorize(proof(live, '', undefined, now, wrong.privateKey), live), Denied);
+    assert.throws(() => store.authorize(proof(live, '', undefined, now + 31), live), Denied);
+    assert.throws(() => store.authorize(proof(live, '', undefined, now - 60), live), Denied);
+    const first = proof(live);
+    assert.throws(() => store.authorize(first, refined), Denied);
+    const device = store.authorize(first, live);
+    assert.throws(() => store.authorize(first, live), Denied);
+    assert.throws(() => store.authorize(proof(refined), refined), Denied);
+    assert.equal(store.authorize(proof(refined, '', 'b'.repeat(32)), refined), device);
+    const body = hash({ text: 'synthetic' }), signed = proof(edit, body, 'c'.repeat(32));
+    assert.throws(() => store.authorize(signed, edit, hash({ text: 'changed' })), Denied);
+    assert.equal(store.authorize(signed, edit, body), device);
+    const sig = sign('sha256', Buffer.from('vvhisper-renew-v2:test'), pair.privateKey).toString('base64');
+    assert.throws(() => store.renew(publicKey, 'test', sig), Denied);
+    assert.equal(store.renew(publicKey, 'test', sig, true).signed, true);
+    now = grant.expiresAt;
+    assert.throws(() => store.authorize(proof(live, '', 'd'.repeat(32)), live), Denied);
+    now--;
+    store.revoke(device);
+    assert.throws(() => store.authorize(proof(live, '', 'e'.repeat(32)), live), Denied);
+  } finally { store.close(); }
 });

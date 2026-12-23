@@ -20,15 +20,15 @@ struct DictationPolishSettings {
 @MainActor final class DictationPolishSession {
     private var task: Task<Void, Never>?
     private var generation = UUID()
-    func start(text: String, settings: DictationPolishSettings, key: String?, publicService: Bool = false,
+    func start(text: String, settings: DictationPolishSettings, key: String?, publicService: Bool = false, translate: Bool = false,
                load: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await DictationPolisher.session.data(for: $0) },
                completion: @escaping (DictationPolisher.Result) -> Void) {
         cancel()
         let generation = generation
         task = Task { [weak self] in
             let result = publicService
-                ? await ServiceSession.polish(text, enabled: settings.enabled, dictionary: settings.dictionary)
-                : await DictationPolisher.polish(text, enabled: settings.enabled, key: key, dictionary: settings.dictionary, load: load)
+                ? await ServiceSession.polish(text, enabled: translate || settings.enabled, dictionary: settings.dictionary, translate: translate)
+                : await DictationPolisher.polish(text, enabled: translate || settings.enabled, key: key, dictionary: settings.dictionary, translate: translate, load: load)
             guard !Task.isCancelled, let self, self.generation == generation else { return }
             self.task = nil; completion(result)
         }

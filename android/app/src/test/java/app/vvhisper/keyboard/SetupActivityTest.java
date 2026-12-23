@@ -31,6 +31,14 @@ public class SetupActivityTest {
             SetupActivity activity = controller.get();
             new PortableConfiguration(null, null, "fixture-seed", "fixture-ark").apply(activity);
             View root = activity.getWindow().getDecorView();
+            if (VoiceService.enabled) {
+                assertNull(labeled(root, "API Keys"));
+                labeled(root, "Voice Access").performClick();
+                assertNotNull(labeled(root, "Pair device"));
+                assertNull(labeled(root, "fixture-seed"));
+                assertEquals("fixture-ark", PortableConfiguration.cached(activity).ark);
+                return;
+            }
             labeled(root, "API Keys").performClick();
             android.widget.EditText seed = (android.widget.EditText) labeled(root, "fixture-seed");
             android.widget.EditText ark = (android.widget.EditText) labeled(root, "fixture-ark");

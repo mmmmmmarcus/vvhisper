@@ -1,0 +1,18 @@
+{
+  "name": "vvhisper-voice",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "VoiceGate" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VoiceGate"] }],
+  "vars": {
+    "AUDIO_SECONDS_PER_DAY": "3600",
+    "AUDIO_SECONDS_PER_DEVICE_DAY": "1200",
+    "POLISH_REQUESTS_PER_DAY": "200",
+    "POLISH_REQUESTS_PER_DEVICE_DAY": "100",
+    "MAX_CONCURRENT_STREAMS": "8"
+  }
+}

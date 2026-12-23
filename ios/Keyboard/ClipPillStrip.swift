@@ -187,7 +187,8 @@ enum KeyboardPillStyle {
         (capsule as? KeyboardPillCapsule)?.applySkin(highlighted: highlighted)
     }
     static func frame(in bounds: CGRect) -> CGRect {
-        CGRect(x: 0, y: ((bounds.height - height) / 2).rounded(), width: bounds.width, height: height)
+        // Lift only the visible capsule, keeping the full row available for taps.
+        CGRect(x: 0, y: max(0, ((bounds.height - height) / 2).rounded() - 2), width: bounds.width, height: height)
     }
     static func textFrame(in bounds: CGRect, leading: CGFloat = leadingPadding) -> CGRect {
         let line = ceil(font.lineHeight)

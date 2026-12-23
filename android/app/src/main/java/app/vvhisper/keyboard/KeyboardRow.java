@@ -57,6 +57,20 @@ final class KeyboardRow extends LinearLayout {
             remaining -= slot;
             weight -= lp.weight;
         }
+        // Keep the weighted layout for every other key. On split keyboards
+        // the left Space alone absorbs the change, preserving the center gap.
+        if (getChildAt(0) instanceof Keycap palette && palette.circularPalette) {
+            LayoutParams mode = (LayoutParams) palette.getLayoutParams();
+            int diameter = Math.max(0, MeasureSpec.getSize(heightSpec) - mode.topMargin - mode.bottomMargin);
+            for (int i = 1; i < count; i++) {
+                if (getChildAt(i) instanceof Keycap key && key.absorbsPaletteWidth) {
+                    LayoutParams space = (LayoutParams) key.getLayoutParams();
+                    space.width += mode.width - diameter;
+                    mode.width = diameter;
+                    break;
+                }
+            }
+        }
         super.onMeasure(widthSpec, heightSpec);
     }
 }

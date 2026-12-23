@@ -94,7 +94,7 @@ final class KeyboardSwitcherButton: UIButton {
         layer.borderColor = skin.color(\.border, traits: traitCollection, fallback: .clear).cgColor
         backgroundColor = skin.id == "native" ? KeyboardMetrics.keyFill : KeyboardMetrics.keyFill.resolvedColor(with: traitCollection)
         tintColor = KeyboardSkinPaint.text.resolvedColor(with: traitCollection)
-        skinGloss.configure(skin: skin, traits: traitCollection, role: \.function, bounds: bounds, radius: layer.cornerRadius, suppressed: dictating && skin.palette(traitCollection)?.finish?.retainWhileRecording != true)
+        skinGloss.configure(skin: skin, traits: traitCollection, role: dictating ? \.key : \.function, bounds: bounds, radius: layer.cornerRadius, suppressed: dictating && skin.palette(traitCollection)?.finish?.retainWhileRecording != true)
         quietFeedback.setNeedsLayout()
     }
     weak var touchSurface: KeyboardTouchSurface?
@@ -103,7 +103,7 @@ final class KeyboardSwitcherButton: UIButton {
     func setDictating(_ active: Bool, animated: Bool = true) {
         quietFeedback.setRecording(active, dimBase: true, mini: false)
         if !active { quietFeedback.reset(animated: animated) }
-        guard dictating != active else { return }; dictating = active
+        guard dictating != active else { return }; dictating = active; applySkin()
         let update = { self.subviews.compactMap { $0 as? UIImageView }.forEach { $0.alpha = active ? 0 : 1 } }
         if animated, window != nil, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: update)

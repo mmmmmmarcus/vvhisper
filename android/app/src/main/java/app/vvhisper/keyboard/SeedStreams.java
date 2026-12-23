@@ -61,21 +61,26 @@ final class SeedStreams {
     }
     SeedStreams(WebSocket.Factory client, String key, Dictation.Listener listener, String context) {
         this.listener = listener;
-        Request request =
-                new Request.Builder()
-                        .url("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async")
-                        .header("X-Api-Key", key)
-                        .header("X-Api-Resource-Id", "volc.bigasr.sauc.duration")
-                        .header("X-Api-Connect-Id", UUID.randomUUID().toString())
-                        .build();
-        live = client.newWebSocket(request, receiver(false));
-        polish =
-                client.newWebSocket(
-                        request.newBuilder()
-                                .header("X-Api-Connect-Id", UUID.randomUUID().toString())
-                                .url("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream")
-                                .build(),
-                        receiver(true));
+        if (VoiceService.enabled) {
+            live = client.newWebSocket(new Request.Builder().url(VoiceService.origin + "/v1/asr/live").build(), receiver(false));
+            polish = client.newWebSocket(new Request.Builder().url(VoiceService.origin + "/v1/asr/refined").build(), receiver(true));
+        } else {
+            Request request =
+                    new Request.Builder()
+                            .url("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async")
+                            .header("X-Api-Key", key)
+                            .header("X-Api-Resource-Id", "volc.bigasr.sauc.duration")
+                            .header("X-Api-Connect-Id", UUID.randomUUID().toString())
+                            .build();
+            live = client.newWebSocket(request, receiver(false));
+            polish =
+                    client.newWebSocket(
+                            request.newBuilder()
+                                    .header("X-Api-Connect-Id", UUID.randomUUID().toString())
+                                    .url("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream")
+                                    .build(),
+                            receiver(true));
+        }
         String hello =
                 "{\"user\":{\"uid\":\"vvhisper\"},\"audio\":{\"format\":\"pcm\",\"codec\":\"raw\",\"rate\":16000,\"bits\":16,\"channel\":1},\"request\":{\"model_name\":\"bigmodel\",\"enable_ddc\":true,\"enable_itn\":true,\"enable_punc\":true,\"result_type\":\"full\"}}";
         if (context != null) {

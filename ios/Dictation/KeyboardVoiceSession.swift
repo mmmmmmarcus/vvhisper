@@ -22,10 +22,14 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             if ServiceSession.baseURL != nil {
                 return Self(seedKey: "", appID: "", arkKey: "", polish: .load(), output: .load(), publicService: true)
             }
+            #if DEBUG
             guard let seed = SeedKeychain.read(), !seed.isEmpty else {
                 return Self(seedKey: "", polish: .load(), output: .load(), publicService: true)
             }
             return Self(seedKey: seed, arkKey: ArkPolishKeychain.read(), polish: .load(), output: .load())
+            #else
+            return nil
+            #endif
         }
     }
     /// "Text first, better later" (2026-11-25): short fixed budgets after release.
@@ -55,6 +59,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private var settings: Configuration?
     private(set) var activeID: UUID?
     private var handledID: UUID?
+    private var translating = false
     private var finishing = false
     private var polishing = false
     private var receivedAudio = false
@@ -106,7 +111,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
              if ServiceSession.baseURL != nil { return BrokerSpeechStream(onEvent: $0) }
              return SeedStreamingSession(onEvent: $0)
          },
-         cloudAvailable: @escaping () -> Bool = { ServiceSession.baseURL != nil },
+         cloudAvailable: @escaping () -> Bool = { ServiceSession.isEnrolled },
          polishLoad: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await DictationPolisher.session.data(for: $0) },
          recents: DictationRecentStore = .init(fileURL: nil), timings: DictationTimingStore = .init(fileURL: nil),
          clock: @escaping () -> Date = { Date() }) {
@@ -116,7 +121,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         capture.onAudio = { [weak self] id, data, rms in self?.audio(id: id, data: data, rms: rms) }
         capture.onFailure = { [weak self] id, message in self?.fail(id: id, message: message) }
     }
-    func command(_ command: VoiceCommand, at time: Date? = nil) {
+    func command(_ command: VoiceCommand, translate: Bool = false, at time: Date? = nil) {
         let now = time ?? clock()
         switch command.phase {
         case .recording:
@@ -127,7 +132,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             }
             guard !settings.publicService || cloudAvailable() else {
                 pendingReply = VoiceReply(id: command.id, text: "", isFinal: true,
-                                          error: "Configure Cloud Recognition in vvhisper API Keys."); return
+                                          error: "Open vvhisper to activate voice input."); return
             }
             self.settings = settings; activeID = command.id; startedAt = now
             timing = DictationTiming(date: now)
@@ -139,6 +144,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             capture.start(id: command.id)
         case .finish:
             guard activeID == command.id, !finishing else { return }
+            translating = translate
             capture.stop(); level = nil; finishing = true
             releasedAt = now
             timing?.captureStopped = Self.seconds(clock(), since: now)
@@ -164,7 +170,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             // Commit the unpolished text now; the cancelled request can never replace it.
             polisher.cancel()
             timing?.polish = .timedOut; timing?.polishDuration = polishStartedAt.map { Self.seconds(now, since: $0) }
-            finishReply(text: settings?.output.finalize(polishSource) ?? polishSource)
+            finishReply(text: settings?.output.finalize(polishSource) ?? polishSource, notice: translating ? "Translation timed out. Kept the transcript." : nil)
         } else { resolve(at: now) }
     }
     // The remote editor may acknowledge a write on a later run-loop turn.
@@ -201,7 +207,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private func restartLiveIfNeeded(id: UUID) {
         guard stream == nil, refinement != nil, !liveRestarted,
               failure?.retryable == true, !audioOverflow, !audioBuffer.isEmpty,
-              let settings, let key = configuration()?.seedKey, !key.isEmpty else { return }
+              let settings, let key = configuration()?.seedKey, settings.publicService || !key.isEmpty else { return }
         liveRestarted = true
         let fresh = makeLiveStream(id: id)
         stream = fresh; liveFinal = nil
@@ -284,7 +290,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private func recover(at now: Date) {
         let kind = failure ?? .timeout
         guard let id = activeID, !retried, kind.retryable, !audioOverflow, !audioBuffer.isEmpty, let settings,
-              let key = configuration()?.seedKey, !key.isEmpty else { giveUp(kind); return }
+              let key = configuration()?.seedKey, settings.publicService || !key.isEmpty else { giveUp(kind); return }
         retried = true; timing?.retried = true; timing?.error = failure
         stream?.cancel(); refinement?.cancel(); stream = nil; refinement = nil
         let fresh = makeStream { [weak self] event in Task { @MainActor in self?.event(event, id: id, source: .retry) } }
@@ -320,7 +326,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { finishReply(text: "", empty: true); return }
         polishing = true; polishSource = clean
-        do {
+        if !translating {
             let skip: DictationTiming.Polish? = !settings.polish.enabled ? .disabled
                 : (settings.polish.dictionary.isEmpty && DictationShortText.skipsPolishing(clean)) ? .skippedShort : nil
             if let skip { timing?.polish = skip; finishReply(text: settings.output.finalize(clean)); return }
@@ -344,17 +350,17 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     /// At most one speculative request, only after release and on a live final.
     /// The result stays private until recognition selects exactly the same source.
     private func speculate(at now: Date) {
-        guard finishing, !polishing, !speculativeAttempted, refinedFinal == nil,
+        guard finishing, !translating, !polishing, !speculativeAttempted, refinedFinal == nil,
               let id = activeID, let settings, let final = liveFinal else { return }
         let clean = final.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, settings.polish.enabled && (!settings.polish.dictionary.isEmpty || !DictationShortText.skipsPolishing(clean)),
-              let key = settings.arkKey, !key.isEmpty else { return }
+              settings.publicService || settings.arkKey?.isEmpty == false else { return }
         speculativeAttempted = true; speculativeSource = clean; speculativeStartedAt = now
         timing?.speculation = "started"
         startPolish(clean, id: id, settings: settings)
     }
     private func startPolish(_ text: String, id: UUID, settings: Configuration) {
-        polisher.start(text: text, settings: settings.polish, key: settings.arkKey, publicService: settings.publicService, load: polishLoad) { [weak self] result in
+        polisher.start(text: text, settings: settings.polish, key: settings.arkKey, publicService: settings.publicService, translate: translating, load: polishLoad) { [weak self] result in
             guard let self, self.activeID == id, self.finishing else { return }
             if self.polishing { self.acceptPolish(result) }
             else { self.speculativeResult = result; self.speculativeCompletedAt = self.clock() }
@@ -369,7 +375,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         if let polishStartedAt { timing?.polishDuration = Self.seconds(completed, since: polishStartedAt) }
         timing?.polish = result.failure != nil ? .failed : .polished
         if let failure = result.failure, timing?.error == nil { timing?.error = failure }
-        finishReply(text: settings.output.finalize(result.text), notice: result.notice)
+        finishReply(text: translating && result.failure == nil ? result.text : settings.output.finalize(result.text), notice: result.notice)
     }
     private func finishReply(text: String, notice: String? = nil, empty: Bool = false) {
         guard let id = activeID else { return }
@@ -406,7 +412,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         // Invalidate before stopping; synchronous stop callbacks cannot resurrect this hold.
         activeID = nil; capture.stop(); stream?.cancel(); refinement?.cancel(); retry?.cancel(); polisher.cancel()
         stream = nil; refinement = nil; retry = nil; settings = nil; pendingReply = nil; level = nil
-        finishing = false; polishing = false; receivedAudio = false; retried = false
+        translating = false; finishing = false; polishing = false; receivedAudio = false; retried = false
         liveRestarted = false; liveGeneration = UUID()
         latest = ""; latestRefined = ""; latestRetry = ""; liveFinal = nil; refinedFinal = nil; failure = nil
         audioBuffer = Data(); audioOverflow = false; timing = nil

@@ -28,6 +28,11 @@ import CoreText
             XCTAssertTrue(keyboard.view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(rect),
                           "\(key.accessibilityIdentifier ?? "key") \(rect) outside granted \(keyboard.view.bounds)", file: file, line: line)
             XCTAssertGreaterThan(rect.height, 30, file: file, line: line)
+            if let cap = key as? KeyControl, cap.isCircularPalette {
+                XCTAssertEqual(rect.width, rect.height, accuracy: 0.5, file: file, line: line)
+                XCTAssertEqual(cap.layer.cornerCurve, .circular, file: file, line: line)
+                XCTAssertEqual(cap.layer.cornerRadius, min(rect.width, rect.height) / 2, accuracy: 0.01, file: file, line: line)
+            }
             if ["keyboard.key.space", "keyboard.key.return", "keyboard.key.123", "keyboard.key.language", "keyboard.key.globe"].contains(key.accessibilityIdentifier ?? "") {
                 let hit = keyboard.view.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil)
                 XCTAssertTrue(hit === key || hit?.isDescendant(of: key) == true,
@@ -481,12 +486,22 @@ import CoreText
                     XCTAssertEqual(rects.first!.minY, 47)
                     XCTAssertEqual(rects.last!.maxY, height, accuracy: pixel)
                     print("Portrait safe width=\(width) requestedSafe=\(safe) rootSafe=\(keyboard.view.safeAreaInsets.bottom) windowSafe=\(window.safeAreaInsets.bottom) rows=\(rects)")
-                    // Height-only change must restore all historical values and
-                    // leave every horizontal dimension alone.
+                    // Only the circular palette and Space exchange width.
+                    // Language and Emoji move together without resizing.
                     layout(keyboard, host: host, width: width, height: natural.contentHeight, landscape: false)
                     assertHistoricalSpacing(keyboard)
-                    for (a, b) in zip(keys(keyboard).map({ frame($0, keyboard) }), actual) {
-                        XCTAssertEqual(a.minX, b.minX); XCTAssertEqual(a.width, b.width)
+                    let restored = keys(keyboard)
+                    let paletteIndex = try XCTUnwrap(restored.firstIndex { ($0 as? KeyControl)?.isCircularPalette == true })
+                    let palette = frame(restored[paletteIndex], keyboard)
+                    XCTAssertEqual(palette.width, palette.height, accuracy: pixel + 0.001)
+                    let change = palette.width - actual[paletteIndex].width
+                    for (key, before) in zip(restored, actual) {
+                        let after = frame(key, keyboard)
+                        let id = key.accessibilityIdentifier ?? ""
+                        let moves = ["keyboard.key.language", "keyboard.key.globe", "keyboard.key.space"].contains(id)
+                        let growth = key === restored[paletteIndex] ? change : id == "keyboard.key.space" ? -change : 0
+                        XCTAssertEqual(after.minX, before.minX + (moves ? change : 0), accuracy: pixel + 0.001)
+                        XCTAssertEqual(after.width, before.width + growth, accuracy: pixel + 0.001)
                     }
                     keyboard.setMiniMode(true, animated: false)
                     let mini = KeyboardMetrics(width: width, mini: true)

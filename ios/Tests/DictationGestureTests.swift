@@ -62,6 +62,11 @@ final class DictationGestureTests: XCTestCase {
             XCTAssertEqual(proxy.editor.text, visible! + "b")
         }
     }
+    private func slideUp(_ source: KeyControl, _ keyboard: KeyboardViewController, _ fraction: CGFloat) {
+        let point = CGPoint(x: keyboard.view.bounds.width * fraction, y: 20)
+        XCTAssertTrue(source.movePress(to: source.convert(point, from: keyboard.view), at: 0.6))
+    }
+
     private func slide(_ source: KeyControl, into target: KeyControl) {
         let point = source.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), from: target)
         XCTAssertTrue(source.movePress(to: point, at: 0.5))
@@ -144,7 +149,7 @@ final class DictationGestureTests: XCTestCase {
         }
     }
 
-    func testGapOriginRetainsDeleteAndReturnSlideActions() throws {
+    func testGapOriginUsesHeaderActions() throws {
         for target in ["delete", "return"] {
             try withKeyboard { keyboard, proxy in
                 let enter = try key("return", in: keyboard)
@@ -153,7 +158,7 @@ final class DictationGestureTests: XCTestCase {
                 source.press(at: 0, point: source.convert(point, from: keyboard.view)); source.advancePress(to: 0.4)
                 let id = try XCTUnwrap(keyboard.testingVoiceCommands.last?.id)
                 preview(id, keyboard: keyboard)
-                slide(source, into: try key(target, in: keyboard))
+                slideUp(source, keyboard, target == "delete" ? 0.9 : 0.5)
                 source.releasePress()
                 keyboard.receiveVoiceReply(reply(id, "Polished.", step: 3, final: true))
                 XCTAssertEqual(proxy.editor.text, target == "delete" ? "keep " : "keep Polished.\n")
@@ -197,31 +202,52 @@ final class DictationGestureTests: XCTestCase {
         }
     }
 
-    func testDeleteTargetTurnsRedCancelsOnlyDictationAndConsumesRelease() throws {
-        try withKeyboard { keyboard, proxy in
-            proxy.editor.text = "keep old safe"; proxy.editor.selectedRange = NSRange(location: 5, length: 3)
-            let (source, id) = try start(keyboard)
-            preview(id, keyboard: keyboard)
-            XCTAssertEqual(proxy.editor.text, "keep spoken text safe")
-            let delete = try key("delete", in: keyboard)
-            slide(source, into: delete)
-            XCTAssertEqual(delete.dictationFeedback, .cancel)
-            XCTAssertEqual(delete.backgroundColor, .systemRed)
-            XCTAssertEqual(delete.icon.tintColor, .white)
-            XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording, .cancel])
-            XCTAssertEqual(proxy.editor.text, "keep old safe")
-            XCTAssertEqual(proxy.backspaces, 0)
-            keyboard.receiveVoiceReply(reply(id, "late polish", step: 3, final: true))
-            slide(source, into: try key("return", in: keyboard))
-            source.advancePress(to: 3); source.releasePress(); source.releasePress()
-            XCTAssertNil(delete.dictationFeedback)
-            XCTAssertEqual(delete.backgroundColor, KeyboardMetrics.keyFill)
-            XCTAssertEqual(proxy.editor.text, "keep old safe")
-            XCTAssertEqual(keyboard.testingVoiceCommands.count, 2)
+    func testRightCancelsOnlyOnReleaseAndRestoresSelection() throws {
+        for fraction: CGFloat in [0.75, 0.9] {
+            try withKeyboard { keyboard, proxy in
+                proxy.editor.text = "keep old safe"; proxy.editor.selectedRange = NSRange(location: 5, length: 3)
+                let (source, id) = try start(keyboard)
+                preview(id, keyboard: keyboard)
+                slideUp(source, keyboard, 0.5)
+                slideUp(source, keyboard, fraction)
+                XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording])
+                source.releasePress(); source.releasePress()
+                XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording, .cancel])
+                keyboard.receiveVoiceReply(reply(id, "late polish", step: 3, final: true))
+                XCTAssertEqual(proxy.editor.text, "keep old safe")
+                XCTAssertEqual(proxy.backspaces, 0)
+            }
         }
     }
 
-    func testReturnTargetPolishesThenSubmitsOnceAcrossEveryLayout() throws {
+    func testZoneEntryFeedbackAndTranslateWithoutSending() throws {
+        try withKeyboard { keyboard, proxy in
+            let (source, id) = try start(keyboard)
+            preview(id, keyboard: keyboard)
+            let before = keyboard.testingTapFeedbackCount
+            let strip = try XCTUnwrap(descendants(keyboard.view).first {
+                $0.accessibilityIdentifier == "keyboard.voice-zones"
+            } as? UIStackView)
+            strip.layoutIfNeeded()
+            XCTAssertEqual(strip.arrangedSubviews.count, 3)
+            for x: CGFloat in [0.12, 0.2, 0.5, 0.55, 0.9, 0.1] {
+                slideUp(source, keyboard, x)
+                for (index, zone) in strip.arrangedSubviews.enumerated() {
+                    let icon = try XCTUnwrap(zone.subviews.first as? UIImageView)
+                    XCTAssertNotNil(icon.image)
+                    XCTAssertEqual(zone.bounds.width, strip.bounds.width / 3, accuracy: 1)
+                    XCTAssertEqual(icon.transform.a, index == Int(x * 3) ? 1.29 : 1, accuracy: 0.001)
+                }
+            }
+            XCTAssertEqual(keyboard.testingTapFeedbackCount, before + 4)
+            source.releasePress()
+            XCTAssertTrue(keyboard.testingTranslation)
+            keyboard.receiveVoiceReply(reply(id, "译文", step: 3, final: true))
+            XCTAssertEqual(proxy.editor.text, "keep 译文")
+        }
+    }
+
+    func testCenterPolishesThenSubmitsOnceAcrossEveryLayout() throws {
         for (width, landscape): (CGFloat, Bool) in [(375, false), (466, false), (655, false), (529, true), (802, true)] {
             try withKeyboard(width: width, landscape: landscape) { keyboard, proxy in
                 let (source, id) = try start(keyboard)
@@ -231,11 +257,12 @@ final class DictationGestureTests: XCTestCase {
                 XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
                 let enter = try key("return", in: keyboard)
                 slide(source, into: enter)
-                XCTAssertEqual(enter.dictationFeedback, .send)
-                XCTAssertEqual(enter.backgroundColor, .systemBlue)
-                XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording, .finish])
+                slideUp(source, keyboard, 0.1)
+                slideUp(source, keyboard, 0.5)
+                XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording])
                 XCTAssertEqual(proxy.editor.text, "keep spoken text")
                 source.releasePress()
+                XCTAssertEqual(keyboard.testingVoiceCommands.map(\.phase), [.recording, .finish])
                 XCTAssertNil(enter.dictationFeedback)
                 keyboard.receiveVoiceReply(reply(id, "late partial", step: 3))
                 XCTAssertEqual(proxy.editor.text, "keep spoken text")
@@ -307,6 +334,7 @@ final class DictationGestureTests: XCTestCase {
                 preview(id, keyboard: keyboard)
                 let language = try key("language", in: keyboard)
                 slide(source, into: language)
+                slideUp(source, keyboard, 0.5)
                 if destination == "gap" {
                     let point = source.convert(CGPoint(x: language.bounds.midX, y: -2), from: language)
                     XCTAssertTrue(source.movePress(to: point, at: 0.6))
@@ -315,11 +343,11 @@ final class DictationGestureTests: XCTestCase {
                 else { slide(source, into: try key(destination, in: keyboard)) }
                 source.releasePress()
                 XCTAssertNil(language.dictationFeedback)
-                let cancelled = ["delete", "changedField", "cancel"].contains(destination)
+                let cancelled = ["changedField", "cancel"].contains(destination)
                 XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, cancelled ? .cancel : .finish)
                 let before = proxy.editor.text
                 keyboard.receiveVoiceReply(reply(id, "Final.", step: 3, final: true))
-                XCTAssertEqual(proxy.editor.text, cancelled ? before : "keep Final." + (destination == "return" ? "\n" : ""))
+                XCTAssertEqual(proxy.editor.text, cancelled ? before : "keep Final.")
             }
         }
     }
@@ -360,7 +388,7 @@ final class DictationGestureTests: XCTestCase {
             try withKeyboard { keyboard, proxy in
                 let (source, id) = try start(keyboard)
                 preview(id, keyboard: keyboard)
-                slide(source, into: try key("return", in: keyboard)); source.releasePress()
+                slideUp(source, keyboard, 0.5); source.releasePress()
                 switch change {
                 case 0: _ = try key("b", in: keyboard).accessibilityActivate()
                 case 1: proxy.documentIdentifier = UUID()
@@ -380,7 +408,7 @@ final class DictationGestureTests: XCTestCase {
                 let (source, id) = try start(keyboard)
                 preview(id, keyboard: keyboard)
                 let enter = try key("return", in: keyboard)
-                slide(source, into: enter)
+                slideUp(source, keyboard, 0.5)
                 if change > 0 {
                     if change == 2 { source.releasePress() }
                     keyboard.view.frame.size.width = 655; keyboard.viewDidLayoutSubviews()

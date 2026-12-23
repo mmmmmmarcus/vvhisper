@@ -44,10 +44,10 @@ After installing the app, follow the steps for your device.
 
 ## Build from source
 
-The build scripts bundle provider credentials. Set `VVHISPER_PRIVATE_CREDENTIALS`
-to the path of a private JSON file with `seed` and `ark` keys, or use the
-configured macOS Keychain. Keep credentials, personal profiles and builds
-containing your keys private.
+Mobile builds exclude provider credentials. Configure the [voice service](server/README.md)
+and export `VV_SERVICE_URL` with its HTTPS origin before building for distribution.
+Keep user profiles private. Direct access with your own imported keys is available
+only in local debug builds without a service URL.
 
 Run the command for your platform from the repository root.
 

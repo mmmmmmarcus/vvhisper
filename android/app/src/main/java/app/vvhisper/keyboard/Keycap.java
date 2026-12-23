@@ -12,12 +12,14 @@ import android.widget.TextView;
 @android.annotation.SuppressLint("AppCompatCustomView")
 final class Keycap extends TextView {
     Runnable rollover;
+    boolean circularPalette;
+    boolean absorbsPaletteWidth;
     private final Paint legendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable icon;
     private final int iconWidth, iconHeight;
     private final String legend;
     private final float density;
-    private final boolean hidesText;
+    int recordingFill;
     private boolean listening;
     private KeyboardSkin skin = KeyboardSkin.NATIVE;
     private boolean skinNight;
@@ -30,8 +32,13 @@ final class Keycap extends TextView {
     }
     private float faceRadius;
     void setFaceRadius(float radius) { faceRadius=radius; invalidate(); }
-    private int dictationTargetColor;
-    void setDictationTarget(int color) { dictationTargetColor=color; invalidate(); }
+    @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+        super.onSizeChanged(w, h, oldWidth, oldHeight);
+        if (circularPalette) {
+            setFaceRadius(Math.min(w, h) / 2f);
+            if (skinFace != null) skinFace.setCornerRadius(faceRadius);
+        }
+    }
     private float amplitude;
     private float legendAlpha = 1;
     private android.animation.ValueAnimator legendAnimation, levelAnimation;
@@ -39,7 +46,8 @@ final class Keycap extends TextView {
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
     void setVoice(boolean active, float level) {
         if (listening != active) {
-            if (skinFace != null) skin.paint(skinFace, skinNight, skinRole, skinFallback, !active || skinRole.equals("action"));
+            if (skinFace != null) skin.paint(skinFace, skinNight, active ? "key" : skinRole,
+                    active ? recordingFill : skinFallback, !active);
             if (legendAnimation != null) legendAnimation.cancel();
             float end = active ? 0 : 1;
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -101,8 +109,6 @@ final class Keycap extends TextView {
 
     Keycap(Context context, String label, int iconId, String legend, int ink, int sp, boolean hidesText) {
         super(context);
-        this.hidesText = iconId != R.drawable.backspace && iconId != R.drawable.enter_key
-                && iconId != R.drawable.send_key;
         density = getResources().getDisplayMetrics().density;
         faceRadius=7*density;
         this.legend = legend;
@@ -139,22 +145,18 @@ final class Keycap extends TextView {
             light.setColor(android.graphics.Color.WHITE); light.setAlpha(Math.round(amplitude * (dark ? 82 : 220)));
             c.drawRoundRect(0, 0, getWidth(), getHeight(), faceRadius, faceRadius, light);
         }
-        if (dictationTargetColor != 0) {
-            light.setColor(dictationTargetColor); light.setAlpha(255);
-            c.drawRoundRect(0,0,getWidth(),getHeight(),faceRadius,faceRadius,light);
-        }
-        if(languageLegend) drawLanguage(c);
+        if (languageLegend && !listening) drawLanguage(c);
         int textPosition = c.save();
         c.translate(0, -Math.round(density / 3));
-        int textLayer = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), hidesText ? Math.round(255 * legendAlpha) : 255);
+        int textLayer = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * legendAlpha));
         super.onDraw(c);
         c.restoreToCount(textLayer);
         c.restoreToCount(textPosition);
         int save = c.save();
         c.translate(getScrollX(), getScrollY());
         if (icon != null) {
-            icon.setTint(dictationTargetColor == 0 ? getCurrentTextColor() : android.graphics.Color.WHITE);
-            icon.setAlpha(hidesText ? Math.round(255 * legendAlpha) : 255);
+            icon.setTint(getCurrentTextColor());
+            icon.setAlpha(Math.round(255 * legendAlpha));
             int x = getWidth() / 2, y = getHeight() / 2;
             int left = x - iconWidth / 2, top = y - iconHeight / 2;
             icon.setBounds(left, top, left + iconWidth, top + iconHeight);

@@ -180,13 +180,26 @@ final class KeyboardSkinTests: XCTestCase {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try image.pngData()?.write(to: folder.appendingPathComponent("\(attachment.name!).png"))
                 if width == 390 {
-                    keyboard.setRecordingAppearance(true, voiceVisible: true)
+                    keyboard.testingVoiceAvailable = true
+                    proxy.returnKeyType = .send
+                    XCTAssertTrue(cap.press(at: 0, point: CGPoint(x: cap.bounds.midX, y: cap.bounds.midY)))
+                    cap.advancePress(to: 0.4)
+                    let hold = try XCTUnwrap(keyboard.testingVoiceCommands.last?.id)
+                    XCTAssertTrue(try XCTUnwrap(descendants(keyboard.view).first { $0 is CandidatePanel }).isHidden)
+                    let now = Date().addingTimeInterval(0.5)
+                    keyboard.receiveVoiceLevel(VoiceLevel(id: hold, value: 0.9, updatedAt: now), at: now)
                     keyboard.view.layoutIfNeeded()
                     for key in controls.compactMap({ $0 as? KeyControl }) where !key.isPrimaryAction { XCTAssertEqual(key.skinGloss.isHidden, KeyboardSkinPaint.selected.palette(key.traitCollection)?.finish?.retainWhileRecording != true) }
-                    let recording = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+                    let zones = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.voice-zones" })
+                    XCTAssertEqual(zones.traitCollection.userInterfaceStyle, .light)
+                    XCTAssertFalse(zones.isHidden)
+                    // Capture the target state of the fade without advancing the
+                    // host's preference poll, which would replace the fixture skin.
+                    let recording = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { ctx in window.layer.render(in: ctx.cgContext) }
                     let evidence = XCTAttachment(image: recording); evidence.name = "aqua-recording-\(style == .dark ? "dark" : "light")"; evidence.lifetime = .keepAlways; add(evidence)
                     try recording.pngData()?.write(to: folder.appendingPathComponent("\(evidence.name!).png"))
-                    keyboard.setRecordingAppearance(false, voiceVisible: false)
+                    cap.cancelPress()
+                    proxy.returnKeyType = .default
                     func capture(_ state: String) throws {
                         keyboard.view.layoutIfNeeded()
                         let rendered = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
@@ -201,7 +214,11 @@ final class KeyboardSkinTests: XCTestCase {
                     try capture("clipboard")
                     clips.isHidden = true; candidates.isHidden = candidatesHidden
                     let numbers = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "123" })
+                    let shift = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "shift" })
                     XCTAssertTrue(numbers.accessibilityActivate()); keyboard.view.layoutIfNeeded()
+                    let more = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "#+=" })
+                    XCTAssertEqual(more.layer.cornerRadius, shift.layer.cornerRadius)
+                    XCTAssertEqual(more.bounds.size, shift.bounds.size)
                     try capture("symbols")
                     let letters = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == "ABC" })
                     XCTAssertTrue(letters.accessibilityActivate()); keyboard.view.layoutIfNeeded()

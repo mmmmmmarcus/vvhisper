@@ -7,7 +7,7 @@ settings:
     Debug:
       GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "DEBUG=1"]
   base:
-    VV_SERVICE_URL: ""
+    VV_SERVICE_URL: "${VV_VOICE_ORIGIN}"
     VV_ATTEST_ENVIRONMENT: production
     SWIFT_VERSION: '5.0'
     SWIFT_STRICT_CONCURRENCY: complete
@@ -18,11 +18,21 @@ settings:
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '27'
+    CURRENT_PROJECT_VERSION: '30'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Typing/RimeModule'
 targets:
   vvhisperIOS:
     type: application
+    preBuildScripts:
+      - name: Require HTTPS voice service for distribution
+        script: |
+          if [ "$ACTION" = install ]; then
+            case "$VV_SERVICE_URL" in
+              https://?*) ;;
+              *) echo "error: Missing HTTPS voice service for distribution"; exit 1 ;;
+            esac
+          fi
+        basedOnDependencyAnalysis: false
     platform: iOS
     sources:
       - App
@@ -33,9 +43,6 @@ targets:
       - ASR
       - Dictation
       - ../shared/SharedConfiguration
-      - path: ../shared/Resources/PrivateCredentials
-        type: folder
-        buildPhase: resources
       - path: Typing
         excludes: [Resources]
       - path: build/resources/Rime
@@ -66,9 +73,6 @@ targets:
       - ASR
       - Dictation
       - ../shared/SharedConfiguration
-      - path: ../shared/Resources/PrivateCredentials
-        type: folder
-        buildPhase: resources
       - Shared
       - path: Typing
         excludes: [Resources]

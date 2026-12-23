@@ -38,6 +38,29 @@ private actor DeferredPolish {
     private func consume(_ session: KeyboardVoiceSession) -> VoiceReply? {
         guard let reply = session.reply else { return nil }; session.acknowledge(reply); return reply
     }
+    func testTranslationOfShortSpeechEvenWithPolishDisabled() async throws {
+        for (source, target) in [("你好", "Hello"), ("Hello", "你好")] {
+            let capture = TestCapture(); var streams: [TestStream] = []
+            let session = KeyboardVoiceSession(capture: capture,
+                configuration: { .init(seedKey: "synthetic", arkKey: "test", polish: .init(enabled: false)) },
+                makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream },
+                polishLoad: { request in
+                    let body = try XCTUnwrap(request.httpBody)
+                    XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("Translate the dictated"))
+                    let json = try JSONEncoder().encode(["text": target])
+                    let data = try JSONSerialization.data(withJSONObject: ["choices": [["finish_reason": "stop",
+                        "message": ["content": String(decoding: json, as: UTF8.self)]]]])
+                    return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+                })
+            let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
+            session.command(command(id, .finish), translate: true)
+            streams[1].event(.final(.init(text: source, definiteUtterances: 1)))
+            for _ in 0..<100 where session.reply?.isFinal != true { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(session.reply?.text, target)
+            XCTAssertEqual(session.reply?.isFinal, true)
+        }
+    }
+
     func testFinalReplyRemainsUntilRemoteEditorAcknowledgesIt() throws {
         let capture = TestCapture()
         let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") })

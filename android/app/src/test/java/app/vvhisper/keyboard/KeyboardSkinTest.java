@@ -11,6 +11,36 @@ import org.robolectric.RobolectricTestRunner;
 
 @RunWith(RobolectricTestRunner.class)
 public class KeyboardSkinTest {
+    @Test public void paletteIsCircularAndOnlySpaceGivesOrReceivesWidth() {
+        Context context = ApplicationProvider.getApplicationContext();
+        KeyboardRow row = new KeyboardRow(context);
+        for (String label : new String[]{"?123", "Language", "Space", "Return"}) {
+            Keycap cap = new Keycap(context, label, 0, "", Color.BLACK, 15, false);
+            cap.absorbsPaletteWidth = label.equals("Space");
+            var params = new android.widget.LinearLayout.LayoutParams(0, -1, cap.absorbsPaletteWidth ? 4 : 1);
+            params.setMargins(3, 6, 3, 6);
+            row.addView(cap, params);
+        }
+        Keycap mode = (Keycap) row.getChildAt(0);
+        var face = new android.graphics.drawable.GradientDrawable();
+        mode.setSkinFace(KeyboardSkin.find(context, "aqua"), false, "function", face, Color.WHITE);
+        mode.circularPalette = true;
+        for (int width : new int[]{280, 700, 350}) {
+            int height = width == 700 ? 48 : 59;
+            row.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(height, android.view.View.MeasureSpec.EXACTLY));
+            row.layout(0, 0, width, height);
+            assertEquals(height - 12, mode.getWidth());
+            assertEquals(mode.getWidth(), mode.getHeight());
+            mode.setVoice(true, .5f);
+            assertEquals(mode.getHeight()/2f, face.getCornerRadius(), 0);
+            mode.setVoice(false, 0);
+            assertEquals(width/7-6, row.getChildAt(1).getWidth());
+            assertEquals(width/7-6, row.getChildAt(3).getWidth());
+            assertEquals(width-3, row.getChildAt(3).getRight());
+        }
+    }
+
     private String fixture() {
         return """
           {"schemaVersion":1,"skins":[{"id":"native","name":"System"},

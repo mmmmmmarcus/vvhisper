@@ -118,14 +118,14 @@ final class QuietKeysModelTests: XCTestCase {
         let now = Date().addingTimeInterval(offset)
         keyboard.receiveVoiceLevel(VoiceLevel(id: id, value: value, updatedAt: now), at: now)
     }
-    func testEveryLayoutKeepsKeyBoundsAndFunctionalIconsWhileLevelsChange() async throws {
+    func testEveryLayoutKeepsKeyBoundsAndHidesAllLegendsWhileLevelsChange() async throws {
         for mini in [false, true] {
             for (width, landscape): (CGFloat, Bool) in [(375, false), (466, false), (655, false), (529, true), (802, true)] {
                 try await withKeyboard(width: width, landscape: landscape, mini: mini) { keyboard, _ in
                     let keys = descendants(keyboard.view).compactMap { $0 as? KeyControl }
                     let frames = keys.map(\.frame)
                     let (source, id) = try start(keyboard)
-                    XCTAssertTrue(keys.allSatisfy { $0.label.alpha == 0 })
+                    XCTAssertTrue(keys.allSatisfy { $0.label.alpha == 0 && $0.icon.alpha == 0 && $0.languageLegend?.isHidden != false })
                     level(0.8, id: id, keyboard: keyboard)
                     XCTAssertTrue(keys.contains { $0.quietFeedback.brightness > 0 })
                     XCTAssertEqual(frames, keys.map(\.frame))
@@ -139,7 +139,7 @@ final class QuietKeysModelTests: XCTestCase {
                         XCTAssertFalse(control.quietFeedback.isUserInteractionEnabled)
                     }
                     for name in [mini ? "expand" : "shift", "delete", "return"] {
-                        XCTAssertFalse(try key(name, keyboard).icon.isHidden)
+                        XCTAssertEqual(try key(name, keyboard).icon.alpha, 0)
                     }
                     source.releasePress()
                     XCTAssertTrue(keys.allSatisfy { $0.label.alpha == 1 && $0.quietFeedback.brightness == 0 })

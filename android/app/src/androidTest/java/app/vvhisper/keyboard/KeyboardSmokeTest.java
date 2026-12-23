@@ -784,7 +784,7 @@ public class KeyboardSmokeTest {
         catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
-    @Test public void dictationTargetsHighlightAndAllOtherLegendsFade() throws Exception {
+    @Test public void dictationHeaderTracksUntilReleaseAndAllLegendsFade() throws Exception {
         var info=automation.getServiceInfo();info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;automation.setServiceInfo(info);
         var prefs=runner.getTargetContext().getSharedPreferences("keyboard",0);
         boolean mini=prefs.getBoolean("mini",false),chinese=prefs.getBoolean("chinese",false);
@@ -792,9 +792,9 @@ public class KeyboardSmokeTest {
         SetupActivity activity=(SetupActivity)runner.startActivitySync(new Intent(runner.getTargetContext(),SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
         try {
             assertTrue(find("Keyboard Playground").performAction(AccessibilityNodeInfo.ACTION_CLICK));tap("Type here, or hold a letter to dictate");find("Space");SystemClock.sleep(600);
-            for(boolean cancel:new boolean[]{true,false}) {
+            for(int zone:new int[]{0,2,1}) {
                 SystemClock.sleep(400);
-                Rect source=screenBounds("Q"), target=screenBounds(cancel?"Delete":"Enter, ↵");
+                Rect source=screenBounds("Q"), target=new Rect();
                 long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,source);SystemClock.sleep(80);
                 final int[] calls={0};
                 runner.runOnMainSync(()-> {
@@ -804,27 +804,35 @@ public class KeyboardSmokeTest {
                     setField(service,"voiceReleased",false);
                     setField(service,"voice",new Dictation(){void stop(){calls[0]++;}void cancel(){calls[0]++;}});
                     invoke(service,"updateVoiceLevel",float.class,.6f);
+                    try {
+                        var refresh = KeyboardService.class.getDeclaredMethod("refreshStrip");
+                        refresh.setAccessible(true); refresh.invoke(service);
+                    } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+                    View strip = (View) field(service,"strip");
+                    int[] origin = new int[2]; strip.getLocationOnScreen(origin);
+                    int x = origin[0] + strip.getWidth() * (2*zone+1) / 6;
+                    target.set(x-1,origin[1],x+1,origin[1]+strip.getHeight());
                 });
                 SystemClock.sleep(180);
                 runner.runOnMainSync(()-> {
                     KeyboardService service=visibleKeyboard();View board=(View)field(service,"board");
                     for(String label:new String[]{"Q","Letters or symbols","Switch typing language","Shift","Emoji"}) {
                         Keycap cap=(Keycap)findView(board,label);assertNotNull(label,cap);
-                        assertTrue(label+" fades",(boolean)field(cap,"hidesText"));
                         assertEquals(label,0f,(float)field(cap,"legendAlpha"),.03f);
                     }
-                    for(String role:new String[]{"deleteKey","returnKey"})assertFalse((boolean)field(field(service,role),"hidesText"));
+                    for(String role:new String[]{"deleteKey","returnKey"}) assertEquals(0f,(float)field(field(service,role),"legendAlpha"),.03f);
                 });
                 touch(down,MotionEvent.ACTION_MOVE,target);SystemClock.sleep(80);
                 runner.runOnMainSync(()-> {
-                    Keycap action=(Keycap)field(visibleKeyboard(),cancel?"deleteKey":"returnKey");
-                    assertEquals("cancel="+cancel+" calls="+calls[0]+" gesture="+field(visibleKeyboard(),"activeGesture")+" selected="+field(visibleKeyboard(),"dictationTarget"),cancel?0xffc62828:0xff1976d2,(int)field(action,"dictationTargetColor"));
-                    assertEquals(1,calls[0]);
-                    if(!cancel) assertEquals("Return keeps its pill radius",28*action.getResources().getDisplayMetrics().density,(float)field(action,"faceRadius"),1f);
+                    assertEquals(zone,(int)field(visibleKeyboard(),"activeZone"));
+                    assertEquals(0,calls[0]);
                 });
                 touch(down,MotionEvent.ACTION_UP,target);SystemClock.sleep(80);
                 runner.runOnMainSync(()-> {
-                    assertNull(field(visibleKeyboard(),"dictationTarget"));
+                    assertEquals(-1,(int)field(visibleKeyboard(),"activeZone"));
+                    assertEquals(1,calls[0]);
+                    assertEquals(zone == 1,(boolean)field(visibleKeyboard(),"sendAfter"));
+                    assertEquals(zone == 0,(boolean)field(visibleKeyboard(),"translateAfter"));
                     invoke(visibleKeyboard(),"cancelVoice",boolean.class,true);
                 });
             }

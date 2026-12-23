@@ -253,7 +253,7 @@ import UIKit
                 }
                 for pill in strip.pills {
                     XCTAssertEqual(pill.frame.height, 44, accuracy: 0.01, "Full-height tap target")
-                    XCTAssertEqual(pill.capsule.frame.height, 32); XCTAssertEqual(pill.capsule.frame.midY, 22, accuracy: 0.01)
+                    XCTAssertEqual(pill.capsule.frame.height, 32); XCTAssertEqual(pill.capsule.frame.midY, 20, accuracy: 0.01)
                     XCTAssertEqual(pill.capsule.layer.cornerRadius, 16)
                     XCTAssertEqual(pill.capsule.layer.shadowOpacity, 0); XCTAssertEqual(pill.capsule.layer.borderWidth, 0)
                 }

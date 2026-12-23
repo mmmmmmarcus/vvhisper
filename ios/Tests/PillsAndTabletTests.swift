@@ -48,6 +48,9 @@ import UIKit
             keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: metrics.contentHeight)
             keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
             let keys = descendants(keyboard.view).compactMap { $0 as? KeyControl }
+            let palette = keys.filter { $0.isCircularPalette }
+            XCTAssertEqual(palette.count, 1)
+            XCTAssertEqual(palette.first?.bounds.width, palette.first?.bounds.height)
             XCTAssertTrue(metrics.tablet); XCTAssertFalse(metrics.split)
             for value in ["1", "0", "tab", "return", "space", "left", "right", "emoji", "language"] { XCTAssertTrue(keys.contains { $0.value == value }, value) }
             XCTAssertEqual(keys.filter { $0.value == "space" }.count, 1)

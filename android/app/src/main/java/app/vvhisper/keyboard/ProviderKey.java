@@ -58,15 +58,7 @@ enum ProviderKey {
         PortableConfiguration profile = PortableConfiguration.cached(context);
         String value = this == SEED ? profile.seed : profile.ark;
         if (value != null && !value.isEmpty()) return value;
-        try (java.io.InputStream input = context.getAssets().open("credentials.json")) {
-            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            return new org.json.JSONObject(bytes.toString("UTF-8")).optString(storeName, "");
-        } catch (java.io.FileNotFoundException ignored) {
-            return "";
-        }
+        return "";
     }
 
     String readLegacy(Context context) throws Exception {

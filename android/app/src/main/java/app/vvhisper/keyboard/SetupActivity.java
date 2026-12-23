@@ -44,6 +44,7 @@ public final class SetupActivity extends AppCompatActivity {
     public void onCreate(Bundle state) {
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(state);
+        if (VoiceService.enabled) VoiceService.initialize(this);
         configurationTransfer = new ConfigurationTransfer(this, state);
         ScrollView scroll = new ScrollView(this);
         form = new LinearLayout(this);
@@ -75,7 +76,8 @@ public final class SetupActivity extends AppCompatActivity {
                 navigationRow("Polishing", v -> showPage("Polishing"));
                 toggle("Sentence Punctuation", "sentencePunctuation", true);
                 navigationRow("Dictionary", v -> showPage("Dictionary"));
-                navigationRow("API Keys", v -> showPage("API Keys"));
+                if (VoiceService.enabled) navigationRow("Voice Access", v -> showPage("Voice Access"));
+                else navigationRow("API Keys", v -> showPage("API Keys"));
                 heading("On-screen Keyboard");
                 navigationRow("System Keyboard Settings", v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
                 navigationRow("Typing Settings", v -> showPage("Typing Settings"));
@@ -90,7 +92,7 @@ public final class SetupActivity extends AppCompatActivity {
             case "Polishing":
                 heading("Voice Input"); toggle("Polish dictation", "polish", true);
                 try {
-                    if (ProviderKey.ARK.read(this).isEmpty()) description("Enter a polishing key in API Keys, or choose a profile in Sync.");
+                    if (!VoiceService.enabled && ProviderKey.ARK.read(this).isEmpty()) description("Enter a polishing key in API Keys, or choose a profile in Sync.");
                 } catch (Exception e) { description("The local profile could not be read. Choose it again in Sync."); }
                 description("Model · Seed 2.0 Mini");
                 description("Correct grammar and phrasing while preserving your meaning and languages.");
@@ -111,6 +113,31 @@ public final class SetupActivity extends AppCompatActivity {
             case "Haptics": showHaptics(); break;
             case "Keyboard Skin": showSkins(); break;
             case "Dictionary": showDictionary(); break;
+            case "Voice Access":
+                heading("Voice Access");
+                if (VoiceService.enrolled()) {
+                    description("Paired. Daily access renews automatically.");
+                    break;
+                }
+                description("Enter the one-time pairing code from your server. It expires in ten minutes.");
+                TextInputEditText field = keyField("Pairing code", "");
+                button("Pair device", view -> {
+                    String code = field.getText().toString().trim();
+                    field.setText("");
+                    view.setEnabled(false);
+                    new Thread(() -> {
+                        try {
+                            VoiceService.pair(code);
+                            runOnUiThread(() -> { if (!isFinishing() && view.isAttachedToWindow()) showPage("Voice Access"); });
+                        } catch (Exception error) {
+                            runOnUiThread(() -> {
+                                view.setEnabled(true);
+                                Toast.makeText(this, "Pairing failed. Check the code and connection.", Toast.LENGTH_LONG).show();
+                            });
+                        }
+                    }, "voice-pair").start();
+                });
+                break;
             case "API Keys": showAPIKeys(); break;
             case "Keyboard Playground":
                 heading("Try keyboard");

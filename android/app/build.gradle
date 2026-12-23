@@ -37,13 +37,14 @@ tasks.register('prepareRimeAssets', Exec) {
     commandLine 'python3', '../scripts/prepare-rime-assets.py', rimeAssets.get().asFile
 }
 
-def bundledCredentials = layout.buildDirectory.dir('generated/credentials')
-tasks.register('prepareCredentials', Exec) {
-    outputs.upToDateWhen { false }
-    commandLine 'python3', '../../shared/scripts/prepare-private-credentials.py', '--output', bundledCredentials.get().file('credentials.json').asFile
+def voiceOrigin = System.getenv('VV_SERVICE_URL') ?: ''
+if (voiceOrigin && !(voiceOrigin ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?/)) throw new GradleException('Invalid VV_SERVICE_URL')
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst { if (!voiceOrigin) throw new GradleException('Release requires VV_SERVICE_URL') }
 }
 
 android {
+    buildFeatures { buildConfig true }
     testOptions { unitTests.includeAndroidResources = true }
     namespace 'app.vvhisper.keyboard'
     compileSdk 35
@@ -54,6 +55,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     defaultConfig {
+        buildConfigField "String", "VOICE_ORIGIN", groovy.json.JsonOutput.toJson(voiceOrigin)
         applicationId 'app.vvhisper.keyboard'
         minSdk 29
         ndk { abiFilters 'arm64-v8a' }
@@ -63,12 +65,11 @@ android {
         versionCode 10
         versionName '0.1.8'
     }
-    sourceSets.main.assets.srcDir(bundledCredentials)
     sourceSets.main.assets.srcDir(dictionaries)
     sourceSets.main.assets.srcDir(emojiAssets)
     sourceSets.main.assets.srcDir(rimeAssets)
 }
-tasks.named('preBuild').configure { dependsOn 'prepareCredentials', 'prepareDictionaries', 'prepareEmoji', 'prepareRimeNative', 'prepareRimeAssets' }
+tasks.named('preBuild').configure { dependsOn 'prepareDictionaries', 'prepareEmoji', 'prepareRimeNative', 'prepareRimeAssets' }
 dependencies {
     implementation 'com.google.android.material:material:1.14.0'
     testImplementation 'junit:junit:4.13.2'

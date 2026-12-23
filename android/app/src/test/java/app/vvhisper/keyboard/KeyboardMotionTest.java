@@ -17,6 +17,37 @@ import org.robolectric.util.ReflectionHelpers;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class KeyboardMotionTest {
+    @Test public void translationUsesOnlySpokenTextAndSeparateInstructions() throws Exception {
+        for (String speech : new String[]{"你好", "Hello"}) {
+            var request = DictationPolisher.request(speech, "synthetic", java.util.List.of("private entry"), true);
+            var buffer = new okio.Buffer();
+            request.body().writeTo(buffer);
+            var messages = new org.json.JSONObject(buffer.readUtf8()).getJSONArray("messages");
+            assertEquals(2, messages.length());
+            assertTrue(messages.getJSONObject(0).getString("content").contains("Translate Chinese"));
+            assertEquals(speech, messages.getJSONObject(1).getString("content"));
+        }
+    }
+
+    @Test public void voiceReleaseZonesAreConfinedToTheHeader() {
+        for (int width : new int[]{320, 390, 800}) {
+            assertEquals(0, KeyboardService.zoneAt(0,24,width,48));
+            assertEquals(1, KeyboardService.zoneAt(width/2f,24,width,48));
+            assertEquals(2, KeyboardService.zoneAt(width-1,24,width,48));
+            assertEquals(-1, KeyboardService.zoneAt(width/2f,48,width,48));
+            assertEquals(-1, KeyboardService.zoneAt(width,24,width,48));
+            assertEquals(-1, KeyboardService.zoneAt(0,0,width,0));
+        }
+    }
+
+    @Test public void onlyLetterAndGapDictationUseFastHold() {
+        assertEquals(200, KeyboardService.holdDelayMillis("letter",false));
+        assertEquals(200, KeyboardService.holdDelayMillis("Delete",true));
+        assertEquals(250, KeyboardService.holdDelayMillis("Hold to dictate",false));
+        for (String kind : new String[]{"Space","Delete","action","symbol"})
+            assertEquals(380, KeyboardService.holdDelayMillis(kind,false));
+    }
+
     private void touch(KeyboardBoard board, int action, long time, float... xs) {
         MotionEvent.PointerProperties[] ids = new MotionEvent.PointerProperties[xs.length];
         MotionEvent.PointerCoords[] points = new MotionEvent.PointerCoords[xs.length];

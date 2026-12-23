@@ -20,7 +20,7 @@ final class DictationPolishPipeline {
     void start(String text, String key) {
         cancel(); source = text; startedAt = SystemClock.elapsedRealtime();
         long id = generation;
-        deadline = () -> complete(id, text, null);
+        deadline = () -> complete(id, text, "Editing timed out");
         main.postDelayed(deadline, 3000);
         try { call = loader.start(text, key, (value, failure) -> main.post(() -> complete(id, value == null ? text : value, failure))); }
         catch (Exception e) { complete(id, text, "Editing request unavailable"); }

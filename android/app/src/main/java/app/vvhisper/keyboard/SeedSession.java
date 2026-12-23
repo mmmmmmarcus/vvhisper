@@ -19,7 +19,7 @@ final class SeedSession extends Dictation {
     SeedSession(android.content.Context context, String key, Listener listener, int packetMilliseconds) {
         packet = packetMilliseconds == 200 ? 6400 : 3200;
         this.listener = listener;
-        streams = new SeedStreams(CLIENT, key, listener, null);
+        streams = new SeedStreams(VoiceService.enabled ? VoiceService.client : CLIENT, key, listener, null);
         new Thread(this::capture, "vvhisper-seed").start();
     }
 

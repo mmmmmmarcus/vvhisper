@@ -71,11 +71,15 @@ enum VoiceIPC {
 /// Tap commits on release; crossing the threshold consumes the tap entirely.
 struct HoldGate {
     static let threshold = 0.38
+    static let dictationThreshold = 0.20
+    private var delay = threshold
     private(set) var pressedAt: TimeInterval?
     private(set) var isHolding = false
-    mutating func press(at time: TimeInterval) { pressedAt = time; isHolding = false }
+    mutating func press(at time: TimeInterval, delay: TimeInterval = Self.threshold) {
+        pressedAt = time; self.delay = delay; isHolding = false
+    }
     mutating func advance(to time: TimeInterval) -> Bool {
-        guard let pressedAt, !isHolding, time - pressedAt >= Self.threshold else { return false }
+        guard let pressedAt, !isHolding, time >= pressedAt + delay else { return false }
         isHolding = true
         return true
     }

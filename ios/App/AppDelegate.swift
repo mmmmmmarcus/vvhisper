@@ -5,8 +5,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         RetiredModelCleanup.shared.start()
         try? VoiceConfiguration.migrateHostConfiguration()
-        if ServiceSession.baseURL != nil { ICloudProfileSync.shared.start() }
-        else { MobileConfiguration.sync.start() }
+        MobileConfiguration.sync.start()
         // Recover only diagnostic staging, including files left by a terminated export.
         Task.detached(priority: .utility) { try? KeyboardDimensionStore.shared.recover() }
         return true
@@ -53,8 +52,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         setPrivacyCovered(false)
         RetiredModelCleanup.shared.start()
-        if ServiceSession.baseURL != nil { ICloudProfileSync.shared.refresh() }
-        else { MobileConfiguration.sync.refresh() }
+        MobileConfiguration.sync.refresh()
         // Retry after protected storage becomes available on unlock/foreground.
         Task.detached(priority: .utility) { try? KeyboardDimensionStore.shared.recover() }
         #if DEBUG

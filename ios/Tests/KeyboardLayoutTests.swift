@@ -78,14 +78,13 @@ final class KeyboardLayoutTests: XCTestCase {
         }
     }
 
-    func testEnterIsWiderWithoutGrowingModeKeyAcrossDuoLayouts() {
-        for (width, landscape, minimum, mode): (CGFloat, Bool, CGFloat, CGFloat) in [
-            (375, false, 76, 38.458), (466, false, 90, 39.667),
-            (655, false, 115, 50.667), (529, true, 100, 45.333), (802, true, 110, 46.667)
+    func testEnterRemainsWideAcrossDuoLayouts() {
+        for (width, landscape, minimum): (CGFloat, Bool, CGFloat) in [
+            (375, false, 76), (466, false, 90),
+            (655, false, 115), (529, true, 100), (802, true, 110)
         ] {
             let metrics = KeyboardMetrics(width: width, landscape: landscape)
             XCTAssertGreaterThan(metrics.returnWidth, minimum)
-            XCTAssertEqual(metrics.modeWidth, mode, accuracy: 0.01)
         }
     }
 

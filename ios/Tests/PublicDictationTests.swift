@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import vvhisper
 
@@ -20,8 +21,27 @@ import XCTest
 }
 
 @MainActor final class PublicDictationTests: XCTestCase {
+    func testLocalVoiceProofBindsRequestAndChangesPerAttempt() throws {
+        let key = P256.Signing.PrivateKey()
+        let token = String(repeating: "a", count: 43)
+        for (path, body) in [("v1/asr/live", nil), ("v1/asr/refined", nil), ("v1/polish", Data("abc".utf8))] {
+            let proof = try ServiceSession.sign(path: path, body: body, token: token, key: key)
+            let fields = proof.components(separatedBy: ".")
+            guard fields.count == 5 else { return XCTFail("Invalid request proof") }
+            XCTAssertEqual(fields[0], "v2")
+            XCTAssertEqual(fields[1], token)
+            XCTAssertEqual(fields[3].count, 32)
+            let retry = try ServiceSession.sign(path: path, body: body, token: token, key: key)
+            XCTAssertNotEqual(fields[3], retry.components(separatedBy: ".")[3])
+            let hash = body == nil ? "" : "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            let message = ["vvhisper-request-v2", token, fields[2], fields[3], body == nil ? "GET" : "POST", "/" + path, hash].joined(separator: "\n")
+            let signature = try P256.Signing.ECDSASignature(derRepresentation: XCTUnwrap(Data(base64Encoded: fields[4])))
+            XCTAssertTrue(key.publicKey.isValidSignature(signature, for: Data(message.utf8)))
+        }
+    }
+
     func testImportedProfileUsesDirectProvidersWithoutBackend() throws {
-        XCTAssertNil(ServiceSession.baseURL)
+        try XCTSkipIf(ServiceSession.baseURL != nil, "Direct profile test is for local debug builds")
         let url = try XCTUnwrap(PrivateCredentials.url)
         let original = try? Data(contentsOf: url)
         defer {
@@ -35,9 +55,10 @@ import XCTest
         XCTAssertTrue(configured.arkKey == "synthetic-ark")
         try PrivateCredentials.save(.init(settings: .init()))
         let defaults = try XCTUnwrap(KeyboardVoiceSession.Configuration.load())
-        XCTAssertFalse(defaults.publicService)
-        XCTAssertFalse(defaults.seedKey.isEmpty)
-        XCTAssertFalse(defaults.arkKey?.isEmpty ?? true)
+        XCTAssertTrue(defaults.publicService)
+        XCTAssertTrue(defaults.seedKey.isEmpty)
+        XCTAssertNil(defaults.arkKey)
+        XCTAssertNil(Bundle.main.url(forResource: "credentials", withExtension: "json", subdirectory: "PrivateCredentials"))
     }
     private func command(_ id: UUID, _ phase: VoiceCommand.Phase) -> VoiceCommand {
         .init(id: id, phase: phase, updatedAt: Date())

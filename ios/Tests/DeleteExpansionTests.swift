@@ -119,8 +119,9 @@ import UIKit
             XCTAssertTrue(letter.press(at: 2, point: CGPoint(x: letter.bounds.midX, y: letter.bounds.midY)))
             letter.advancePress(to: 2.4)
             letter.movePress(to: delete.convert(CGPoint(x: delete.bounds.midX,y: delete.bounds.midY), to: letter), at: 2.5)
-            XCTAssertNil(expansion(keyboard)); XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .cancel)
+            XCTAssertNil(expansion(keyboard)); XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
             letter.releasePress()
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .finish)
         }
     }
     func testNativeExpandedDeleteContactSheet() async throws {

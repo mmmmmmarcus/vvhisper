@@ -9,14 +9,15 @@ import androidx.test.core.app.ApplicationProvider;
 
 @RunWith(RobolectricTestRunner.class)
 public class PortableConfigurationTest {
-    @Test public void freshInstallUsesBundledServicesWithoutWritingProfile() throws Exception {
+    @Test public void freshInstallHasNoBundledProviderCredentials() throws Exception {
         android.content.Context context = ApplicationProvider.getApplicationContext();
         java.io.File file = PortableConfiguration.file(context);
         byte[] saved = file.exists() ? java.nio.file.Files.readAllBytes(file.toPath()) : null;
         try {
             file.delete();
-            assertFalse(ProviderKey.SEED.read(context).isEmpty());
-            assertFalse(ProviderKey.ARK.read(context).isEmpty());
+            assertTrue(ProviderKey.SEED.read(context).isEmpty());
+            assertTrue(ProviderKey.ARK.read(context).isEmpty());
+            assertFalse(java.util.Arrays.asList(context.getAssets().list("")).contains("credentials.json"));
             assertFalse(file.exists());
         } finally {
             if (saved != null) java.nio.file.Files.write(file.toPath(), saved);

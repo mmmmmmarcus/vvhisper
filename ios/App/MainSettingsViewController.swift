@@ -32,7 +32,7 @@ final class MainSettingsViewController: UITableViewController {
         tableView.reloadData()
     }
     override func numberOfSections(in tableView: UITableView) -> Int { 4 }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [4, 5, 1, 1][section] }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [ServiceSession.baseURL == nil ? 4 : 3, 5, 1, 1][section] }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         ["Voice Input", "On-screen Keyboard", nil, nil][section]
     }
@@ -78,7 +78,7 @@ final class MainSettingsViewController: UITableViewController {
         case (1, 3): destination = HapticsSettingsViewController(loadPreferences: loadPreferences, savePreferences: savePreferences)
         case (1, 4): destination = KeyboardSkinSettingsViewController(load: loadPreferences, save: savePreferences)
         case (2, 0): destination = KeyboardTestViewController()
-        case (3, 0): destination = ServiceSession.baseURL == nil ? FileProfileViewController(style: .insetGrouped) : ConfigurationTransferViewController(style: .insetGrouped)
+        case (3, 0): destination = FileProfileViewController(style: .insetGrouped)
         default: return
         }
         navigationController?.pushViewController(destination, animated: true)

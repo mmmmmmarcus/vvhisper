@@ -1,5 +1,9 @@
 # vvhisper for iOS and iPadOS — local prototype
 
+Distribution builds use the [voice service](../server/README.md) for recognition,
+translation and polishing. Set `VV_SERVICE_URL` before building. The server holds
+provider credentials. Local key entry applies only to debug builds without that URL.
+
 As of build 27, iOS dictation uses cloud recognition only. The local model picker,
 downloads and host-recording round trip have been removed. Existing cloud keyboard
 recording and text polishing remain. On upgrade, the app cancels retired model
@@ -421,13 +425,16 @@ synthetic flows completed and cleared the visible underline. The 227-test suite
 also covers nil surrounding context for an owned draft and rejection of changed
 documents or hidden context in a previously nonempty field.
 
-### Dictation keeps the spoken language — 2026-12-02
+### Dictation gestures — 2026-12-22
 
-Release-to-translate has been removed, including the language-key highlight,
-entry haptic, accessibility hint, request flag and translation prompt. Releasing
-over Language now finishes ordinary dictation. Delete-to-cancel, Return-to-send,
-normal language switching and the flat carousel remain unchanged. Older release
-notes below/above describe historical behavior.
+Release over a key to insert the spoken language. The full keyboard has three equal
+targets in the candidate strip. Each icon grows and gives one tap on entry when
+haptics are enabled. Only the center arrow has a blue background. Release on the
+left to translate Chinese to English or English to Simplified Chinese, even for
+short phrases or when polishing is off. Translation inserts without sending.
+If translation fails, keep the transcript and show a notice. Release in the center
+to request Send after polishing or on the right to discard this hold.
+Older notes about the Language, Return and Delete targets describe prior builds.
 
 ### Quiet Keys — from the center — 2026-11-18
 
@@ -435,8 +442,7 @@ The approved [Quiet Keys A](Design/Prototypes/quiet-keys.html) is implemented na
 Text legends fade out together on hold; a group of neutral key fills responds from
 the center and widens with speech. The host supplies a short-lived volume scalar
 from the existing microphone stream, never raw audio. Silence fades the field away;
-release restores legends without a polishing animation. The candidate strip stays
-empty through recording and refinement. Mini uses a soft fill inside Dictate with
+release restores legends without a polishing animation. The candidate strip shows Translate, Send or Finish, and Cancel icons while recording. Mini uses a soft fill inside Dictate with
 the same quiet response on its function keys. Both appearances and Reduce Motion are
 supported. See the [motion specification](Design/Prototypes/QUIET_KEYS.md).
 
@@ -634,7 +640,7 @@ The keyboard scales slightly with your fingers, then resizes
 and fades into the selected mode; Reduce Motion uses a brief fade. Mini mode's top
 and side padding match, with at least 8 points of space. Mini is a single row:
 Expand, Dictate, Delete Word, Enter. Hold Dictate to speak, release to finish,
-slide to Delete to cancel, or Enter to finish and request Send where supported.
+or slide outside the keyboard to cancel. Mini has no candidate strip.
 Dictate waits a quarter-second for a second finger before starting voice; a shorter
 tap does nothing. Expand returns to full letters. Entering mini mode commits the
 highlighted Chinese candidate first.
@@ -709,10 +715,11 @@ in `build/vvhisper.app`.
 
 A UIKit app automatically prepares a bounded microphone session when opened (15 minutes by default). A custom
 keyboard provides offline Chinese Pinyin + English QWERTY, candidate selection,
-shift/caps lock, numbers/symbols, delete, space, return, and keyboard switching. Hold a letter key or a regular gap between keys for 380 ms to dictate;
+shift/caps lock, numbers/symbols, delete, space, return, and keyboard switching. Hold a letter key or a regular gap between keys for 200 ms to dictate;
 release to finish. Holding consumes the key instead of inserting its character.
-While recording, slide into **Delete** to cancel immediately (red feedback), or
-into **Return** to stop recording and send after polishing (blue feedback).
+While recording, key legends disappear and the candidate strip shows three zones.
+Release on the left to translate, on the right to cancel, or in the center to request Send
+after polishing. Slide back to the keys before releasing to insert without sending.
 For this gesture, Return is emitted only in a Send field; other fields keep the
 final text without a newline and ask the user to send from the app.
 Direct holds on Shift, Space, Return, Delete, numbers/symbols and other function

@@ -13,6 +13,10 @@ host opt-out, names, URL/email/password fields and mixed-script context prevent
 automatic edits. Corpus attribution and CC-BY-SA-4.0 notice ship with the data. -->
 # vvhisper for Android
 
+Distribution builds use the [voice service](../server/README.md) for recognition,
+translation and polishing. Set `VV_SERVICE_URL` before building. The server holds
+provider credentials. Local key entry applies only to debug builds without that URL.
+
 > JSON profiles (2026-12-01): provider keys are no longer bundled. Import a
 > user-owned JSON profile for keys, dictionary, snippets and preferences. Mac and
 > iOS can link a file in iCloud Drive for read/write sync. Keep profile files private.
@@ -24,10 +28,10 @@ vvhisper is a native Android input method and companion settings app for Android
 
 ### Dictation targets and expanded Delete — 2026-12-02
 
-During dictation, only Delete and Return retain their legends. Other labels,
-including ?123 and the language carousel, fade with the letter keys. Sliding into
-Delete cancels and paints the cap red; Return finishes/submits and paints it blue.
-The highlight clears on finger release, cancellation or keyboard dismissal, preserving the key’s original shape. Submit/Confirm actions use an inverted black/white face and icon.
+During dictation all key legends fade and the keys respond to voice level.
+On the full keyboard, slide into the candidate strip. Release in the center
+to finish and request Send, on the left to translate between Chinese and English, or on the right to discard. Each icon grows and gives one tap on entry when haptics are enabled. Slide back to the
+keys before releasing to insert without sending.
 
 Holding Delete expands one continuous cap left across M through the N key, revealing
 a trash icon. Sliding into that target clears the current field; releasing or
@@ -41,7 +45,7 @@ right edge of its wider Dictate key.
 Android 0.1.1 (3) aligns the settings hierarchy, flat language carousel, shared
 21 sp letter/number/symbol typography, symbol-only Return keys, explicit-tap
 English suggestions and snippet candidates with the current iOS keyboard.
-Dictation translation has been removed. A single `@` opens snippets, and typing
+A single `@` opens snippets, and typing
 an exact abbreviation offers its content beside ordinary English/Pinyin candidates.
 No shortcut-strip history or snippet launcher remains; both use shared content pills.
 See [the parity audit](Design/IOSParity.md) for platform differences. Android Sync
@@ -68,7 +72,7 @@ intercepts touches or changes key layout. Release, cancellation, holds, layout
 changes and dismissal clear it.
 
 - Tap **EN / 中** beside **?123** for direct English or Simplified Chinese Pinyin. Type `nihao` and press Space for **你好**. Swipe the strip for more candidates or expand it. Return accepts the original spelling while composing.
-- Hold a letter or a gap for 380 ms to dictate. Release to finish, slide onto Delete or outside the keys to cancel, or slide onto Enter to finish and invoke the field’s action. The mini Dictate key also exposes start/stop to accessibility activation.
+- Hold a letter or a gap for 200 ms to dictate. Release over the keys to insert. In the candidate strip, release on the left to translate, on the right to cancel, or in the center to finish and send in a Send field. Sliding outside cancels. The mini Dictate key also exposes start/stop to accessibility activation.
 - Swipe up on a top-row letter to enter its displayed digit. The smiley opens the local emoji panel and the numeric keypad is available from the symbol page. The symbol page includes the comma. The full-size letter keyboard shows suggestions as you type and keeps the candidate strip at a stable height. English words and Chinese candidates can also suggest up to three local CLDR emoji. Tap an emoji to replace the current word.
 - Hold Space and drag to move the caret. Hold Enter to insert a line break. Hold Delete to repeat, then drag to the broom to clear the field. Hold Language to open Android’s input-method picker.
 - Pinch in for the compact keyboard and out for full size. In compact mode, hold the microphone to dictate. Landscape phones show a movable floating keyboard. Wide tablet layouts split the letters and spacebar. System colors follow appearance and wallpaper on Android 12 and newer.

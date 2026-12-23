@@ -195,7 +195,7 @@ final class SeedStreamingSession: @unchecked Sendable {
         queue.async {
             // A refinement session can be cancelled (hold too short) before its context arrives.
             guard !self.closed else { return }
-            let session = URLSession(configuration: .ephemeral)
+            let session = URLSession(configuration: .ephemeral, delegate: ServiceSession.NoRedirect(), delegateQueue: nil)
             let task = session.webSocketTask(with: request)
             self.session = session; self.task = task
             task.resume()

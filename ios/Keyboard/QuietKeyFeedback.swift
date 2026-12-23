@@ -38,7 +38,7 @@ import UIKit
         CATransaction.begin(); CATransaction.setDisableActions(true)
         shade.frame = bounds; light.bounds = bounds; light.position = CGPoint(x: bounds.midX, y: bounds.midY)
         CATransaction.commit()
-        layer.cornerRadius = superview?.layer.cornerRadius ?? 0; layer.cornerCurve = .continuous
+        layer.cornerRadius = superview?.layer.cornerRadius ?? 0; layer.cornerCurve = superview?.layer.cornerCurve ?? .continuous
         if let cap = superview?.layer {
             cap.shadowColor = UIColor.white.cgColor; cap.shadowRadius = 6; cap.shadowOffset = .zero
             cap.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: cap.cornerRadius).cgPath

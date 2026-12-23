@@ -36,3 +36,25 @@ export class AudioProtocol {
     return data;
   }
 }
+
+// Reserve before connecting, then before forwarding each additional block of PCM.
+// Both ASR passes count, as do retries. Never refund on disconnect.
+export class MeteredAudio extends AudioProtocol {
+  constructor(store, config, device) {
+    super();
+    this.reserve = () => {
+      store.limit('audio:' + device, 10, config.audioDevice);
+      store.limit('audio:global', 10, config.audioDaily);
+    };
+    this.reserve();
+    this.reservedBytes = 10 * 32000;
+  }
+  accept(data) {
+    const packet = super.accept(data);
+    if (this.bytes > this.reservedBytes) {
+      this.reserve();
+      this.reservedBytes += 10 * 32000;
+    }
+    return packet;
+  }
+}

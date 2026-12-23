@@ -13,6 +13,7 @@ final class KeyboardViewController: UIInputViewController {
     var testingVoiceAvailable = false
     /// Unit tests: nil behaves as Full Access granted.
     var testingFullAccess: Bool?
+    private(set) var testingTranslation = false
     private(set) var testingVoiceCommands: [VoiceCommand] = []
     private(set) var testingTapFeedbackCount = 0
     override var textDocumentProxy: UITextDocumentProxy { testingDocumentProxy ?? super.textDocumentProxy }
@@ -218,7 +219,39 @@ final class KeyboardViewController: UIInputViewController {
     private var releaseTime: Date?
     private var errorUntil = Date.distantPast
     private var currentKey: KeyControl?
-    private weak var dictationTargetKey: KeyControl?
+    private let voiceZones: UIStackView = {
+        let stack = UIStackView()
+        stack.accessibilityIdentifier = "keyboard.voice-zones"
+        stack.isUserInteractionEnabled = false
+        stack.isHidden = true
+        stack.distribution = .fillEqually
+        stack.alignment = .center
+        let symbols: [(String, CGFloat, UIImage.SymbolWeight)] = [
+            ("translate", 19, .regular), ("arrow.up", 21, .semibold), ("xmark", 17, .medium)
+        ]
+        for (index, symbol) in symbols.enumerated() {
+            let zone = UIView()
+            zone.isAccessibilityElement = true
+            zone.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            if index == 1 {
+                zone.backgroundColor = UIColor { $0.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.13, green: 0.26, blue: 0.42, alpha: 1)
+                    : UIColor(red: 0.8, green: 0.9, blue: 1, alpha: 1) }
+                zone.layer.cornerRadius = 17
+            }
+            let config = UIImage.SymbolConfiguration(pointSize: symbol.1, weight: symbol.2)
+            let icon = UIImageView(image: UIImage(systemName: symbol.0, withConfiguration: config))
+            icon.tintColor = index == 1 ? .systemBlue : UIColor { $0.userInterfaceStyle == .dark
+                ? .white : UIColor(red: 0.15, green: 0.21, blue: 0.29, alpha: 1) }
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            zone.addSubview(icon)
+            NSLayoutConstraint.activate([icon.centerXAnchor.constraint(equalTo: zone.centerXAnchor),
+                                         icon.centerYAnchor.constraint(equalTo: zone.centerYAnchor)])
+            stack.addArrangedSubview(zone)
+        }
+        return stack
+    }()
+    private var activeZone: Int?
     private var keys: [KeyControl] = []
     private var deleteDestination: KeyboardTextDestination?
     private var deleteExpansion: DeleteKeyExpansion?
@@ -290,7 +323,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         rows.axis = .vertical
         touchSurface.addSubview(rows)
-        for item in [helperScroll, emptyStripe, touchSurface, candidatePanel, snippetStrip, status] { view.addSubview(item) }
+        for item in [helperScroll, emptyStripe, touchSurface, candidatePanel, snippetStrip, status, voiceZones] { view.addSubview(item) }
         emojiPanel.isHidden = true; view.addSubview(emojiPanel)
         emojiPanel.onClose = { [weak self] in self?.playTapFeedback(); self?.setEmojiVisible(false) }
         emojiPanel.onPress = { [weak self] in
@@ -516,6 +549,7 @@ final class KeyboardViewController: UIInputViewController {
         let expanded = candidatePanel.isExpanded && !candidatePanel.isHidden
         let panelHeight = expanded ? vertical.candidateHeight + 3 * (vertical.keyHeight + vertical.rowGap) - vertical.rowGap / 2 - 1 : headerHeight
         candidatePanel.frame = CGRect(x: 0, y: 1, width: width, height: panelHeight)
+        voiceZones.frame = CGRect(x: 0, y: 0, width: width, height: vertical.candidateHeight)
         snippetStrip.frame = CGRect(x: 0, y: 1, width: width, height: headerHeight)
         emptyStripe.frame = snippetStrip.frame
         helperScroll.frame = CGRect(x: 0, y: 1, width: width, height: min(ClipPillStrip.stripHeight, headerHeight))
@@ -797,9 +831,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         let bottom = row()
-        let mode = makeKey(page == 0 ? "123" : "ABC")
-        mode.widthAnchor.constraint(equalToConstant: metrics.modeWidth).isActive = true
-        bottom.addArrangedSubview(mode)
+        bottom.addArrangedSubview(makePaletteKey())
         if metrics.inlineAccessories {
             bottom.addArrangedSubview(makeLanguageKey(preservingLanguageKey))
             bottom.addArrangedSubview(makeSwitcher())
@@ -841,7 +873,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         let bottom = UIStackView(); bottom.axis = .horizontal; bottom.spacing = metrics.keyGap
         bottom.heightAnchor.constraint(equalToConstant: metrics.keyHeight).isActive = true; rows.addArrangedSubview(bottom)
-        for value in [page == 0 ? "123" : "ABC", "language", "emoji", "dictate", "space", "left", "right"] {
+        bottom.addArrangedSubview(makePaletteKey())
+        for value in ["language", "emoji", "dictate", "space", "left", "right"] {
             let key = value == "language" ? makeLanguageKey(preservingLanguageKey) : makeKey(value)
             bottom.addArrangedSubview(key)
             if value != "space", value != "language" { key.widthAnchor.constraint(equalToConstant: 60).isActive = true }
@@ -899,8 +932,7 @@ final class KeyboardViewController: UIInputViewController {
                     let enter = makeKey("return"); enter.widthAnchor.constraint(equalToConstant: metrics.returnWidth).isActive = true
                     half.addArrangedSubview(enter)
                 } else {
-                    let mode = makeKey(page == 0 ? "123" : "ABC"); mode.widthAnchor.constraint(equalToConstant: 46.667).isActive = true
-                    half.addArrangedSubview(mode)
+                    half.addArrangedSubview(makePaletteKey())
                     half.addArrangedSubview(makeLanguageKey(preservingLanguageKey))
                     let switcher = makeSwitcher()
                     half.addArrangedSubview(switcher)
@@ -908,6 +940,15 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
         }
+    }
+
+    private func makePaletteKey() -> KeyControl {
+        let key = makeKey(page == 0 ? "123" : "ABC")
+        key.isCircularPalette = true
+        // The host can change row height without rebuilding the keyboard.
+        // Space is the flexible item in each of these bottom stacks.
+        key.widthAnchor.constraint(equalTo: key.heightAnchor).isActive = true
+        return key
     }
 
     private func makeSwitcher() -> UIButton {
@@ -1045,19 +1086,19 @@ final class KeyboardViewController: UIInputViewController {
     }
     func setRecordingAppearance(_ recording: Bool, voiceVisible: Bool) {
         if recording { hideKeyPreview() }
+        voiceZones.isHidden = !recording || isMiniMode
+        if !voiceZones.isHidden { paintVoiceZones() }
         status.isHidden = showingEmoji || isMiniMode || recording || command != nil || !voiceVisible
         for button in touchSurface.controls.compactMap({ $0 as? KeyboardSwitcherButton }) { button.setDictating(recording) }
         for key in keys {
             if recording { key.alpha = 1 }
             key.label.isHidden = cursorDrag != nil
             key.setLegendHidden(recording)
-            key.quietFeedback.setRecording(recording, dimBase: key.value.count == 1 || ["space", "dictate", "shift", "emoji"].contains(key.value), mini: key.value == "dictate")
+            key.quietFeedback.setRecording(recording, dimBase: true, mini: key.value == "dictate")
             if key.value == "space" {
                 key.icon.image = cursorKey === key && cursorDrag != nil ? UIImage(systemName: "arrow.left.and.right") : key.restingIcon
             }
-            if key.value == "return" {
-                key.icon.image = recording ? UIImage(systemName: textDocumentProxy.returnKeyType == .send ? "paperplane" : "checkmark") : key.restingIcon
-            } else if key.value == "dictate" {
+            if key.value == "dictate" {
                 key.icon.image = key.restingIcon
                 key.icon.isHidden = recording || (voiceVisible && command == nil)
                 key.label.isHidden = false
@@ -1245,12 +1286,13 @@ final class KeyboardViewController: UIInputViewController {
                 if self.clearAllText() { self.deleteExpansion?.confirmClear() }
             }
         } else if value == "dictate" || (page == 0 && ordinary && value.first?.isASCII == true && value.first?.isLetter == true) {
-            key.accessibilityHint = "Hold to dictate. Slide to Delete to cancel, Return to send."
+            key.accessibilityHint = "Hold to dictate. Slide up and release on the left to translate, in the middle to send where supported, or on the right to cancel."
+            key.dictatesOnHold = true
             key.onHold = { [weak self] in self?.beginHold() }
             if value == "dictate" {
                 key.label.widthAnchor.constraint(lessThanOrEqualTo: key.widthAnchor, constant: -8).isActive = true
                 key.accessibilityLabel = "Dictate"
-                key.accessibilityHint = "Hold to speak. Slide to Delete to cancel, Return to send. Pinch out for the full keyboard. Double-tap with VoiceOver to start or finish."
+                key.accessibilityHint = "Hold to speak. Slide outside to cancel. Pinch out for the full keyboard. Double-tap with VoiceOver to start or finish."
             }
         } else if page > 0, ordinary, !KeyboardSymbols.alternatives(for: value).isEmpty {
             key.accessibilityHint = "Hold and slide to choose an alternative symbol."
@@ -1292,8 +1334,9 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             self?.deleteDestination = nil
-            self?.endHold()
-            self?.clearDictationTarget()
+            guard let self else { return }
+            if self.activeZone == 2 { self.cancelHold(discard: true) }
+            else { self.endHold(submitAfterPolish: self.activeZone == 1, translate: self.activeZone == 0) }
         }
         key.onCancel = { [weak self, weak key] in
             if let self, let key, key.value == "space", !key.isGapPress { self.endCursorDrag() }
@@ -1386,7 +1429,7 @@ final class KeyboardViewController: UIInputViewController {
             (view as? KeyboardPillCapsule)?.refreshSkin()
             view.subviews.forEach { refreshCapsules(in: $0) }
         }
-        for content in [helperScroll, emojiPanel, snippetStrip, status, emptyStripe] as [UIView] {
+        for content in [helperScroll, emojiPanel, snippetStrip, status, emptyStripe, voiceZones] as [UIView] {
             content.overrideUserInterfaceStyle = style
             refreshCapsules(in: content)
         }
@@ -2324,9 +2367,27 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func clearDictationTarget() {
-        dictationTargetKey?.dictationFeedback = nil
-        dictationTargetKey = nil
+    private func paintVoiceZones() {
+        let chinese = language == .chinese
+        let submit = textDocumentProxy.returnKeyType == .send
+        let titles = chinese ? ["翻译", submit ? "发送" : "完成", "取消"]
+                             : ["Translate", submit ? "Send" : "Finish", "Cancel"]
+        for (index, zone) in voiceZones.arrangedSubviews.enumerated() {
+            zone.accessibilityLabel = titles[index]
+            guard let icon = zone.subviews.first else { continue }
+            let scale: CGFloat = activeZone == index ? 1.29 : 1
+            let target = CGAffineTransform(scaleX: scale, y: scale)
+            guard icon.transform != target else { continue }
+            if UIAccessibility.isReduceMotionEnabled || activeZone == nil {
+                icon.layer.removeAllAnimations()
+                icon.transform = target
+            } else {
+                UIView.animate(withDuration: 0.29, delay: 0, usingSpringWithDamping: 0.55,
+                               initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                    icon.transform = target
+                }
+            }
+        }
     }
 
     private func moveDictationTouch(to point: CGPoint, from source: KeyControl) -> Bool {
@@ -2337,21 +2398,17 @@ final class KeyboardViewController: UIInputViewController {
         guard sameDestination else {
             cancelHold(); showError("Text field changed. Dictation cancelled."); return false
         }
-        // Gesture targets use actual keycaps, never the expanded typing targets.
-        guard let target = keys.first(where: {
-            (["delete", "return"].contains($0.value)) && $0.convert($0.bounds, to: view).contains(location)
-        }) else { clearDictationTarget(); return true }
-        clearDictationTarget()
-        if target.value == "delete" {
-            cancelHold(discard: true)
-            target.dictationFeedback = .cancel
-        } else {
-            endHold(submitAfterPolish: true)
-            target.dictationFeedback = textDocumentProxy.returnKeyType == .send ? .send : .finish
+        // Track the current third only. Crossing a zone never submits or
+        // discards text, and sliding back to the keys restores normal release.
+        let frame = voiceZones.frame
+        let zone = !voiceZones.isHidden && frame.contains(location)
+            ? min(2, Int(3 * (location.x - frame.minX) / frame.width)) : nil
+        if activeZone != zone {
+            activeZone = zone
+            paintVoiceZones()
+            if zone != nil { playTapFeedback() }
         }
-        dictationTargetKey = target
-        playTapFeedback()
-        return true // Consume the originating letter's eventual release.
+        return true
     }
 
     private var voiceAccessAllowed: Bool {
@@ -2366,11 +2423,11 @@ final class KeyboardViewController: UIInputViewController {
 #endif
         return VoiceConfiguration.microphoneAllowed
     }
-    private func writeVoiceCommand(_ command: VoiceCommand) throws {
+    private func writeVoiceCommand(_ command: VoiceCommand, translate: Bool = false) throws {
 #if KEYBOARD_TESTING
-        if testingVoiceAvailable { testingVoiceCommands.append(command); return }
+        if testingVoiceAvailable { testingTranslation = translate; testingVoiceCommands.append(command); return }
 #endif
-        voiceSession.command(command)
+        voiceSession.command(command, translate: translate)
     }
 
     private func beginHold() {
@@ -2390,7 +2447,7 @@ final class KeyboardViewController: UIInputViewController {
         let text = DictationTextSession(id: command.id, proxy: textDocumentProxy)
         do {
             try writeVoiceCommand(command)
-            clearDictationTarget()
+            activeZone = nil
             dictationText = text; self.command = command; started = true; releaseTime = nil
             quietKeys.start(id: command.id, at: Date())
             let meterTimer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
@@ -2405,13 +2462,13 @@ final class KeyboardViewController: UIInputViewController {
         }
         catch { showError("Cannot reach vvhisper. Check Full Access.") }
     }
-    private func endHold(submitAfterPolish: Bool = false) {
+    private func endHold(submitAfterPolish: Bool = false, translate: Bool = false) {
         guard var command, command.phase == .recording, started else { return }
         guard sameDestination else { cancelHold(); showError("Text field changed. Dictation cancelled."); return }
         command.phase = .finish; command.updatedAt = Date(); self.command = command; releaseTime = Date()
         dictationText?.finishRecording(submitAfterPolish: submitAfterPolish)
         stopQuietKeys(animated: true)
-        try? writeVoiceCommand(command); status.text = "Polishing…"; updateHeader()
+        try? writeVoiceCommand(command, translate: translate); status.text = translate ? "Translating…" : "Polishing…"; updateHeader()
     }
     private func cancelHold(discard: Bool = false) {
         stopQuietKeys(animated: false)
@@ -2419,7 +2476,7 @@ final class KeyboardViewController: UIInputViewController {
         command = nil; started = false; releaseTime = nil
         if !documentDetached { dictationText?.cancel(in: textDocumentProxy, discard: discard) }
         dictationText = nil
-        clearDictationTarget()
+        activeZone = nil
         updateHeader()
     }
 
@@ -2439,7 +2496,7 @@ final class KeyboardViewController: UIInputViewController {
         case .failed:
             stopQuietKeys(animated: false)
             command = nil; self.dictationText = nil; started = false; releaseTime = nil
-            if let error = reply.error { clearDictationTarget(); showError(error) }
+            if let error = reply.error { activeZone = nil; showError(error) }
             else { status.text = "Hold a letter key to speak" }
             updateHeader()
             return true
@@ -2466,6 +2523,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     private func stopQuietKeys(animated: Bool) {
         levelTimer?.invalidate(); levelTimer = nil
+        activeZone = nil; voiceZones.isHidden = true
         quietKeys.reset()
         for button in touchSurface.controls.compactMap({ $0 as? KeyboardSwitcherButton }) { button.setDictating(false, animated: animated) }
         for key in keys {
@@ -2651,20 +2709,22 @@ final class KeyControl: UIControl {
     }
     var nativeRadius: CGFloat = 7
     var restingFill: UIColor {
+        if legendHidden { return KeyboardMetrics.keyFill }
         if usesActionPaint { return KeyboardMetrics.actionKeyFill }
         if KeyboardSkinPaint.selected.id == "native" { return KeyboardMetrics.keyFill }
         return value.count == 1 || value == "space" ? KeyboardMetrics.keyFill : KeyboardSkinPaint.color(\.function, fallback: KeyboardMetrics.keyFill)
     }
-    var usesActionPaint: Bool { isPrimaryAction || (value == "return" && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.emphasizeReturn == true) }
+    var isCircularPalette = false
+    var usesActionPaint: Bool { !legendHidden && (isPrimaryAction || (value == "return" && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.emphasizeReturn == true)) }
     func applySkin() {
         updateColors()
         let skin = KeyboardSkinPaint.selected
         let surface = skin.surface(traitCollection)
-        let pill = ["return", "123", "ABC", "#+="].contains(value)
-        layer.cornerRadius = surface.map { min(CGFloat(pill ? ($0.pillRadius ?? $0.radius) : $0.radius), min(bounds.width, bounds.height) / 2) }
+        let pill = value == "return"
+        layer.cornerRadius = isCircularPalette ? min(bounds.width, bounds.height) / 2 : surface.map { min(CGFloat(pill ? ($0.pillRadius ?? $0.radius) : $0.radius), min(bounds.width, bounds.height) / 2) }
             ?? (pill ? min(bounds.width, bounds.height) / 2 : nativeRadius)
         layer.borderWidth = skin.palette(traitCollection)?.finish == nil ? CGFloat(surface?.borderWidth ?? 0) : 0
-        layer.cornerCurve = skin.palette(traitCollection)?.finish == nil ? .continuous : .circular
+        layer.cornerCurve = isCircularPalette || skin.palette(traitCollection)?.finish != nil ? .circular : .continuous
         layer.borderColor = skin.color(\.border, traits: traitCollection, fallback: .clear).cgColor
         applyGloss()
         languageLegend?.applySkin()
@@ -2679,8 +2739,9 @@ final class KeyControl: UIControl {
         skinGloss.isHidden = (active && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.retainWhileRecording != true) || dictationFeedback != nil || KeyboardSkinPaint.selected.palette(traitCollection)?.gradients == nil
     }
     private func applyGloss() {
+        defer { if isCircularPalette { skinGloss.cornerCurve = .circular } }
         skinGloss.configure(skin: KeyboardSkinPaint.selected, traits: traitCollection,
-            role: usesActionPaint ? \.action : value.count == 1 || value == "space" ? \.key : \.function,
+            role: usesActionPaint ? \.action : legendHidden || value.count == 1 || value == "space" ? \.key : \.function,
             bounds: bounds, radius: layer.cornerRadius,
             suppressed: dictationFeedback != nil || (quietFeedback.isRecording && !usesActionPaint && KeyboardSkinPaint.selected.palette(traitCollection)?.finish?.retainWhileRecording != true))
     }
@@ -2715,6 +2776,7 @@ final class KeyControl: UIControl {
     var onPress: (() -> Bool)?
     var onPressFeedback: (() -> Void)?
     var onTap: (() -> Void)?
+    var dictatesOnHold = false
     var onHold: (() -> Void)?
     var onGapHold: (() -> Void)?
     var onPreviewChange: ((Bool) -> Void)?
@@ -2743,7 +2805,11 @@ final class KeyControl: UIControl {
     private var pressedAt: TimeInterval = 0
     private var usesDeleteGesture: Bool { isDeleteKey && !(isGapPress && onGapHold != nil) }
     private var holdAction: (() -> Void)? { isGapPress ? onGapHold ?? onHold : onHold }
-    private var holdDelay: TimeInterval { value == "dictate" && !isGapPress ? KeyboardModePinch.pairingGrace : HoldGate.threshold }
+    private var holdDelay: TimeInterval {
+        if value == "dictate", !isGapPress { return KeyboardModePinch.pairingGrace }
+        if isGapPress && onGapHold != nil || dictatesOnHold { return HoldGate.dictationThreshold }
+        return HoldGate.threshold
+    }
     var labelOffset: CGFloat = 0 { didSet { labelCenterY?.constant = labelOffset } }
     private var labelCenterY: NSLayoutConstraint?
     private var gate = HoldGate()
@@ -2777,15 +2843,19 @@ final class KeyControl: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func setLegendHidden(_ hidden: Bool, animated: Bool = true) {
         guard legendHidden != hidden || !animated else { return }
-        legendHidden = hidden
+        if legendHidden != hidden {
+            legendHidden = hidden
+            updateColors()
+        }
+        languageLegend?.isHidden = hidden
         if animated && window != nil && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
                 self.label.alpha = hidden ? 0 : 1
-                if ["shift", "emoji"].contains(self.value) { self.icon.alpha = hidden ? 0 : 1 }
+                self.icon.alpha = hidden ? 0 : 1
             }
         } else {
             label.layer.removeAllAnimations(); label.alpha = hidden ? 0 : 1
-            if ["shift", "emoji"].contains(value) { icon.layer.removeAllAnimations(); icon.alpha = hidden ? 0 : 1 }
+            icon.layer.removeAllAnimations(); icon.alpha = hidden ? 0 : 1
         }
     }
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -2801,12 +2871,17 @@ final class KeyControl: UIControl {
         }
         guard usesDeleteGesture || holdAction != nil else { return true }
         let generation = pressGeneration
-        timer = Timer.scheduledTimer(withTimeInterval: usesDeleteGesture ? 0.02 : holdDelay, repeats: usesDeleteGesture) { [weak self] _ in
-            Task { @MainActor in
+        // Count preview and feedback setup toward the hold. Keep the timer
+        // active while UIKit tracks the finger.
+        let remaining = max(0, pressedAt + holdDelay - ProcessInfo.processInfo.systemUptime)
+        let pending = Timer(timeInterval: usesDeleteGesture ? 0.02 : remaining, repeats: usesDeleteGesture) { [weak self] _ in
+            MainActor.assumeIsolated {
                 guard let self, self.pressGeneration == generation else { return }
                 self.advancePress(to: ProcessInfo.processInfo.systemUptime)
             }
         }
+        timer = pending
+        RunLoop.main.add(pending, forMode: .common)
         return true
     }
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
@@ -2831,7 +2906,7 @@ final class KeyControl: UIControl {
         pressOrigin = point; pressPoint = point; alpha = 0.55; isPressed = true
         onPressFeedback?()
         if usesDeleteGesture { deleteGesture.press(at: time, point: point, clearTargetX: deleteClearTargetX) }
-        else { gate.press(at: time - (HoldGate.threshold - holdDelay)) }
+        else { gate.press(at: time, delay: holdDelay) }
         onPreviewChange?(true)
         return true
     }

@@ -32,9 +32,7 @@ struct KeyboardMetrics {
     /// One letter key in the phone's ten-key top row.
     let letterWidth: CGFloat
     var switcherWidth: CGFloat { arrangement == .phone ? letterWidth : split ? 46.667 : arrangement == .outerLandscape ? 45.333 : arrangement == .innerPortrait ? 50.667 : arrangement == .outerPortrait ? 39.667 : 42 }
-    let modeWidth: CGFloat
-    /// Phone: 123 and Language are both 1.25 letter keys. Duo keeps its measured widths.
-    var languageWidth: CGFloat { arrangement == .phone ? modeWidth : switcherWidth }
+    var languageWidth: CGFloat { arrangement == .phone ? 1.25 * letterWidth : switcherWidth }
     // Keep historical layout budgets; all character ink uses the midpoint of the
     // previous alphabet (2/3) and symbol (1) sizes.
     var characterFont: UIFont { letterFont.withSize(fontSize * 5 / 6) }
@@ -47,37 +45,37 @@ struct KeyboardMetrics {
             arrangement = .tablet
             inset = 8; keyHeight = landscape ? 54 : 50; rowGap = 8; keyGap = 7
             middleInset = 20; sideGap = 12; shiftWidth = 76; returnWidth = 100
-            modeWidth = 60; cornerRadius = 8; fontSize = 24
+            cornerRadius = 8; fontSize = 24
         } else if width >= 750 && landscape || width >= 800 {
             arrangement = .innerLandscape
             inset = 10.333; keyHeight = 42.333; rowGap = 13; keyGap = 10.333
             middleInset = 39.67; sideGap = 26; shiftWidth = 92.667
-            returnWidth = 112; modeWidth = 46.667; cornerRadius = 12; fontSize = 30
+            returnWidth = 112; cornerRadius = 12; fontSize = 30
         } else if landscape {
             arrangement = .outerLandscape
             inset = 5; keyHeight = 33.333; rowGap = 9; keyGap = 7.333
             middleInset = 26; sideGap = 17.67; shiftWidth = 60.333
-            returnWidth = 104; modeWidth = 45.333; cornerRadius = 10; fontSize = 25
+            returnWidth = 104; cornerRadius = 10; fontSize = 25
         } else if width >= 600 {
             arrangement = .innerPortrait
             inset = 11.667; keyHeight = 49.667; rowGap = 14; keyGap = 9
             middleInset = 32.333; sideGap = 22; shiftWidth = 74.333
-            returnWidth = 120; modeWidth = 50.667; cornerRadius = 12; fontSize = 31
+            returnWidth = 120; cornerRadius = 12; fontSize = 31
         } else if width >= 450 {
             arrangement = .outerPortrait
             // Measured against both native keyboards on iPhone Duo, 2026-11-16.
             inset = 0; keyHeight = 44.667; rowGap = 11.667; keyGap = 6.667
             middleInset = 22.667; sideGap = 14.667; shiftWidth = 54
-            returnWidth = 96; modeWidth = 39.667; cornerRadius = 10; fontSize = 28
+            returnWidth = 96; cornerRadius = 10; fontSize = 28
         } else {
             arrangement = .phone
             inset = 6.67; keyHeight = 43; rowGap = 11; keyGap = 6
             middleInset = 20; sideGap = 13.333; shiftWidth = 45
-            // Bottom row (designer spec 2026-11-26): 123 and Language 1.25,
+            // Bottom row (designer spec 2026-11-26): circular 123, Language 1.25,
             // Emoji 1, Return 2.5 letter keys; Space takes the rest.
             let letter = max(20, (width - 2 * 6.67 - 9 * 6) / 10); phoneLetter = letter
             returnWidth = 2.5 * letter
-            modeWidth = 1.25 * letter; cornerRadius = 8.5; fontSize = 25
+            cornerRadius = 8.5; fontSize = 25
         }
         letterWidth = phoneLetter
         // Mini has no candidate strip to provide breathing room. Match its top

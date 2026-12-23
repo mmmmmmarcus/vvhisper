@@ -20,7 +20,14 @@ import Foundation
                 self.enabling = false; self.enabled = granted
                 self.status = granted ? "Dictate directly in the keyboard." : "Allow microphone access in Settings."
                 self.onChange?()
-                if granted { Task { try? await ServiceEnrollment.prepare() } }
+                if granted, ServiceSession.baseURL != nil {
+                    do { try await ServiceEnrollment.prepare() }
+                    catch {
+                        self.enabled = false
+                        self.status = "Voice activation failed. Check your connection and reopen vvhisper."
+                        self.onChange?()
+                    }
+                }
             }
         }
     }

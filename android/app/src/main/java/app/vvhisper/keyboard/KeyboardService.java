@@ -70,18 +70,63 @@ public final class KeyboardService extends InputMethodService {
     private String liveFinalCandidate = "";
     private java.util.List<String> voiceDictionary = java.util.List.of();
     private boolean voiceReleased, speculativeAttempted, polishEnabled;
-    private boolean sendAfter;
+    private boolean sendAfter, translateAfter;
     private View languageKey;
-    private Keycap dictationTarget;
     private KeyGesture activeGesture;
-    private void clearDictationTarget() {
-        if (dictationTarget != null) dictationTarget.setDictationTarget(0);
-        dictationTarget = null;
+    private int activeZone = -1;
+    private boolean voiceZonesVisible;
+
+    static int zoneAt(float x, float y, int width, int height) {
+        if (x < 0 || y < 0 || x >= width || y >= height) return -1;
+        return Math.min(2, (int)(3 * x / width));
     }
-    private void highlightDictationTarget(View target, boolean cancel) {
-        clearDictationTarget();
-        if (target instanceof Keycap cap) { dictationTarget=cap; cap.setDictationTarget(cancel?0xffc62828:0xff1976d2); }
+
+    private int voiceZone(float x, float y) {
+        if (!voiceZonesVisible || strip == null || !strip.isShown()) return -1;
+        int[] origin = new int[2];
+        strip.getLocationOnScreen(origin);
+        return zoneAt(x-origin[0], y-origin[1], strip.getWidth(), strip.getHeight());
     }
+
+    private void paintVoiceZones() {
+        if (!voiceZonesVisible) return;
+        for (int i=0; i<3; i++) {
+            View icon = ((FrameLayout) strip.getChildAt(i)).getChildAt(0);
+            float scale = i == activeZone ? 1.29f : 1f;
+            icon.animate().cancel();
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                icon.setScaleX(scale);
+                icon.setScaleY(scale);
+            } else {
+                icon.animate().scaleX(scale).scaleY(scale).setDuration(i == activeZone ? 290 : 140)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(i == activeZone ? 2f : 0f)).start();
+            }
+        }
+    }
+
+    private void showVoiceZones() {
+        int[] icons = {R.drawable.voice_translate, R.drawable.voice_up, R.drawable.voice_cancel};
+        String[] titles = {zh() ? "翻译" : "Translate", actionIsSend() ? (zh() ? "发送" : "Send")
+                : (zh() ? "完成" : "Finish"), zh() ? "取消" : "Cancel"};
+        for (int i = 0; i < icons.length; i++) {
+            FrameLayout zone = new FrameLayout(this);
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(icons[i]);
+            icon.setContentDescription(titles[i]);
+            icon.setColorFilter(i == 1 ? 0xff007aff : ink);
+            if (i == 1) {
+                GradientDrawable background = new GradientDrawable();
+                background.setCornerRadius(dp(17));
+                background.setColor(0xffcce5ff);
+                zone.setBackground(background);
+            }
+            zone.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+            strip.addView(zone, new LinearLayout.LayoutParams(0, dp(34), 1));
+        }
+        voiceZonesVisible = true;
+        if (activeZone >= 0) paintVoiceZones();
+    }
+
     private boolean animateLanguage;
     private long lastSpace;
     private String spaceBefore = "", spaceAfter = "";
@@ -153,6 +198,7 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (VoiceService.enabled) VoiceService.initialize(this);
         clipboardHistory = new ClipboardHistory(this);
         snippets = new Snippets(this);
         clipListener = () -> {
@@ -299,7 +345,7 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onFinishInputView(boolean finishing) {
         typedEnglish=correctionResult="";typedDestination=correctionDestination=null;
-        clearDictationTarget();
+        activeZone = -1;
         if (board != null) { board.clearPreview(); board.cancelModeGesture(); }
         if (alphabet != null) alphabet.setCompact(mini, false);
         cancelVoice(false);
@@ -530,7 +576,7 @@ public final class KeyboardService extends InputMethodService {
         keyColor = skin.color(dark, "key", keyColor);
         special = skin.color(dark, "function", special);
         ink = skin.color(dark, "text", ink);
-        clearDictationTarget();
+        activeZone = -1;
         board.removeAllViews();
         alphabet = null;
         expandedPanel = null;
@@ -914,6 +960,13 @@ public final class KeyboardService extends InputMethodService {
         int size = kind.equals("letter") || kind.equals("symbol") ? 21 : 14;
         if (desc.equals("Letters or symbols")) size = 15;
         TextView key = new Keycap(this, label, icon, "", kind.equals("action") && (!label.equals("↵") || skin.emphasizeReturn(skinNight)) ? skin.color(skinNight, "actionText", skinNight ? Color.BLACK : Color.WHITE) : ink, size, kind.equals("letter") || kind.equals("symbol"));
+        Keycap cap = (Keycap) key;
+        cap.recordingFill = keyColor;
+        cap.circularPalette = desc.equals("Letters or symbols");
+        // The dedicated number pad has no Space in its bottom row.
+        cap.absorbsPaletteWidth = kind.equals("Space") || (numericPage && label.equals("0"));
+        if (cap.circularPalette)
+            cap.setAutoSizeTextTypeUniformWithConfiguration(8, size, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         key.setContentDescription(desc);
         key.setFocusable(true);
         GradientDrawable shape = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
@@ -1180,8 +1233,7 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void submitDictation() {
-        EditorInfo info = getCurrentInputEditorInfo();
-        if (editor() != null && info != null && (info.imeOptions & EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEND) {
+        if (editor() != null && actionIsSend()) {
             if (editor().performEditorAction(EditorInfo.IME_ACTION_SEND)) return;
         }
         message("Text ready. Tap Send in the app.");
@@ -1242,11 +1294,16 @@ public final class KeyboardService extends InputMethodService {
                 && spelling.isEmpty() && englishWord.isEmpty() && !snippetsOpen) return;
         main.removeCallbacks(emptyHintDismiss);
         strip.configure(false, false, null, null);
+        voiceZonesVisible = false;
         strip.removeAllViews();
         strip.setOnTouchListener(null);
         strip.setOnClickListener(null);
         strip.setContentDescription(null);
-        if (voice != null && (notice.isEmpty() || notice.equals("Finishing…") || notice.equals("Polishing…"))) return;
+        if (voice != null && !voiceReleased && pending == null && notice.isEmpty()) {
+            showVoiceZones();
+            return;
+        }
+        if (voice != null && (notice.isEmpty() || notice.equals("Finishing…") || notice.equals("Polishing…") || notice.equals("Translating…"))) return;
         if (voice != null || !notice.isEmpty()) {
             TextView status =
                     tile(!notice.isEmpty() ? notice : "Listening…", "Dictation status", 15);
@@ -1449,7 +1506,10 @@ public final class KeyboardService extends InputMethodService {
             }
             @Override public int getItemCount() { return items.size(); }
         });
-        strip.addView(list,new LinearLayout.LayoutParams(0,dp(44),1));
+        // Raise the 44dp shortcut row by 2dp inside the 48dp header.
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(0,dp(44),1);
+        layout.gravity = Gravity.TOP;
+        strip.addView(list,layout);
     }
     private void showSnippets(List<Snippets.Entry> items, boolean matching) {
         if (!matching) pill(strip,"‹","Back to clipboard",special,()->{snippetsOpen=false; refreshStrip();});
@@ -1681,8 +1741,12 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void beginVoice() {
-        clearDictationTarget();
+        activeZone = -1;
         if (secure || editor() == null || voice != null) return;
+        if (VoiceService.enabled && !VoiceService.enrolled()) {
+            message("Open vvhisper → Voice Access to pair this device.");
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             message(MICROPHONE_PERMISSION_NOTICE);
@@ -1692,7 +1756,7 @@ public final class KeyboardService extends InputMethodService {
         deleted = "";
         notice = "";
         preview = "";
-        sendAfter = false;
+        sendAfter = translateAfter = false;
         typedEnglish = correctionResult = "";
         CharSequence selected = editor().getSelectedText(0);
         displaced = selected == null ? "" : selected.toString();
@@ -1714,13 +1778,13 @@ public final class KeyboardService extends InputMethodService {
         voiceDictionary = java.util.List.copyOf(words);
         var dictionary = voiceDictionary;
         polishPipeline.cancel();
-        polishPipeline = new DictationPolishPipeline((source, key, completion) -> DictationPolisher.start(source, key, dictionary, completion));
+        polishPipeline = new DictationPolishPipeline((source, key, completion) -> DictationPolisher.start(source, key, dictionary, translateAfter, completion));
         polishEnabled = prefs().getBoolean("polish", true);
         try {
             voice =
                     Dictation.start(
                             this,
-                            ProviderKey.SEED.read(this),
+                            VoiceService.enabled ? "" : ProviderKey.SEED.read(this),
                             zh() ? "zh-CN" : "en-US",
                             new Dictation.Listener() {
                                 private String previous = "";
@@ -1775,11 +1839,11 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void speculatePolish() {
-        if (!voiceReleased || speculativeAttempted || liveFinalCandidate.isEmpty() ||
+        if (translateAfter || !voiceReleased || speculativeAttempted || liveFinalCandidate.isEmpty() ||
                 (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(liveFinalCandidate)))) return;
         try {
-            String key = ProviderKey.ARK.read(this);
-            if (key.isEmpty()) return;
+            String key = VoiceService.enabled ? "" : ProviderKey.ARK.read(this);
+            if (!VoiceService.enabled && key.isEmpty()) return;
             speculativeAttempted = true;
             polishPipeline.start(liveFinalCandidate, key);
             if (dictationTiming != null) dictationTiming.put("speculation", "started");
@@ -1790,7 +1854,7 @@ public final class KeyboardService extends InputMethodService {
         preview = preview.trim();
         if (preview.isEmpty()) { closeVoice(); return; }
         if (dictationTiming != null) dictationTiming.mark("recognition");
-        if (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(preview))) {
+        if (!translateAfter && (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(preview)))) {
             if (dictationTiming != null) { dictationTiming.put("polish", polishEnabled ? "skippedShort" : "disabled"); dictationTiming.mark("textReady"); }
             boolean committed = owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1);
             if (committed && dictationTiming != null) dictationTiming.mark("committed");
@@ -1804,23 +1868,23 @@ public final class KeyboardService extends InputMethodService {
             return;
         }
         String key = "";
-        if (polishEnabled) {
+        if (!VoiceService.enabled && (translateAfter || polishEnabled)) {
             try { key = ProviderKey.ARK.read(this); } catch (Exception ignored) { }
         }
-        boolean requestedEditing = polishEnabled;
-        if (key.isEmpty() || start < 0 || owner.getExtractedText(new ExtractedTextRequest(), 0) == null) {
+        String unavailable = translateAfter ? "Translation unavailable in this editor." : "Polishing unavailable in this editor.";
+        if ((!VoiceService.enabled && key.isEmpty()) || start < 0 || owner.getExtractedText(new ExtractedTextRequest(), 0) == null) {
             boolean send = owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1) && sendAfter;
             closeVoice();
-            if (requestedEditing) message(key.isEmpty()
+            message(!VoiceService.enabled && key.isEmpty()
                     ? "Import a profile with a polishing key in vvhisper → Sync."
-                    : "Polishing unavailable in this editor.");
+                    : unavailable);
             if (send) submitDictation();
             return;
         }
         if (!owner.setComposingText(preview, 1)) {
             owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1);
             closeVoice();
-            message("Polishing unavailable in this editor.");
+            message(unavailable);
             return;
         }
         PendingDictation draft = new PendingDictation(owner, start, preview);
@@ -1828,11 +1892,11 @@ public final class KeyboardService extends InputMethodService {
             // Editors that cannot verify the range keep the ASR draft locally.
             owner.finishComposingText();
             closeVoice();
-            message("Polishing unavailable in this editor.");
+            message(unavailable);
             return;
         }
         pending = draft;
-        notice = "Polishing…";
+        notice = translateAfter ? "Translating…" : "Polishing…";
         refreshStrip();
         boolean reused = polishPipeline.matches(preview);
         if (dictationTiming != null && speculativeAttempted) dictationTiming.put("speculation", reused ? "reused" : "discarded");
@@ -1843,7 +1907,7 @@ public final class KeyboardService extends InputMethodService {
     private void finishPolish(PendingDictation draft, String text, boolean sentencePunctuation, String error) {
         if (pending != draft) return;
         if (dictationTiming != null) { dictationTiming.put("polishDuration", polishPipeline.duration()); dictationTiming.mark("textReady"); }
-        boolean committed = draft.complete(editor(), SentencePunctuation.apply(text == null ? preview : text, sentencePunctuation));
+        boolean committed = draft.complete(editor(), translateAfter && error == null && text != null ? text : SentencePunctuation.apply(text == null ? preview : text, sentencePunctuation));
         if (committed && dictationTiming != null) dictationTiming.mark("committed");
         boolean send = committed && sendAfter;
         closeVoice();
@@ -1875,9 +1939,12 @@ public final class KeyboardService extends InputMethodService {
         }
     }
 
-    private void stopVoice(boolean send) {
+    private void stopVoice(boolean send) { stopVoice(send, false); }
+
+    private void stopVoice(boolean send, boolean translate) {
         if (voice == null || pending != null || voiceReleased) return;
         sendAfter = send;
+        translateAfter = translate;
         voiceReleased = true;
         if (dictationTiming != null) { dictationTiming.released = SystemClock.elapsedRealtime(); dictationTiming.duration("hold", dictationTiming.started); }
         voice.stop();
@@ -1896,10 +1963,11 @@ public final class KeyboardService extends InputMethodService {
         main.removeCallbacks(timeout);
         if (voice != null) voice.cancel();
         voice = null;
+        activeZone = -1;
         preview = "";
         displaced = "";
         notice = "";
-        sendAfter = false; updateVoiceLevel(0);
+        sendAfter = translateAfter = false; updateVoiceLevel(0);
         refreshStrip();
     }
 
@@ -1973,6 +2041,11 @@ public final class KeyboardService extends InputMethodService {
                 && x < loc[0] + v.getWidth()
                 && y >= loc[1]
                 && y < loc[1] + v.getHeight();
+    }
+
+    static int holdDelayMillis(String kind, boolean gap) {
+        if (gap || kind.equals("letter")) return 200;
+        return kind.equals("Hold to dictate") ? 250 : 380;
     }
 
     private final class KeyGesture implements View.OnTouchListener {
@@ -2055,7 +2128,7 @@ public final class KeyboardService extends InputMethodService {
             this.kind = kind;
             key.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) {}
-                public void onViewDetachedFromWindow(View v) { if(activeGesture==KeyGesture.this)activeGesture=null; clearDictationTarget(); hideBubble(); key.removeCallbacks(holdAction); key.removeCallbacks(repeat); }
+                public void onViewDetachedFromWindow(View v) { if(activeGesture==KeyGesture.this)activeGesture=null; activeZone = -1; hideBubble(); key.removeCallbacks(holdAction); key.removeCallbacks(repeat); }
             });
         }
 
@@ -2115,7 +2188,9 @@ public final class KeyboardService extends InputMethodService {
                     consumed = dictating = cursor = false;
                     key.setPressed(true);
                     KeyFeedback.play(key, HapticFeedbackConstants.KEYBOARD_TAP);
-                    preview(); key.postDelayed(holdAction, kind.equals("Hold to dictate") ? 250 : 380);
+                    preview();
+                    long deadline = event.getEventTime() + holdDelayMillis(kind, gap);
+                    key.postDelayed(holdAction, Math.max(0, deadline - SystemClock.uptimeMillis()));
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (symbolsToChoose != null && alternatives != null) {
@@ -2127,15 +2202,16 @@ public final class KeyboardService extends InputMethodService {
                         return true;
                     }
                     if (dictating && heldId == voiceId) {
-                        if (inside(deleteKey, px, py) || !inside(board, px, py)) {
-                            boolean onDelete=inside(deleteKey,px,py);
+                        if (!inside(board, px, py)) {
                             cancelVoice(false);
-                            if(onDelete) { highlightDictationTarget(deleteKey,true); KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP); }
                             dictating = false;
-                        } else if (inside(returnKey, px, py)) {
-                            stopVoice(true);
-                            highlightDictationTarget(returnKey,false); KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP);
-                            dictating = false;
+                        } else {
+                            int zone = voiceZone(px, py);
+                            if (zone != activeZone) {
+                                activeZone = zone;
+                                paintVoiceZones();
+                                if (zone >= 0) KeyFeedback.play(key,HapticFeedbackConstants.KEYBOARD_TAP);
+                            }
                         }
                     } else if (!gap && !consumed && kind.equals("Delete") && x-px>dp(16) && x-px>Math.abs(py-y)*1.5f) {
                         key.removeCallbacks(holdAction); hideBubble(); deleteSwipe=true;
@@ -2175,7 +2251,7 @@ public final class KeyboardService extends InputMethodService {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     if(activeGesture==this)activeGesture=null;
-                    clearDictationTarget();
+                    activeZone = -1;
                     key.removeCallbacks(holdAction);
                     key.removeCallbacks(repeat);
                     key.setPressed(false); key.setTranslationX(0); key.setAlpha(1);
@@ -2190,7 +2266,12 @@ public final class KeyboardService extends InputMethodService {
                     if (choice != null && editor() == symbolOwner && symbolBefore.equals(contextText(true)) && symbolAfter.equals(contextText(false))) type(choice,false);
                     if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                         if (dictating && heldId == voiceId) cancelVoice(false);
-                    } else if (dictating && heldId == voiceId) stopVoice(false);
+                    } else if (dictating && heldId == voiceId) {
+                        int zone = voiceZone(px, py);
+                        if (pressOwner != editor() || !inside(board,px,py) || zone == 2)
+                            cancelVoice(false);
+                        else stopVoice(zone == 1, zone == 0);
+                    }
                     else if (!consumed && !kind.equals("Hold to dictate")) key.performClick();
                     return true;
                 default:

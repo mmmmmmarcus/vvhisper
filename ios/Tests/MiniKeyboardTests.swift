@@ -143,6 +143,23 @@ import UIKit
         }
     }
 
+    func testDictationHoldStartsAt200msWithoutSwallowingShortTaps() async throws {
+        try await withKeyboard { keyboard, proxy in
+            let a = try key("a", keyboard)
+            press(a, at: 1)
+            a.advancePress(to: 1.199)
+            a.releasePress()
+            XCTAssertEqual(proxy.editor.text, "a")
+            XCTAssertTrue(keyboard.testingVoiceCommands.isEmpty)
+            press(a, at: 2)
+            a.advancePress(to: 2.2)
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
+            a.releasePress()
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .finish)
+            XCTAssertEqual(proxy.editor.text, "a")
+        }
+    }
+
     func testMiniDictationWaitsForSecondFingerThenSupportsCancelAndFinish() async throws {
         try await withKeyboard { keyboard, _ in
             keyboard.setMiniMode(true); layout(keyboard, width: 466, landscape: false)
@@ -153,7 +170,10 @@ import UIKit
             dictate.advancePress(to: 100.51)
             XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
             let point = dictate.convert(CGPoint(x: delete.bounds.midX, y: delete.bounds.midY), from: delete)
-            XCTAssertTrue(dictate.movePress(to: point, at: 100.6)); dictate.releasePress()
+            XCTAssertTrue(dictate.movePress(to: point, at: 100.6))
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
+            XCTAssertFalse(dictate.movePress(to: CGPoint(x: -100, y: -100), at: 100.7))
+            dictate.releasePress()
             XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .cancel)
             press(dictate, at: 101.25); dictate.advancePress(to: 101.51); dictate.releasePress()
             XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .finish)

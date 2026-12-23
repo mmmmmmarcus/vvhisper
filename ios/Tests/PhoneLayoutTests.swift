@@ -52,7 +52,7 @@ final class PhoneLayoutTests: XCTestCase {
         return rows.keys.sorted().map { y in rows[y]!.sorted { frame($0, in: keyboard).minX < frame($1, in: keyboard).minX } }
     }
 
-    func testPaletteAndReturnKeepPillShapeDuringDictationFeedback() async throws {
+    func testCircularPaletteAndPillReturnDuringDictationFeedback() async throws {
         try await withSavedPreferences {
             for width in phoneWidths {
                 let (keyboard, _) = makeKeyboard(width: width)
@@ -82,7 +82,6 @@ final class PhoneLayoutTests: XCTestCase {
                            "No +50 accessory row at \(width)")
             let letter = (width - 2 * metrics.inset - 9 * metrics.keyGap) / 10
             XCTAssertEqual(metrics.letterWidth, letter, accuracy: 0.01)
-            XCTAssertEqual(metrics.modeWidth / letter, 1.25, accuracy: 0.01)
             XCTAssertEqual(metrics.languageWidth / letter, 1.25, accuracy: 0.01)
             XCTAssertEqual(metrics.switcherWidth / letter, 1, accuracy: 0.01)
             XCTAssertEqual(metrics.returnWidth / letter, 2.5, accuracy: 0.01)
@@ -107,7 +106,8 @@ final class PhoneLayoutTests: XCTestCase {
                 let w = frame(try control("keyboard.key.w", keyboard), in: keyboard)
                 let letter = q.width, letterGap = w.minX - q.maxX
                 let frames = rows[3].map { frame($0, in: keyboard) }
-                for (index, ratio) in [(0, 1.25), (1, 1.25), (2, 1.0), (4, 2.5)] {
+                XCTAssertEqual(frames[0].width, frames[0].height, accuracy: 0.5)
+                for (index, ratio) in [(1, 1.25), (2, 1.0), (4, 2.5)] {
                     XCTAssertEqual(frames[index].width / letter, CGFloat(ratio), accuracy: 0.05, "\(ids[index]) at \(width)")
                 }
                 XCTAssertGreaterThan(frames[3].width, 3 * letter, "Space takes the rest at \(width)")
@@ -121,7 +121,7 @@ final class PhoneLayoutTests: XCTestCase {
                 XCTAssertEqual(frames[0].minX, q.minX, accuracy: 0.5)
                 XCTAssertEqual(frames[4].maxX, frame(try control("keyboard.key.p", keyboard), in: keyboard).maxX, accuracy: 0.5)
                 XCTAssertLessThanOrEqual(frames[4].maxY, keyboard.view.bounds.height + 0.5)
-                // Emoji and Language retain function corners; the palette key is a pill.
+                // Emoji and Language retain function corners; the palette key is circular.
                 let emoji = try XCTUnwrap(rows[3][2] as? UIButton), mode = try XCTUnwrap(rows[3][0] as? KeyControl)
                 let language = try XCTUnwrap(rows[3][1] as? KeyControl)
                 for style in [UIUserInterfaceStyle.light, .dark] {
@@ -163,20 +163,19 @@ final class PhoneLayoutTests: XCTestCase {
         }
     }
 
-    func testDuoArrangementsAreUnchanged() async throws {
+    func testDuoPaletteTracksHeightWithoutChangingOtherFunctions() async throws {
         // Values measured on iPhone Duo before the 2026-11-26 phone change.
-        let expected: [(CGFloat, Bool, KeyboardMetrics.Arrangement, CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (466, false, .outerPortrait, 39.667, 39.667, 96, 47 + 4 * 44.667 + 3 * 11.667 + 6.667),
-            (470, false, .outerPortrait, 39.667, 39.667, 96, 47 + 4 * 44.667 + 3 * 11.667 + 6.667),
-            (640, false, .innerPortrait, 50.667, 50.667, 120, 47 + 4 * 49.667 + 3 * 14 + 3.333),
-            (655, false, .innerPortrait, 50.667, 50.667, 120, 47 + 4 * 49.667 + 3 * 14 + 3.333),
-            (529, true, .outerLandscape, 45.333, 45.333, 104, 43 + 4 * 33.333 + 3 * 9 + 4),
-            (802, true, .innerLandscape, 46.667, 46.667, 112, 43.333 + 4 * 42.333 + 3 * 13 + 3.667),
+        let expected: [(CGFloat, Bool, KeyboardMetrics.Arrangement, CGFloat, CGFloat, CGFloat)] = [
+            (466, false, .outerPortrait, 39.667, 96, 47 + 4 * 44.667 + 3 * 11.667 + 6.667),
+            (470, false, .outerPortrait, 39.667, 96, 47 + 4 * 44.667 + 3 * 11.667 + 6.667),
+            (640, false, .innerPortrait, 50.667, 120, 47 + 4 * 49.667 + 3 * 14 + 3.333),
+            (655, false, .innerPortrait, 50.667, 120, 47 + 4 * 49.667 + 3 * 14 + 3.333),
+            (529, true, .outerLandscape, 45.333, 104, 43 + 4 * 33.333 + 3 * 9 + 4),
+            (802, true, .innerLandscape, 46.667, 112, 43.333 + 4 * 42.333 + 3 * 13 + 3.667),
         ]
-        for (width, landscape, arrangement, mode, switcher, enter, height) in expected {
+        for (width, landscape, arrangement, switcher, enter, height) in expected {
             let metrics = KeyboardMetrics(width: width, landscape: landscape)
             XCTAssertEqual(metrics.arrangement, arrangement, "\(width)")
-            XCTAssertEqual(metrics.modeWidth, mode, accuracy: 0.001)
             XCTAssertEqual(metrics.switcherWidth, switcher, accuracy: 0.001)
             XCTAssertEqual(metrics.languageWidth, switcher, accuracy: 0.001)
             XCTAssertEqual(metrics.returnWidth, enter, accuracy: 0.001)
@@ -194,7 +193,7 @@ final class PhoneLayoutTests: XCTestCase {
                                ["keyboard.key.123", "keyboard.key.language", "keyboard.key.globe", "keyboard.key.space", "keyboard.key.return"])
                 let metrics = KeyboardMetrics(width: width, landscape: landscape)
                 let widths = rows.last!.map { frame($0, in: keyboard).width }
-                XCTAssertEqual(widths[0], metrics.modeWidth, accuracy: 0.5)
+                XCTAssertEqual(widths[0], rows.last![0].bounds.height, accuracy: 0.5)
                 XCTAssertEqual(widths[1], metrics.switcherWidth, accuracy: 0.5)
                 XCTAssertEqual(widths[2], metrics.switcherWidth, accuracy: 0.5)
                 XCTAssertEqual(widths[4], metrics.returnWidth, accuracy: 0.5)
