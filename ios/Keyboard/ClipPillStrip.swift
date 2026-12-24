@@ -184,7 +184,6 @@ enum KeyboardPillStyle {
     }
     static func update(_ capsule: UIView, highlighted: Bool) {
         capsule.backgroundColor = highlighted ? pressedFill : restingFill
-        (capsule as? KeyboardPillCapsule)?.applySkin(highlighted: highlighted)
     }
     static func frame(in bounds: CGRect) -> CGRect {
         // Lift only the visible capsule, keeping the full row available for taps.
@@ -196,33 +195,9 @@ enum KeyboardPillStyle {
     }
 }
 
-/// Reuses the key surface paint without changing a pill's size or tap target.
-final class KeyboardPillCapsule: UIView {
-    private let gloss = KeyboardSkinGloss()
-    private var highlighted = false
-    override init(frame: CGRect) {
-        super.init(frame: frame); layer.insertSublayer(gloss, at: 0)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (capsule: KeyboardPillCapsule, _: UITraitCollection) in
-            capsule.applySkin(highlighted: capsule.highlighted)
-        }
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func applySkin(highlighted: Bool) {
-        self.highlighted = highlighted
-        let skin = KeyboardSkinPaint.selected
-        let authored = skin.palette(traitCollection)?.finish != nil
-        clipsToBounds = !authored
-        backgroundColor = highlighted ? KeyboardPillStyle.pressedFill : authored ? .clear : KeyboardPillStyle.restingFill
-        gloss.configure(skin: skin, traits: traitCollection, role: \.function, bounds: bounds,
-                        radius: min(bounds.width, bounds.height) / 2, suppressed: !authored || highlighted)
-    }
-    override func layoutSubviews() { super.layoutSubviews(); applySkin(highlighted: highlighted) }
-    func refreshSkin() { applySkin(highlighted: highlighted) }
-}
-
 /// A shared capsule inside a full-height tap target.
 final class ClipPillButton: UIButton {
-    let capsule = KeyboardPillCapsule()
+    let capsule = UIView()
     let iconView = UIImageView()
     let titleView = UILabel()
     private(set) var clip: ClipPill?

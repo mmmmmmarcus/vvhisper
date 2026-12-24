@@ -23,6 +23,7 @@ import CoreHaptics
     private(set) var verificationCustomCompletions = 0
     private(set) var verificationFallbacks = 0
     private(set) var verificationRequests = 0
+    private(set) var verificationEngineStarts = 0
     #endif
 
     func configure(_ preferences: KeyboardPreferences) {
@@ -45,6 +46,19 @@ import CoreHaptics
         if !ready { fallback.prepare() }
         guard !ready, !starting, ProcessInfo.processInfo.systemUptime >= retryAfter,
               CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        // A dismissal in this same turn must not open a hardware channel.
+        // While the engine warms, taps still use UIKit synchronously.
+        starting = true
+        let requested = generation
+        Task { @MainActor [weak self] in
+            guard let self, self.active, self.generation == requested else { return }
+            self.startEngine()
+        }
+    }
+    private func startEngine() {
+        #if DEBUG
+        verificationEngineStarts += 1
+        #endif
         do {
             if engine == nil {
                 let engine = try CHHapticEngine()
@@ -65,7 +79,6 @@ import CoreHaptics
                 }
                 self.engine = engine
             }
-            starting = true
             let generation = generation
             engine?.start { [weak self] error in
                 let succeeded = error == nil
@@ -81,6 +94,7 @@ import CoreHaptics
                 }
             }
         } catch {
+            starting = false
             retryAfter = ProcessInfo.processInfo.systemUptime + 3
             #if DEBUG
             verificationErrorCode = (error as NSError).code

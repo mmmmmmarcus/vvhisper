@@ -266,9 +266,16 @@ import CoreText
                     keyboard.closeSnippets()
                 }
             }
+            let report = try JSONSerialization.data(withJSONObject: measurements, options: [.prettyPrinted, .sortedKeys])
+            let attachment = XCTAttachment(data: report, uniformTypeIdentifier: "public.json")
+            attachment.name = "sizing-measurements.json"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            #if targetEnvironment(simulator)
             let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             let url = root.appendingPathComponent(".airbuild/artifacts/phone-layout/sizing-measurements.json")
-            try JSONSerialization.data(withJSONObject: measurements, options: [.prettyPrinted, .sortedKeys]).write(to: url)
+            try report.write(to: url)
+            #endif
         }
     }
 
@@ -294,10 +301,12 @@ import CoreText
         let png = try XCTUnwrap(image.pngData())
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+        #if targetEnvironment(simulator)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = root.appendingPathComponent(".airbuild/artifacts/phone-layout")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try png.write(to: directory.appendingPathComponent("\(name).png"))
+        #endif
     }
     func testCandidateAndSnippetHeadersStayInsideFullExtensionFrame() async throws {
         try await withHost { keyboard, proxy, host in

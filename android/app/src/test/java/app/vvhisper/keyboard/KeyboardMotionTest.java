@@ -32,8 +32,9 @@ public class KeyboardMotionTest {
     @Test public void voiceReleaseZonesAreConfinedToTheHeader() {
         for (int width : new int[]{320, 390, 800}) {
             assertEquals(0, KeyboardService.zoneAt(0,24,width,48));
+            assertEquals(0, KeyboardService.zoneAt(width/2f-1,24,width,48));
             assertEquals(1, KeyboardService.zoneAt(width/2f,24,width,48));
-            assertEquals(2, KeyboardService.zoneAt(width-1,24,width,48));
+            assertEquals(1, KeyboardService.zoneAt(width-1,24,width,48));
             assertEquals(-1, KeyboardService.zoneAt(width/2f,48,width,48));
             assertEquals(-1, KeyboardService.zoneAt(width,24,width,48));
             assertEquals(-1, KeyboardService.zoneAt(0,0,width,0));

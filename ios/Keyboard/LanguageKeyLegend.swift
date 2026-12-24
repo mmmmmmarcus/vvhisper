@@ -22,7 +22,7 @@ final class LanguageKeyLegend: UIView {
         for (label, text) in [(chinese, "中"), (english, "EN")] {
             label.text = text
             label.font = .systemFont(ofSize: Self.fontSize, weight: .medium)
-            label.textAlignment = .center; label.textColor = KeyboardSkinPaint.text
+            label.textAlignment = .center; label.textColor = .label
             addSubview(label)
         }
     }
@@ -56,10 +56,6 @@ final class LanguageKeyLegend: UIView {
             for label in [chinese, english] { label.layer.removeAllAnimations() }
             UIView.performWithoutAnimation { self.applyLanguage() }
         }
-    }
-
-    func applySkin() {
-        chinese.textColor = KeyboardSkinPaint.text; english.textColor = KeyboardSkinPaint.text
     }
 
     private func applyLanguage() {

@@ -1,7 +1,6 @@
 import Foundation
 
 struct KeyboardPreferences: Codable, Equatable {
-    var skinID = "native"
     var hapticStrength = 0.45
     var hapticSharpness = 0.7
     var mixedTypingEnabled = false
@@ -12,8 +11,7 @@ struct KeyboardPreferences: Codable, Equatable {
     static let voiceSessionChoices = [1, 5, 10, 15, 30, 60]
 
     init(hapticStrength: Double = 0.45, hapticSharpness: Double = 0.7, mixedTypingEnabled: Bool = false, voiceSessionMinutes: Int = 15,
-         autoCorrectionEnabled: Bool = true, smartSpacingEnabled: Bool = true, automaticCorrectionEnabled: Bool = true, skinID: String = "native") {
-        self.skinID = skinID
+         autoCorrectionEnabled: Bool = true, smartSpacingEnabled: Bool = true, automaticCorrectionEnabled: Bool = true) {
         self.hapticStrength = Self.normalizedStrength(hapticStrength)
         self.hapticSharpness = Self.normalizedSharpness(hapticSharpness)
         self.mixedTypingEnabled = mixedTypingEnabled
@@ -23,10 +21,9 @@ struct KeyboardPreferences: Codable, Equatable {
         self.voiceSessionMinutes = Self.normalizedSessionMinutes(voiceSessionMinutes)
     }
 
-    private enum CodingKeys: String, CodingKey { case skinID, hapticStrength, hapticSharpness, mixedTypingEnabled, voiceSessionMinutes, autoCorrectionEnabled, smartSpacingEnabled, automaticCorrectionEnabled }
+    private enum CodingKeys: String, CodingKey { case hapticStrength, hapticSharpness, mixedTypingEnabled, voiceSessionMinutes, autoCorrectionEnabled, smartSpacingEnabled, automaticCorrectionEnabled }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        skinID = try values.decodeIfPresent(String.self, forKey: .skinID) ?? "native"
         hapticStrength = Self.normalizedStrength(try values.decodeIfPresent(Double.self, forKey: .hapticStrength) ?? 0.45)
         hapticSharpness = Self.normalizedSharpness(try values.decodeIfPresent(Double.self, forKey: .hapticSharpness) ?? 0.7)
         // Existing installations have only hapticStrength. Never opt them into an experiment.

@@ -140,10 +140,10 @@ struct KeyboardMetrics {
         }
     }
 
-    @MainActor static let actionKeyFill = KeyboardSkinPaint.color(\.action, fallback: UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
-    @MainActor static let actionKeyInk = KeyboardSkinPaint.color(\.actionText, fallback: UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+    @MainActor static let actionKeyFill = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+    @MainActor static let actionKeyInk = UIColor { $0.userInterfaceStyle == .dark ? .black : .white }
 
-    @MainActor static let keyFill = KeyboardSkinPaint.color(\.key, fallback: UIColor { traits in
+    @MainActor static let keyFill = UIColor { traits in
         let dark = traits.userInterfaceStyle == .dark
         if traits.accessibilityContrast == .high || UIAccessibility.isReduceTransparencyEnabled {
             return UIColor(white: dark ? 0.27 : 1, alpha: 1)
@@ -151,5 +151,5 @@ struct KeyboardMetrics {
         // Near-white caps in light mode, with a little of the system's tinted
         // backdrop still visible. Keep the darker glass treatment in dark mode.
         return UIColor(white: 1, alpha: dark ? 0.18 : 0.96)
-    })
+    }
 }

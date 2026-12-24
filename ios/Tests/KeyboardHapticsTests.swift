@@ -2,6 +2,16 @@ import XCTest
 @testable import vvhisper
 
 @MainActor final class KeyboardHapticsTests: XCTestCase {
+    func testImmediateDismissalCancelsPendingEngineStart() async {
+        let feedback = KeyboardHaptics()
+        for _ in 0..<30 {
+            feedback.prepare()
+            feedback.stop()
+        }
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(feedback.verificationEngineStarts, 0)
+    }
+
     func testOffRemainsSilentDuringRapidTaps() {
         let feedback = KeyboardHaptics()
         feedback.configure(KeyboardPreferences(hapticStrength: 0))

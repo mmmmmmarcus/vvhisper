@@ -427,13 +427,13 @@ documents or hidden context in a previously nonempty field.
 
 ### Dictation gestures — 2026-12-22
 
-Release over a key to insert the spoken language. The full keyboard has three equal
-targets in the candidate strip. Each icon grows and gives one tap on entry when
-haptics are enabled. Only the center arrow has a blue background. Release on the
+Release over a key to insert the spoken language. The full keyboard has two equal
+targets in the candidate strip (the center Send target was removed on 2026-12-24).
+Each icon grows and gives one tap on entry when haptics are enabled. Release on the
 left to translate Chinese to English or English to Simplified Chinese, even for
 short phrases or when polishing is off. Translation inserts without sending.
-If translation fails, keep the transcript and show a notice. Release in the center
-to request Send after polishing or on the right to discard this hold.
+If translation fails, keep the transcript and show a notice. Release on the right
+to discard this hold. Dictation never sends; use Return afterwards.
 Older notes about the Language, Return and Delete targets describe prior builds.
 
 ### Quiet Keys — from the center — 2026-11-18
@@ -442,7 +442,7 @@ The approved [Quiet Keys A](Design/Prototypes/quiet-keys.html) is implemented na
 Text legends fade out together on hold; a group of neutral key fills responds from
 the center and widens with speech. The host supplies a short-lived volume scalar
 from the existing microphone stream, never raw audio. Silence fades the field away;
-release restores legends without a polishing animation. The candidate strip shows Translate, Send or Finish, and Cancel icons while recording. Mini uses a soft fill inside Dictate with
+release restores legends without a polishing animation. The candidate strip shows Translate and Cancel icons while recording. Mini uses a soft fill inside Dictate with
 the same quiet response on its function keys. Both appearances and Reduce Motion are
 supported. See the [motion specification](Design/Prototypes/QUIET_KEYS.md).
 
@@ -717,11 +717,9 @@ A UIKit app automatically prepares a bounded microphone session when opened (15 
 keyboard provides offline Chinese Pinyin + English QWERTY, candidate selection,
 shift/caps lock, numbers/symbols, delete, space, return, and keyboard switching. Hold a letter key or a regular gap between keys for 200 ms to dictate;
 release to finish. Holding consumes the key instead of inserting its character.
-While recording, key legends disappear and the candidate strip shows three zones.
-Release on the left to translate, on the right to cancel, or in the center to request Send
-after polishing. Slide back to the keys before releasing to insert without sending.
-For this gesture, Return is emitted only in a Send field; other fields keep the
-final text without a newline and ask the user to send from the app.
+While recording, key legends disappear and the candidate strip shows two zones.
+Release on the left to translate or on the right to cancel. Slide back to the keys
+before releasing to insert the spoken language. Dictation never sends.
 Direct holds on Shift, Space, Return, Delete, numbers/symbols and other function
 keys never start dictation. Character keys show a raised preview on press, including
 their current capitalization or symbol. The preview disappears when dictation

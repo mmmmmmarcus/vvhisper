@@ -29,9 +29,9 @@ vvhisper is a native Android input method and companion settings app for Android
 ### Dictation targets and expanded Delete — 2026-12-02
 
 During dictation all key legends fade and the keys respond to voice level.
-On the full keyboard, slide into the candidate strip. Release in the center
-to finish and request Send, on the left to translate between Chinese and English, or on the right to discard. Each icon grows and gives one tap on entry when haptics are enabled. Slide back to the
-keys before releasing to insert without sending.
+On the full keyboard, slide into the candidate strip. Release on the left to
+translate between Chinese and English or on the right to discard; there is no center Send target. Each icon grows and gives one tap on entry when haptics are enabled. Slide back to the
+keys before releasing to insert the spoken language.
 
 Holding Delete expands one continuous cap left across M through the N key, revealing
 a trash icon. Sliding into that target clears the current field; releasing or
@@ -72,7 +72,7 @@ intercepts touches or changes key layout. Release, cancellation, holds, layout
 changes and dismissal clear it.
 
 - Tap **EN / 中** beside **?123** for direct English or Simplified Chinese Pinyin. Type `nihao` and press Space for **你好**. Swipe the strip for more candidates or expand it. Return accepts the original spelling while composing.
-- Hold a letter or a gap for 200 ms to dictate. Release over the keys to insert. In the candidate strip, release on the left to translate, on the right to cancel, or in the center to finish and send in a Send field. Sliding outside cancels. The mini Dictate key also exposes start/stop to accessibility activation.
+- Hold a letter or a gap for 200 ms to dictate. Release over the keys to insert. In the candidate strip, release on the left to translate or on the right to cancel. Sliding outside cancels. The mini Dictate key also exposes start/stop to accessibility activation.
 - Swipe up on a top-row letter to enter its displayed digit. The smiley opens the local emoji panel and the numeric keypad is available from the symbol page. The symbol page includes the comma. The full-size letter keyboard shows suggestions as you type and keeps the candidate strip at a stable height. English words and Chinese candidates can also suggest up to three local CLDR emoji. Tap an emoji to replace the current word.
 - Hold Space and drag to move the caret. Hold Enter to insert a line break. Hold Delete to repeat, then drag to the broom to clear the field. Hold Language to open Android’s input-method picker.
 - Pinch in for the compact keyboard and out for full size. In compact mode, hold the microphone to dictate. Landscape phones show a movable floating keyboard. Wide tablet layouts split the letters and spacebar. System colors follow appearance and wallpaper on Android 12 and newer.

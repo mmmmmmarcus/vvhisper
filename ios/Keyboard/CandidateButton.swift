@@ -18,7 +18,7 @@ final class CandidateButton: UIControl {
         super.init(frame: .zero)
         label.text = title
         label.font = Self.font
-        label.textColor = KeyboardSkinPaint.text
+        label.textColor = .label
         label.textAlignment = .center
         label.numberOfLines = 1
         label.isUserInteractionEnabled = false
@@ -40,7 +40,6 @@ final class CandidateButton: UIControl {
             accessibilityHint = "Press Space to select this candidate."
         }
     }
-    func applySkin() { label.textColor = KeyboardSkinPaint.text }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var intrinsicContentSize: CGSize {
         CGSize(width: ceil(label.intrinsicContentSize.width) + 16, height: 38)

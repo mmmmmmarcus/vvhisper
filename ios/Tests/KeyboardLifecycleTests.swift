@@ -68,7 +68,15 @@ import UIKit
     }
     func testRecordingFadesOnlyBaseFillAndRestoresIt() {
         let key = KeyControl(frame: .init(x: 0, y: 0, width: 44, height: 44))
-        key.overrideUserInterfaceStyle = .light
+        // Detached views can retain the device's dark traits until attached.
+        let window = UIWindow(frame: key.bounds)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(key)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        XCTAssertEqual(key.quietFeedback.traitCollection.userInterfaceStyle, .light)
         key.quietFeedback.setRecording(true, dimBase: true, mini: false)
         XCTAssertEqual(key.quietFeedback.baseOpacity, 0.22)
         XCTAssertEqual(key.alpha, 1); XCTAssertEqual(key.icon.alpha, 1)

@@ -792,7 +792,7 @@ public class KeyboardSmokeTest {
         SetupActivity activity=(SetupActivity)runner.startActivitySync(new Intent(runner.getTargetContext(),SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
         try {
             assertTrue(find("Keyboard Playground").performAction(AccessibilityNodeInfo.ACTION_CLICK));tap("Type here, or hold a letter to dictate");find("Space");SystemClock.sleep(600);
-            for(int zone:new int[]{0,2,1}) {
+            for(int zone:new int[]{0,1}) {
                 SystemClock.sleep(400);
                 Rect source=screenBounds("Q"), target=new Rect();
                 long down=SystemClock.uptimeMillis();touch(down,MotionEvent.ACTION_DOWN,source);SystemClock.sleep(80);
@@ -810,7 +810,7 @@ public class KeyboardSmokeTest {
                     } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
                     View strip = (View) field(service,"strip");
                     int[] origin = new int[2]; strip.getLocationOnScreen(origin);
-                    int x = origin[0] + strip.getWidth() * (2*zone+1) / 6;
+                    int x = origin[0] + strip.getWidth() * (2*zone+1) / 4;
                     target.set(x-1,origin[1],x+1,origin[1]+strip.getHeight());
                 });
                 SystemClock.sleep(180);
@@ -831,7 +831,7 @@ public class KeyboardSmokeTest {
                 runner.runOnMainSync(()-> {
                     assertEquals(-1,(int)field(visibleKeyboard(),"activeZone"));
                     assertEquals(1,calls[0]);
-                    assertEquals(zone == 1,(boolean)field(visibleKeyboard(),"sendAfter"));
+                    assertFalse((boolean)field(visibleKeyboard(),"sendAfter"));
                     assertEquals(zone == 0,(boolean)field(visibleKeyboard(),"translateAfter"));
                     invoke(visibleKeyboard(),"cancelVoice",boolean.class,true);
                 });

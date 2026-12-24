@@ -83,7 +83,6 @@ public final class SetupActivity extends AppCompatActivity {
                 navigationRow("Typing Settings", v -> showPage("Typing Settings"));
                 navigationRow("Snippet", v -> showPage("Snippet"));
                 navigationRow("Haptics", v -> showPage("Haptics"));
-                navigationRow("Keyboard Skin", v -> showPage("Keyboard Skin"));
                 heading(" ");
                 navigationRow("Keyboard Playground", v -> showPage("Keyboard Playground"));
                 heading(" ");
@@ -111,7 +110,6 @@ public final class SetupActivity extends AppCompatActivity {
                 break;
             case "Snippet": showSnippets(); break;
             case "Haptics": showHaptics(); break;
-            case "Keyboard Skin": showSkins(); break;
             case "Dictionary": showDictionary(); break;
             case "Voice Access":
                 heading("Voice Access");
@@ -252,34 +250,6 @@ public final class SetupActivity extends AppCompatActivity {
         if (index >= 0) dialog.getButton(-3).setOnClickListener(v -> save.accept(true));
     }
 
-    private void showSkins() {
-        heading("Keyboard Skin");
-        var prefs = getSharedPreferences("keyboard", 0);
-        String selected = KeyboardSkin.find(this, prefs.getString("skinID", "native")).id;
-        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        for (KeyboardSkin skin : KeyboardSkin.catalog(this)) {
-            android.widget.RadioButton choice = new android.widget.RadioButton(this);
-            choice.setText(skin.name); choice.setChecked(selected.equals(skin.id)); choice.setMinHeight(dp(56));
-            choice.setOnClickListener(v -> { prefs.edit().putString("skinID", skin.id).apply(); showPage("Keyboard Skin"); });
-            section.addView(choice);
-            LinearLayout preview = new LinearLayout(this);
-            preview.setPadding(dp(8), dp(8), dp(8), dp(8));
-            preview.setBackground(new SkinFinishDrawable.Background(skin, dark, getResources().getDisplayMetrics().density, dark ? 0xff222222 : 0xffeeeeee));
-            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            for (String letter : new String[]{"A", "B", "C", "↵"}) {
-                boolean action = letter.equals("↵");
-                TextView cap = new TextView(this); cap.setText(letter); cap.setTextSize(18); cap.setGravity(android.view.Gravity.CENTER);
-                cap.setTextColor(skin.color(dark, action ? "actionText" : "text", action ? Color.WHITE : dark ? Color.WHITE : Color.BLACK));
-                android.graphics.drawable.GradientDrawable fill = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
-                skin.paint(fill, dark, action ? "action" : "key", action ? Color.BLACK : dark ? 0xff444444 : Color.WHITE, true);
-                fill.setCornerRadius(dp(skin.custom() ? (action ? skin.pillRadius : skin.radius(dark)) : 7));
-                fill.setStroke(dp(skin.borderWidth), skin.color(dark, "border", Color.TRANSPARENT)); cap.setBackground(fill);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1); params.setMargins(dp(3), 0, dp(3), 0);
-                preview.addView(cap, params);
-            }
-            section.addView(preview);
-        }
-    }
 
     private void showHaptics() {
         heading("Key feedback");

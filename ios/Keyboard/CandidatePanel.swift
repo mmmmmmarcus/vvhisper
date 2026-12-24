@@ -30,11 +30,6 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
     var onExpansionChange: (() -> Void)?
     var onPress: (() -> Void)?
 
-    func applySkin() {
-        expand.tintColor = KeyboardSkinPaint.text
-        for cell in collection.visibleCells { (cell as? CandidateCell)?.applySkin() }
-    }
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
@@ -65,7 +60,7 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         pull.maximumNumberOfTouches = 1
         pull.delegate = self
         addGestureRecognizer(pull)
-        expand.tintColor = KeyboardSkinPaint.text
+        expand.tintColor = .label
         expand.accessibilityIdentifier = "candidate.expand"
         expand.accessibilityHint = "You can also swipe down on the candidate strip."
         expand.addAction(UIAction { [weak self] _ in
@@ -273,7 +268,6 @@ private final class CandidateCollectionView: UICollectionView {
 
 private final class CandidateCell: UICollectionViewCell {
     private var button: CandidateButton?
-    func applySkin() { button?.applySkin() }
     func clear() { button?.removeFromSuperview(); button = nil }
     override func prepareForReuse() { super.prepareForReuse(); clear() }
     func configure(_ candidate: PinyinCandidates.Candidate, isDefault: Bool, english: Bool, separator: Bool, artwork: CATransform3D,

@@ -18,7 +18,7 @@ settings:
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '31'
+    CURRENT_PROJECT_VERSION: '32'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Typing/RimeModule'
 targets:
   vvhisperIOS:
@@ -64,10 +64,6 @@ targets:
   vvhisperKeyboard:
     type: app-extension
     platform: iOS
-    preBuildScripts:
-      - name: Validate keyboard skins
-        script: python3 "$PROJECT_DIR/scripts/keyboard-skins.py"
-        basedOnDependencyAnalysis: false
     sources:
       - Keyboard
       - ASR

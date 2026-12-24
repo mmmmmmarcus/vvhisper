@@ -155,7 +155,7 @@ final class SnippetStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
 }
 
 private final class SnippetCell: UICollectionViewCell {
-    private let capsule = KeyboardPillCapsule()
+    private let capsule = UIView()
     private let label = UILabel()
     var onActivate: (() -> Void)?
     override init(frame: CGRect) {

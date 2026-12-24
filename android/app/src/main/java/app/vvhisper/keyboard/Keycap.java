@@ -21,14 +21,11 @@ final class Keycap extends TextView {
     private final float density;
     int recordingFill;
     private boolean listening;
-    private KeyboardSkin skin = KeyboardSkin.NATIVE;
-    private boolean skinNight;
-    private String skinRole = "key";
-    private android.graphics.drawable.GradientDrawable skinFace;
-    private int skinFallback;
-    void setSkinFace(KeyboardSkin skin, boolean night, String role, android.graphics.drawable.GradientDrawable face, int fallback) {
-        this.skin = skin; skinNight = night; skinRole = role; skinFace = face; skinFallback = fallback;
-        skin.paint(face, night, role, fallback, true);
+    private android.graphics.drawable.GradientDrawable face;
+    private int restingFill;
+    void setFace(android.graphics.drawable.GradientDrawable face, int color) {
+        this.face = face;
+        restingFill = color;
     }
     private float faceRadius;
     void setFaceRadius(float radius) { faceRadius=radius; invalidate(); }
@@ -36,7 +33,7 @@ final class Keycap extends TextView {
         super.onSizeChanged(w, h, oldWidth, oldHeight);
         if (circularPalette) {
             setFaceRadius(Math.min(w, h) / 2f);
-            if (skinFace != null) skinFace.setCornerRadius(faceRadius);
+            if (face != null) face.setCornerRadius(faceRadius);
         }
     }
     private float amplitude;
@@ -46,8 +43,7 @@ final class Keycap extends TextView {
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
     void setVoice(boolean active, float level) {
         if (listening != active) {
-            if (skinFace != null) skin.paint(skinFace, skinNight, active ? "key" : skinRole,
-                    active ? recordingFill : skinFallback, !active);
+            if (face != null) face.setColor(active ? recordingFill : restingFill);
             if (legendAnimation != null) legendAnimation.cancel();
             float end = active ? 0 : 1;
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {

@@ -519,6 +519,9 @@ special feedback or haptic; releasing there completes ordinary dictation in the
 spoken language. Keep Delete-to-cancel and Return-to-send. Normal language taps,
 the flat carousel, and the native long-press picker are unchanged. Do not restore
 translation flags, prompts, or the longer translation timeout.
+Since 2026-12-24 (user request) the full-keyboard dictation strip has only two
+halves: left Translate, right Cancel. The center Send target is removed on iOS and
+Android; dictation never submits. This supersedes the Language/Return/Delete notes.
 Direct character holds on symbol pages open an alternative-symbol chooser. Slide
 and release to select; a stationary hold retains the printed symbol. Preserve gap
 dictation on these pages. Dismiss without inserting on field changes, rotation,

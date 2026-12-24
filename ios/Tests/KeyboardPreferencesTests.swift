@@ -3,6 +3,13 @@ import UIKit
 @testable import vvhisper
 
 final class KeyboardPreferencesTests: XCTestCase {
+    func testLegacyAppearanceDoesNotChangeTypingPreferences() throws {
+        let data = Data(#"{"skinID":"aqua","mixedTypingEnabled":true,"hapticStrength":0.32}"#.utf8)
+        let prefs = try JSONDecoder().decode(KeyboardPreferences.self, from: data)
+        XCTAssertEqual(prefs, KeyboardPreferences(hapticStrength: 0.32, mixedTypingEnabled: true))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(prefs), as: UTF8.self).contains("skinID"))
+    }
+
     func testHapticPrecisionAndSharpnessMigrationRoundTripIndependently() throws {
         let old = try JSONDecoder().decode(KeyboardPreferences.self, from: Data(#"{"hapticStrength":0.45}"#.utf8))
         XCTAssertEqual(old.hapticStrength, 0.45); XCTAssertEqual(old.hapticSharpness, 0.7)
@@ -57,6 +64,11 @@ final class KeyboardPreferencesTests: XCTestCase {
         let stored = KeyboardPreferences(hapticStrength: 0.8, mixedTypingEnabled: true, voiceSessionMinutes: 5)
         let settings = MainSettingsViewController(loadPreferences: { stored }, savePreferences: { _ in XCTFail("Reading settings must not overwrite preferences") })
         settings.loadViewIfNeeded()
+        let count = settings.tableView(settings.tableView, numberOfRowsInSection: 1)
+        let identifiers = (0..<count).compactMap { row in
+            settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: row, section: 1)).accessibilityIdentifier
+        }
+        XCTAssertEqual(identifiers, ["settings.keyboard-settings", "settings.typing-assistance", "settings.snippets", "settings.haptics"])
         XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 4)
         let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(cell.accessibilityIdentifier, "settings.polishing")

@@ -54,8 +54,6 @@ public final class KeyboardService extends InputMethodService {
     private boolean emoji, numericPage;
     private String englishWord = "";
     private long lastShift, voiceId;
-    private KeyboardSkin skin = KeyboardSkin.NATIVE;
-    private boolean skinNight;
     private int surface, keyColor, special, ink;
     private String displaced = "";
     private long pinyinRevision;
@@ -78,7 +76,7 @@ public final class KeyboardService extends InputMethodService {
 
     static int zoneAt(float x, float y, int width, int height) {
         if (x < 0 || y < 0 || x >= width || y >= height) return -1;
-        return Math.min(2, (int)(3 * x / width));
+        return Math.min(1, (int)(2 * x / width));
     }
 
     private int voiceZone(float x, float y) {
@@ -105,21 +103,14 @@ public final class KeyboardService extends InputMethodService {
     }
 
     private void showVoiceZones() {
-        int[] icons = {R.drawable.voice_translate, R.drawable.voice_up, R.drawable.voice_cancel};
-        String[] titles = {zh() ? "翻译" : "Translate", actionIsSend() ? (zh() ? "发送" : "Send")
-                : (zh() ? "完成" : "Finish"), zh() ? "取消" : "Cancel"};
+        int[] icons = {R.drawable.voice_translate, R.drawable.voice_cancel};
+        String[] titles = {zh() ? "翻译" : "Translate", zh() ? "取消" : "Cancel"};
         for (int i = 0; i < icons.length; i++) {
             FrameLayout zone = new FrameLayout(this);
             ImageView icon = new ImageView(this);
             icon.setImageResource(icons[i]);
             icon.setContentDescription(titles[i]);
-            icon.setColorFilter(i == 1 ? 0xff007aff : ink);
-            if (i == 1) {
-                GradientDrawable background = new GradientDrawable();
-                background.setCornerRadius(dp(17));
-                background.setColor(0xffcce5ff);
-                zone.setBackground(background);
-            }
+            icon.setColorFilter(ink);
             zone.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
             strip.addView(zone, new LinearLayout.LayoutParams(0, dp(34), 1));
         }
@@ -569,19 +560,13 @@ public final class KeyboardService extends InputMethodService {
                                                     + android.graphics.Color.blue(low))
                                             / 2);
         }
-        skinNight = dark;
-        skin = KeyboardSkin.find(this, prefs().getString("skinID", "native"));
-        if (android.provider.Settings.Secure.getInt(getContentResolver(), "high_text_contrast_enabled", 0) == 1) skin = KeyboardSkin.NATIVE;
-        surface = skin.color(dark, "background", surface);
-        keyColor = skin.color(dark, "key", keyColor);
-        special = skin.color(dark, "function", special);
-        ink = skin.color(dark, "text", ink);
         activeZone = -1;
         board.removeAllViews();
         alphabet = null;
         expandedPanel = null;
         deleteKey = returnKey = languageKey = null;
-        GradientDrawable backdrop = new SkinFinishDrawable.Background(skin, skinNight, getResources().getDisplayMetrics().density, surface);
+        GradientDrawable backdrop = new GradientDrawable();
+        backdrop.setColor(surface);
         backdrop.setCornerRadius(floating() ? dp(20) : 0);
         board.setBackground(backdrop);
         board.setClipToOutline(floating());
@@ -900,7 +885,7 @@ public final class KeyboardService extends InputMethodService {
 
     private int actionFill() {
         boolean dark=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        return skin.color(dark, "action", dark ? Color.WHITE : Color.BLACK);
+        return dark ? Color.WHITE : Color.BLACK;
     }
 
     private boolean actionIsSend() {
@@ -959,8 +944,13 @@ public final class KeyboardService extends InputMethodService {
         if (kind.equals("action")) icon = actionIsSend() ? R.drawable.send_key : R.drawable.enter_key;
         int size = kind.equals("letter") || kind.equals("symbol") ? 21 : 14;
         if (desc.equals("Letters or symbols")) size = 15;
-        TextView key = new Keycap(this, label, icon, "", kind.equals("action") && (!label.equals("↵") || skin.emphasizeReturn(skinNight)) ? skin.color(skinNight, "actionText", skinNight ? Color.BLACK : Color.WHITE) : ink, size, kind.equals("letter") || kind.equals("symbol"));
-        Keycap cap = (Keycap) key;
+        int textColor = ink;
+        if (kind.equals("action") && !label.equals("↵")) {
+            textColor = color == Color.BLACK ? Color.WHITE : Color.BLACK;
+        }
+        Keycap cap = new Keycap(this, label, icon, "", textColor, size,
+                kind.equals("letter") || kind.equals("symbol"));
+        TextView key = cap;
         cap.recordingFill = keyColor;
         cap.circularPalette = desc.equals("Letters or symbols");
         // The dedicated number pad has no Space in its bottom row.
@@ -969,17 +959,12 @@ public final class KeyboardService extends InputMethodService {
             cap.setAutoSizeTextTypeUniformWithConfiguration(8, size, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         key.setContentDescription(desc);
         key.setFocusable(true);
-        GradientDrawable shape = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
+        GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
         float radius=dp(kind.equals("action") || desc.equals("Letters or symbols") ? 28 : 7);
-        if (skin.custom()) {
-            radius = dp(kind.equals("action") || desc.equals("Letters or symbols") ? skin.pillRadius : skin.radius(skinNight));
-            shape.setStroke(dp(skin.borderWidth), skin.color(skinNight, "border", Color.TRANSPARENT));
-        }
         shape.setCornerRadius(radius);
-        ((Keycap)key).setFaceRadius(radius);
-        String paintRole = kind.equals("action") && (!label.equals("↵") || skin.emphasizeReturn(skinNight)) ? "action" : kind.equals("letter") || kind.equals("symbol") || label.isBlank() ? "key" : "function";
-        ((Keycap)key).setSkinFace(skin, skinNight, paintRole, shape, color);
+        cap.setFaceRadius(radius);
+        cap.setFace(shape, color);
         key.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), shape, null));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, w);
         p.setMargins(dp(3), dp(floating() ? 4.5f : 6), dp(3), dp(floating() ? 4.5f : 6));
@@ -1431,10 +1416,9 @@ public final class KeyboardService extends InputMethodService {
         TextView button = tile(title, label, 15);
         button.setPadding(dp(12), 0, dp(12), 0);
         button.setMinWidth(dp(44));
-        GradientDrawable shape = new SkinFinishDrawable(getResources().getDisplayMetrics().density);
+        GradientDrawable shape = new GradientDrawable();
         shape.setColor(background);
         shape.setCornerRadius(dp(24));
-        if (skin.finish(skinNight) != null) skin.paint(shape, skinNight, "function", background, true);
         button.setBackground(new InsetDrawable(shape, 0, dp(6), 0, dp(6)));
         button.setPadding(dp(12),0,dp(12),0);
         return button;
@@ -2268,9 +2252,9 @@ public final class KeyboardService extends InputMethodService {
                         if (dictating && heldId == voiceId) cancelVoice(false);
                     } else if (dictating && heldId == voiceId) {
                         int zone = voiceZone(px, py);
-                        if (pressOwner != editor() || !inside(board,px,py) || zone == 2)
+                        if (pressOwner != editor() || !inside(board,px,py) || zone == 1)
                             cancelVoice(false);
-                        else stopVoice(zone == 1, zone == 0);
+                        else stopVoice(false, zone == 0);
                     }
                     else if (!consumed && !kind.equals("Hold to dictate")) key.performClick();
                     return true;

@@ -13,7 +13,6 @@ jobs:
         run: test "$(git rev-parse HEAD:macos)" = 5f9bb13fbf00269e1f802537485b454a5f6c87a8
       - name: Check mobile resources and build scripts
         run: |
-          python3 ios/scripts/keyboard-skins.py
           python3 -B -m unittest discover -s shared/scripts/tests
           bash -n ios/build.sh
           bash -n ios/archive-testflight.sh

@@ -36,8 +36,20 @@ final class MainSettingsViewController: UITableViewController {
         sentencePunctuationSwitch.isOn = DictationOutputSettings.load(outputDefaults).sentencePunctuation
         tableView.reloadData()
     }
-    override func numberOfSections(in tableView: UITableView) -> Int { 4 }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [4, 5, 1, 2][section] }
+    private let rows: [[(String, String, String)]] = [
+        [("Polishing", "text.badge.checkmark", "polishing"),
+         ("Sentence Punctuation", "textformat", "sentence-punctuation"),
+         ("Dictionary", "character.book.closed", "dictionary"),
+         ("API Keys", "key", "api-keys")],
+        [("System Keyboard Settings", "keyboard", "keyboard-settings"),
+         ("Typing Settings", "textformat.abc", "typing-assistance"),
+         ("Snippet", "text.bubble", "snippets"),
+         ("Haptics", "hand.tap", "haptics")],
+        [("Keyboard Playground", "character.cursor.ibeam", "try-keyboard")],
+        [("Sync", "icloud", "sync-transfer"), ("Diagnostics", "stethoscope", "diagnostics")]
+    ]
+    override func numberOfSections(in tableView: UITableView) -> Int { rows.count }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         ["Voice Input", "On-screen Keyboard", nil, nil][section]
     }
@@ -53,19 +65,6 @@ final class MainSettingsViewController: UITableViewController {
             cell.accessibilityIdentifier = "settings.voice-access"
             return cell
         }
-        let rows: [[(String, String, String)]] = [
-            [("Polishing", "text.badge.checkmark", "polishing"),
-             ("Sentence Punctuation", "textformat", "sentence-punctuation"),
-             ("Dictionary", "character.book.closed", "dictionary"),
-             ("API Keys", "key", "api-keys")],
-            [("System Keyboard Settings", "keyboard", "keyboard-settings"),
-             ("Typing Settings", "textformat.abc", "typing-assistance"),
-             ("Snippet", "text.bubble", "snippets"),
-             ("Haptics", "hand.tap", "haptics"),
-             ("Keyboard Skin", "paintpalette", "keyboard-skins")],
-            [("Keyboard Playground", "character.cursor.ibeam", "try-keyboard")],
-            [("Sync", "icloud", "sync-transfer"), ("Diagnostics", "stethoscope", "diagnostics")]
-        ]
         let (title, symbol, identifier) = rows[path.section][path.row]
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         var content = UIListContentConfiguration.valueCell()
@@ -98,7 +97,6 @@ final class MainSettingsViewController: UITableViewController {
         case (1, 1): destination = TypingSettingsViewController(load: loadPreferences, save: savePreferences)
         case (1, 2): destination = SnippetListViewController()
         case (1, 3): destination = HapticsSettingsViewController(loadPreferences: loadPreferences, savePreferences: savePreferences)
-        case (1, 4): destination = KeyboardSkinSettingsViewController(load: loadPreferences, save: savePreferences)
         case (2, 0): destination = KeyboardTestViewController()
         case (3, 0): destination = FileProfileViewController(style: .insetGrouped)
         case (3, 1): destination = DiagnosticLogViewController()

@@ -13,8 +13,8 @@ tasks.register('prepareDictionaries', Exec) {
 }
 
 def emojiAssets = layout.buildDirectory.dir('generated/emoji')
-tasks.register('prepareEmoji', Copy) {
-    from('../../ios/Shared') { include 'KeyboardSkins.json', 'EmojiCatalog.json', 'Unicode-Emoji-LICENSE.txt', 'EmojiKeywords-Provenance.json', 'EnglishFrequencies*' }
+tasks.register('prepareEmoji', Sync) {
+    from('../../ios/Shared') { include 'EmojiCatalog.json', 'Unicode-Emoji-LICENSE.txt', 'EmojiKeywords-Provenance.json', 'EnglishFrequencies*' }
     into emojiAssets
 }
 
@@ -83,8 +83,3 @@ dependencies {
 }
 
 tasks.configureEach { if (name.startsWith('configureCMake')) dependsOn 'prepareRimeNative' }
-
-tasks.register('validateKeyboardSkins', Exec) {
-    commandLine 'python3', '../../ios/scripts/keyboard-skins.py'
-}
-tasks.named('preBuild').configure { dependsOn 'validateKeyboardSkins' }

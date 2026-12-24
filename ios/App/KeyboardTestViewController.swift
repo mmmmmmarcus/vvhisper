@@ -16,7 +16,7 @@ final class KeyboardTestViewController: UIViewController, UITextViewDelegate {
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Clear", style: .plain, target: self, action: #selector(clearText))
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "keyboard-test.clear"
         let instruction = UILabel()
-        instruction.text = "Hold a letter key or a gap to dictate. Slide up and release on the left to translate, in the middle to send where supported, or on the right to cancel."
+        instruction.text = "Hold a letter key or a gap to dictate. Slide up and release on the left to translate or on the right to cancel."
         instruction.font = .preferredFont(forTextStyle: .subheadline)
         instruction.adjustsFontForContentSizeCategory = true
         instruction.textColor = .secondaryLabel; instruction.numberOfLines = 0
