@@ -107,6 +107,18 @@ public final class SetupActivity extends AppCompatActivity {
                 toggle("Smart Spacing", "smartSpacing", true);
                 toggle("Auto-Correction", "automaticCorrection", true);
                 description("Auto-Correction fixes likely English typos on Space or punctuation. Backspace immediately restores the original word. Suggestions can also be selected manually.");
+                heading("Chinese");
+                toggle("Learn My Words", "pinyinLearning", true);
+                toggle("Fuzzy Pinyin", "fuzzyPinyin", false);
+                button("Clear Learned Words", v -> new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle("Clear Learned Words?")
+                        .setMessage("The keyboard forgets every Chinese word it learned from your typing. This cannot be undone.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear", (dialog, which) -> {
+                            var prefs = getSharedPreferences("typing-learning", 0);
+                            prefs.edit().putInt("pinyinLearningReset", prefs.getInt("pinyinLearningReset", 0) + 1).apply();
+                        }).show());
+                description("Learn My Words remembers the Chinese words and names you choose and ranks them higher. Learned words stay on this device and are never uploaded or backed up. Fuzzy Pinyin treats z/zh, c/ch, s/sh, n/l, en/eng and in/ing as the same sound.");
                 break;
             case "Snippet": showSnippets(); break;
             case "Haptics": showHaptics(); break;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate/check Android parity fixtures against iOS's pinned Rime library."""
 from pathlib import Path
-import subprocess,tempfile,sys
+import shutil,subprocess,tempfile,sys
 root=Path(__file__).resolve().parents[2]
 lib=root/'ios/build/dependencies/librime-static.xcframework/macos-arm64_x86_64'
 fixtures=root/'android/app/src/androidTest/assets/rime-ios-candidates.tsv'
@@ -9,7 +9,12 @@ inputs=['nihao','shi','haode','wozhidaole','wozhidao','buzhidao','nizhidaoma','w
 with tempfile.TemporaryDirectory(prefix='vvhisper-rime-parity-') as directory:
  binary=Path(directory)/'reference'
  subprocess.run(['xcrun','clang++','-arch','arm64','-std=c++17','-I'+str(lib/'Headers'),str(root/'android/scripts/rime-reference.cpp'),str(lib/'librime.a'),'-framework','CoreFoundation','-o',str(binary)],check=True)
- output=subprocess.check_output([str(binary),str(root/'ios/build/resources/Rime'),directory],input=('\n'.join(inputs)+'\n').encode(),stderr=subprocess.DEVNULL)
+ # Mirror the Android package: the same compiled data without the grammar model,
+ # with the mixed-word table in the user directory.
+ shared=Path(directory)/'shared'; user=Path(directory)/'user'
+ shutil.copytree(root/'ios/build/resources/Rime',shared,ignore=shutil.ignore_patterns('*.gram'))
+ shutil.copytree(shared/'en_dicts',user/'en_dicts')
+ output=subprocess.check_output([str(binary),str(shared),str(user)],input=('\n'.join(inputs)+'\n').encode(),stderr=subprocess.DEVNULL)
  if '--write' in sys.argv: fixtures.write_bytes(output)
  elif fixtures.read_bytes()!=output: raise SystemExit('iOS Rime candidate fixtures changed')
  print('iOS Rime reference: 24 spellings verified')

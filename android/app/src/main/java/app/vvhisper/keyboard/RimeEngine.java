@@ -15,7 +15,11 @@ final class RimeEngine {
     private List<String> nativeWords = List.of();
     private List<String> correctionWords = List.of();
     private PinyinRepair repair;
-    private static synchronized native long create(String shared, String user);
+    private Context app;
+    private File root, user;
+    private String schema = STATIC;
+    private static final String STATIC = "vvhisper_pinyin";
+    private static synchronized native long create(String shared, String user, String schema);
     private static synchronized native byte[][] query(long session, String input, int limit);
     private static synchronized native byte[][] select(long session, String input, int index);
     private static synchronized native void clear(long session);
@@ -27,18 +31,62 @@ final class RimeEngine {
         try(InputStream in=context.getAssets().open("Rime/assets-manifest.json")) { manifest=readAll(in); }
         byte[] digest=MessageDigest.getInstance("SHA-256").digest(manifest);
         StringBuilder id=new StringBuilder(); for(byte b:digest) id.append(String.format(Locale.ROOT,"%02x",b));
-        File root=new File(context.getNoBackupFilesDir(),"rime-"+id);
+        app=context.getApplicationContext();
+        root=new File(context.getNoBackupFilesDir(),"rime-"+id);
         File stamp=new File(root,"ready");
         if(!stamp.exists()) {
             copy(context,"Rime",root);
             Files.write(stamp.toPath(),manifest);
         }
-        File user=new File(root,"user");
+        // Learned words outlive app updates: the user directory is not versioned
+        // with the assets. Compiled tables are still read from the asset copy.
+        user=new File(context.getNoBackupFilesDir(),"rime-user");
         if(!user.isDirectory() && !user.mkdirs()) throw new IOException("Rime storage unavailable");
+        File[] stale=context.getNoBackupFilesDir().listFiles((dir,name)->name.startsWith("rime-") && !name.equals(root.getName()) && !name.equals(user.getName()));
+        if(stale!=null) for(File old:stale) delete(old);
+        // Rime reads the mixed-word text table (A股, T恤) from its user directory.
+        File mixed=new File(root,"en_dicts/cn_en.txt"), installed=new File(user,"en_dicts/cn_en.txt");
+        if(mixed.isFile() && installed.length()!=mixed.length()) {
+            if(!installed.getParentFile().isDirectory() && !installed.getParentFile().mkdirs()) throw new IOException("Rime storage unavailable");
+            Files.copy(mixed.toPath(),installed.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
         repair=new PinyinRepair(new File(root,"PinyinSyllables.txt"),new File(root,"PinyinTypo.bin"));
-        session=create(root.getPath(),user.getPath());
-        correction=create(root.getPath(),user.getPath());
+        applyResetRequest();
+        schema=preferredSchema();
+        session=create(root.getPath(),user.getPath(),schema);
+        correction=create(root.getPath(),user.getPath(),STATIC);
         if(session==0 || correction==0) { close(); throw new IOException("Rime unavailable"); }
+    }
+    private static void delete(File file) {
+        File[] children=file.listFiles();
+        if(children!=null) for(File child:children) delete(child);
+        file.delete();
+    }
+    private String preferredSchema() {
+        var prefs=app.getSharedPreferences("keyboard",0);
+        return STATIC+(prefs.getBoolean("fuzzyPinyin",false)?"_fuzzy":"")+(prefs.getBoolean("pinyinLearning",true)?"_learn":"");
+    }
+    /** Settings raises the request counter; the database is erased while no session holds it.
+     *  Device-local preferences: a profile import must never clear another device. */
+    private boolean applyResetRequest() {
+        var prefs=app.getSharedPreferences("typing-learning",0);
+        int requested=prefs.getInt("pinyinLearningReset",0);
+        if(requested<=prefs.getInt("pinyinLearningResetApplied",0)) return false;
+        close();
+        delete(new File(user,"vvhisper_lexicon.userdb"));
+        prefs.edit().putInt("pinyinLearningResetApplied",requested).apply();
+        return true;
+    }
+    /** Between words only, so a settings change never reranks an unfinished composition. */
+    private void refreshConfiguration() {
+        if(app==null || !input.isEmpty()) return;
+        boolean erased=applyResetRequest();
+        String wanted=preferredSchema();
+        if(!erased && wanted.equals(schema)) return;
+        if(session!=0) destroy(session);
+        schema=wanted;
+        session=create(root.getPath(),user.getPath(),schema);
+        if(correction==0) correction=create(root.getPath(),user.getPath(),STATIC);
     }
     private static void copyStream(InputStream in, OutputStream out) throws IOException {
         byte[] buffer=new byte[65536]; for(int n;(n=in.read(buffer))!=-1;) out.write(buffer,0,n);
@@ -63,6 +111,7 @@ final class RimeEngine {
         }
     }
     synchronized List<String> lookup(String spelling) {
+        refreshConfiguration();
         if(session==0) return List.of(spelling);
         input=spelling;
         byte[][] data=query(session,spelling,8);

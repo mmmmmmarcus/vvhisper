@@ -1,0 +1,18 @@
+# vvhisper_pinyin_fuzzy_learn without the grammar model (Sentence Prediction off).
+schema:
+  schema_id: vvhisper_pinyin_fuzzy_learn_plain
+  name: vvhisper 拼音
+  version: '3.0'
+switches:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/switches
+engine:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/engine
+cn_en:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/cn_en
+menu:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/menu
+speller:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/speller
+translator:
+  __include: vvhisper_pinyin_fuzzy_learn.schema:/translator
+  contextual_suggestions: false

@@ -5,6 +5,7 @@ export VV_SERVICE_URL="${VV_SERVICE_URL:-}"
 configuration=${IOS_BUILD_CONFIGURATION:-Debug}
 case "$configuration" in Debug|Release) ;; *) echo "Unsupported iOS build configuration: $configuration" >&2; exit 1 ;; esac
 python3 scripts/prepare-rime.py
+python3 scripts/prepare-grammar.py
 python3 scripts/compile-rime.py
 VV_VOICE_ORIGIN="$VV_SERVICE_URL" xcodegen generate
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/vvhisper-ios.XXXXXX")

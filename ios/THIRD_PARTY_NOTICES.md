@@ -16,11 +16,12 @@ Full engine/dependency notices and build metadata are retained and bundled in
 
 ## Dictionary
 
-Chinese conversion uses the unchanged `8105`, `base`, `ext`, and `tencent` dictionaries from
-[Rime Ice](https://github.com/iDvel/rime-ice/tree/927e1cf1d3eeb9bf4be85e3f684dba4dd485b6f6),
-commit `927e1cf1d3eeb9bf4be85e3f684dba4dd485b6f6` (GPL-3.0).
+Chinese conversion uses the unchanged `8105`, `41448`, `base`, `ext`, `tencent` and `others`
+dictionaries and the `en_dicts/cn_en.txt` mixed-word table from
+[Rime Ice](https://github.com/iDvel/rime-ice/tree/1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9),
+commit `1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9` (GPL-3.0).
 Their complete sources and upstream attribution comments are retained under
-`Typing/Resources/Rime/cn_dicts/`; the full license is `RimeIce-LICENSE.txt`.
+`Typing/Resources/Rime/cn_dicts/` and `en_dicts/`; the full license is `RimeIce-LICENSE.txt`.
 `dictionary-provenance.json` records per-file SHA-256 checksums and entry counts.
 `scripts/compile-rime.py` verifies those sources and compiles the tables locally.
 It also invokes `scripts/compile-typo-index.py` to derive `PinyinTypo.bin`: a bounded
@@ -34,9 +35,10 @@ the build-time source YAML. Rebuild or modify the data from these retained sourc
 using the same script. The upstream weights are preserved. This data is separately licensed
 from vvhisper's application code.
 
-The supplemental `cn_dicts/vvhisper_design.dict.yaml` design glossary and
+The supplemental `cn_dicts/vvhisper_design.dict.yaml` design glossary,
+`cn_dicts/vvhisper_tech.dict.yaml` technology glossary and
 `EnglishWords.txt` English hints are authored for vvhisper under MIT, with the
-full license in `VvhisperLexicon-LICENSE.txt`. The glossary is imported last so
+full license in `VvhisperLexicon-LICENSE.txt`. The glossaries are imported last so
 duplicate words retain upstream weights. Their checksums and entry counts live
 in `local_tables` and `local_resources` in the same provenance file and are
 verified by the compiler script. No per-phrase runtime replacement is used.
@@ -48,9 +50,21 @@ https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d410
 The full license is bundled as `Typing/Resources/Rime/Pinyin-LICENSE.txt`.
 `Typing/Resources/Rime/PinyinSyllables.txt` contains the 415 unique syllables
 extracted from that same pinned dictionary for bilingual candidate ranking.
-The `vvhisper_pinyin.schema.yaml`, `vvhisper_lexicon.dict.yaml` and `default.yaml`
-files are vvhisper's configuration. Typing uses no cloud service, learning database,
-telemetry, or runtime downloads. No external contextual language model is bundled.
+The `vvhisper_pinyin*.schema.yaml`, `vvhisper_lexicon.dict.yaml` and `default.yaml`
+files are vvhisper's configuration. Typing uses no cloud service, telemetry or
+runtime downloads. Words the user chooses may be stored in a local Rime user
+dictionary on the device; it is never uploaded, synced or backed up.
+
+## Grammar model
+
+Sentence ranking on iOS uses the Wanxiang n-gram model `wanxiang-lts-zh-hans.gram`
+from [amzxyz/RIME-LMDG](https://github.com/amzxyz/RIME-LMDG) (release `LTS`, asset
+dated 2026-12-22), by amzxyz, licensed CC BY 4.0, unmodified. The full license is
+bundled as `Typing/Resources/Rime/Wanxiang-LICENSE.txt`. `scripts/prepare-grammar.py`
+downloads it at build time and verifies SHA-256
+`f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b`; the file is not
+committed. It is read by the bundled librime-octagram plugin (BSD-3-Clause, listed in
+`Licenses/`). The Android package omits the model.
 
 ## Local keyboard-return experiment
 

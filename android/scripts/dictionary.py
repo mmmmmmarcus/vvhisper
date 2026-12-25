@@ -32,7 +32,7 @@ def entries(path):
             yield parts[1].replace(' ', ''), parts[0], int(parts[2])
 
 
-for name in ['8105', 'base', 'ext', 'tencent', 'vvhisper_design']:
+for name in ['8105', '41448', 'base', 'ext', 'tencent', 'others', 'vvhisper_design', 'vvhisper_tech']:
     db.executemany('INSERT OR IGNORE INTO words VALUES (?,?,?)',
                    entries(source / 'cn_dicts' / (name + '.dict.yaml')))
 keywords = json.loads((source.parents[2] / 'Shared' / 'EmojiKeywords.json').read_text())

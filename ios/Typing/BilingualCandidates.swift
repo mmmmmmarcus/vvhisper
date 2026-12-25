@@ -9,7 +9,7 @@ final class BilingualCandidates {
     private let checker: UITextChecker
     private lazy var correction = EnglishCorrection(checker: checker)
     private static let bundledWords: [String] = {
-        guard let url = Bundle.main.url(forResource: "Rime", withExtension: nil)?.appendingPathComponent("EnglishWords.txt"),
+        guard let url = TypingResources.directory?.appendingPathComponent("EnglishWords.txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return Array(Set(text.split(whereSeparator: \.isNewline).map(String.init).filter {
             !$0.hasPrefix("#") && !$0.isEmpty

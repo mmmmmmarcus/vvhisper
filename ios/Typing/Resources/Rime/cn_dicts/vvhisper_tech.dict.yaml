@@ -1,0 +1,158 @@
+# vvhisper AI, software development, product and recent everyday vocabulary.
+# Authored for vvhisper; MIT, see VvhisperLexicon-LICENSE.txt.
+# Only terms absent from the pinned upstream tables. Imported after them.
+---
+name: vvhisper_tech
+version: "2026-12-25"
+sort: by_weight
+...
+氛围编程	fen wei bian cheng	5000
+上下文工程	shang xia wen gong cheng	5000
+向量数据库	xiang liang shu ju ku	5000
+提示工程	ti shi gong cheng	5000
+提示词工程	ti shi ci gong cheng	5000
+检索增强生成	jian suo zeng qiang sheng cheng	5000
+检索增强	jian suo zeng qiang	5000
+蒸馏模型	zheng liu mo xing	5000
+模型蒸馏	mo xing zheng liu	5000
+知识蒸馏	zhi shi zheng liu	5000
+模型量化	mo xing liang hua	5000
+上下文窗口	shang xia wen chuang kou	5000
+上下文长度	shang xia wen chang du	5000
+工具调用	gong ju diao yong	5000
+智能体编排	zhi neng ti bian pai	5000
+子智能体	zi zhi neng ti	5000
+世界模型	shi jie mo xing	5000
+基座模型	ji zuo mo xing	5000
+开源模型	kai yuan mo xing	5000
+闭源模型	bi yuan mo xing	5000
+端侧模型	duan ce mo xing	5000
+端侧推理	duan ce tui li	5000
+端侧大模型	duan ce da mo xing	5000
+推理成本	tui li cheng ben	5000
+幻觉率	huan jue lv	5000
+模型幻觉	mo xing huan jue	5000
+对齐研究	dui qi yan jiu	5000
+提示注入	ti shi zhu ru	5000
+提示词注入	ti shi ci zhu ru	5000
+系统提示词	xi tong ti shi ci	5000
+微调模型	wei tiao mo xing	5000
+文生图	wen sheng tu	5000
+文生视频	wen sheng shi pin	5000
+图生视频	tu sheng shi pin	5000
+图生图	tu sheng tu	5000
+语音克隆	yu yin ke long	5000
+数字分身	shu zi fen shen	5000
+嵌入模型	qian ru mo xing	5000
+向量检索	xiang liang jian suo	5000
+重排模型	chong pai mo xing	5000
+语义检索	yu yi jian suo	5000
+混合检索	hun he jian suo	5000
+知识库问答	zhi shi ku wen da	5000
+长上下文	chang shang xia wen	5000
+联网搜索	lian wang sou suo	5000
+代码智能体	dai ma zhi neng ti	5000
+编程助手	bian cheng zhu shou	5000
+编程智能体	bian cheng zhi neng ti	5000
+浏览器智能体	liu lan qi zhi neng ti	5000
+评测集	ping ce ji	5000
+算力集群	suan li ji qun	5000
+推理芯片	tui li xin pian	5000
+训练集群	xun lian ji qun	5000
+灵巧手	ling qiao shou	5000
+视觉语言模型	shi jue yu yan mo xing	5000
+扩散模型	kuo san mo xing	5000
+自回归模型	zi hui gui mo xing	5000
+大语言模型	da yu yan mo xing	5000
+模型路由	mo xing lu you	5000
+模型上下文协议	mo xing shang xia wen xie yi	5000
+多模态大模型	duo mo tai da mo xing	5000
+推理速度	tui li su du	5000
+首字延迟	shou zi yan chi	5000
+流式识别	liu shi shi bie	5000
+端到端模型	duan dao duan mo xing	5000
+模型推理	mo xing tui li	5000
+模型微调	mo xing wei tiao	5000
+模型评测	mo xing ping ce	5000
+模型能力	mo xing neng li	5000
+模型厂商	mo xing chang shang	5000
+权重文件	quan zhong wen jian	5000
+量化版本	liang hua ban ben	5000
+本地模型	ben di mo xing	5000
+云端模型	yun duan mo xing	5000
+推理框架	tui li kuang jia	5000
+数据飞轮	shu ju fei lun	5000
+对比学习	dui bi xue xi	5000
+上下文学习	shang xia wen xue xi	5000
+少样本	shao yang ben	5000
+零样本	ling yang ben	5000
+少样本学习	shao yang ben xue xi	5000
+零样本学习	ling yang ben xue xi	5000
+思考预算	si kao yu suan	5000
+推理预算	tui li yu suan	5000
+智能体框架	zhi neng ti kuang jia	5000
+记忆机制	ji yi ji zhi	5000
+工作流编排	gong zuo liu bian pai	5000
+人在回路	ren zai hui lu	5000
+红队测试	hong dui ce shi	5000
+越狱攻击	yue yu gong ji	5000
+机制可解释性	ji zhi ke jie shi xing	5000
+对齐问题	dui qi wen ti	5000
+价值对齐	jia zhi dui qi	5000
+算力成本	suan li cheng ben	5000
+推理卡	tui li ka	5000
+训练卡	xun lian ka	5000
+金丝雀发布	jin si que fa bu	5000
+蓝绿部署	lan lv bu shu	5000
+降级预案	jiang ji yu an	5000
+首屏	shou ping	5000
+卡顿率	ka dun lv	5000
+崩溃率	beng kui lv	5000
+包体积	bao ti ji	5000
+包体	bao ti	5000
+端到端测试	duan dao duan ce shi	5000
+测试覆盖率	ce shi fu gai lv	5000
+键盘扩展	jian pan kuo zhan	5000
+首选词	shou xuan ci	5000
+滑行输入	hua xing shu ru	5000
+息屏	xi ping	5000
+权限弹窗	quan xian dan chuang	5000
+鉴权失败	jian quan shi bai	5000
+鉴权中心	jian quan zhong xin	5000
+接口联调	jie kou lian tiao	5000
+发版本	fa ban ben	5000
+需求池	xu qiu chi	5000
+站会	zhan hui	5000
+同步会	tong bu hui	5000
+对齐会	dui qi hui	5000
+次留	ci liu	5000
+七留	qi liu	5000
+全量发布	quan liang fa bu	5000
+回滚版本	hui gun ban ben	5000
+线上事故	xian shang shi gu	5000
+故障复盘	gu zhang fu pan	5000
+监控大盘	jian kong da pan	5000
+埋点数据	mai dian shu ju	5000
+分桶	fen tong	5000
+拉通	la tong	5000
+透传	tou chuan	5000
+人效	ren xiao	5000
+人效比	ren xiao bi	5000
+特种兵旅游	te zhong bing lv you	5000
+多巴胺穿搭	duo ba an chuan da	5000
+赛博牛马	sai bo niu ma	5000
+贵替	gui ti	5000
+互联网嘴替	hu lian wang zui ti	5000
+断亲	duan qin	5000
+脆皮大学生	cui pi da xue sheng	5000
+脆皮年轻人	cui pi nian qing ren	5000
+陆冲	lu chong	5000
+反向旅游	fan xiang lv you	5000
+双链笔记	shuang lian bi ji	5000
+卡片笔记	ka pian bi ji	5000
+泳道图	yong dao tu	5000
+交互稿	jiao hu gao	5000
+视觉稿	shi jue gao	5000
+浮层	fu ceng	5000
+底部栏	di bu lan	5000
+步进器	bu jin qi	5000

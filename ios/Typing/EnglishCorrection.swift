@@ -5,7 +5,7 @@ import UIKit
 @MainActor final class EnglishCorrection {
     private let checker: UITextChecker
     private static let knownWords: Set<String> = {
-        let url = Bundle.main.url(forResource: "Rime", withExtension: nil)?.appendingPathComponent("EnglishWords.txt")
+        let url = TypingResources.directory?.appendingPathComponent("EnglishWords.txt")
         let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         return Set(text.split(whereSeparator: \.isNewline).map(String.init))
             .union(["vvhisper", "codex", "figma", "openrouter"])

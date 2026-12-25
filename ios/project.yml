@@ -18,7 +18,7 @@ settings:
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     MARKETING_VERSION: '0.1.0'
-    CURRENT_PROJECT_VERSION: '32'
+    CURRENT_PROJECT_VERSION: '33'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Typing/RimeModule'
 targets:
   vvhisperIOS:
@@ -43,11 +43,10 @@ targets:
       - ASR
       - Dictation
       - ../shared/SharedConfiguration
+      # The compiled Rime folder (with the 384 MB grammar model) ships once, in
+      # the keyboard extension; TypingResources finds it from the host.
       - path: Typing
         excludes: [Resources]
-      - path: build/resources/Rime
-        type: folder
-        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vvhisper.ios

@@ -3,12 +3,14 @@
 from pathlib import Path
 import subprocess, sys, shutil, hashlib, json
 root=Path(__file__).resolve().parents[2]
-for script in ('prepare-rime.py','compile-rime.py'):
+for script in ('prepare-rime.py','prepare-grammar.py','compile-rime.py'):
     subprocess.run([sys.executable,str(root/'ios/scripts'/script)],check=True)
 output=Path(sys.argv[1]); output.mkdir(parents=True,exist_ok=True)
 destination=output/'Rime'
 if destination.exists(): shutil.rmtree(destination)
-shutil.copytree(root/'ios/build/resources/Rime',destination)
+# Android's librime is built without the octagram plugin, so the 384 MB grammar
+# model would be dead weight in the APK. The schema's grammar section is ignored.
+shutil.copytree(root/'ios/build/resources/Rime',destination,ignore=shutil.ignore_patterns('*.gram'))
 hashes={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(destination.rglob('*')) if p.is_file()}
 (destination/'assets-manifest.json').write_text(json.dumps(hashes,sort_keys=True))
 

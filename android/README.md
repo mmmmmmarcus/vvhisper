@@ -106,7 +106,7 @@ The keyboard test injects taps into the actual IME and checks the text in the co
 
 ### Dictionary
 
-The Gradle build generates a read-only SQLite asset from the shared Rime Ice dictionaries and vvhisper glossary in [the iOS resource directory](../ios/Typing/Resources/Rime/). The build preserves explicit readings and weights. For entries supplied without a pronunciation it derives the spelling from the highest-weight available character readings. Android ranks exact spellings by frequency and tries longest matching segments as a fallback. Polyphonic phrases, segmentation and rankings can differ from librime on iOS.
+Chinese candidates come from librime with the same compiled Rime Ice tables, glossaries and schemas as iOS (see the Rime section below). The Gradle build also generates a read-only SQLite asset from those dictionaries in [the iOS resource directory](../ios/Typing/Resources/Rime/); it serves only English/Pinyin disambiguation and emoji keyword lookup. Android omits the iOS grammar model, so sentence ranking can differ from iOS.
 
 The APK includes the dictionary provenance and full Rime Ice GPL-3.0 and vvhisper lexicon MIT license texts. Regenerate the database with [the dictionary compiler](scripts/dictionary.py). See the [shared dictionary attribution](../ios/THIRD_PARTY_NOTICES.md).
 
@@ -268,8 +268,18 @@ exact compiled tables, schema, syllables and typo trie. Do not maintain a separa
 Android Chinese dictionary or reorder candidates by SQLite frequency. The old
 SQLite asset is retained for English/Pinyin disambiguation and emoji keyword lookup.
 `PinyinRepair` mirrors iOS's one-slip and bounded multi-error search; speculative
-suggestions never displace the first native candidate. Both schemas currently
-have user-dictionary learning disabled. No typing is sent over the network.
+suggestions never displace the first native candidate. No typing is sent over
+the network.
+
+Since 2026-12-25 the typing session uses the learning schema when **Learn My
+Words** is on (default): chosen words are stored in `rime-user` under the
+no-backup files directory and survive app updates. Repair probes use the static
+schema and never learn. **Fuzzy Pinyin** selects the fuzzy schema. **Clear
+Learned Words** erases the user dictionary before the next word. Its counter is
+device-local and is not part of profile export. The Rime Ice mixed-word table is
+copied into the user directory. The 384 MB grammar model used on iOS is not
+packaged: this librime build has no octagram plugin, so Android ranks sentences
+by word frequency only.
 
 Building requires the existing macOS/iOS Rime compiler dependency, Android NDK
 27.0.12077973 and CMake 3.22.1. This personal build targets arm64-v8a (phone 0072).

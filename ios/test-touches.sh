@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
   exit 1
 }
 python3 scripts/prepare-rime.py
+python3 scripts/prepare-grammar.py
 python3 scripts/compile-rime.py
 xcodegen generate
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/vvhisper-ios-touches.XXXXXX")

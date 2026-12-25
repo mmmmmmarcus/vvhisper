@@ -13,7 +13,17 @@ int main(int argc, char **argv) {
     api->initialize(&traits);
     if (api->start_maintenance(true)) api->join_maintenance_thread();
     RimeSessionId session = api->create_session();
-    bool ok = session && api->select_schema(session, "vvhisper_pinyin");
+    bool ok = session != 0;
+    // Every runtime variant must deploy here; the keyboard never compiles.
+    const char *schemas[] = {"vvhisper_pinyin",
+                             "vvhisper_pinyin_learn",
+                             "vvhisper_pinyin_fuzzy",
+                             "vvhisper_pinyin_fuzzy_learn",
+                             "vvhisper_pinyin_plain",
+                             "vvhisper_pinyin_learn_plain",
+                             "vvhisper_pinyin_fuzzy_plain",
+                             "vvhisper_pinyin_fuzzy_learn_plain"};
+    for (const char *schema : schemas) ok = ok && api->select_schema(session, schema);
     api->finalize();
     return ok ? 0 : 1;
 }

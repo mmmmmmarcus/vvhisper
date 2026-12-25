@@ -1,5 +1,12 @@
-config_version: '1.0'
+config_version: '1.2'
 schema_list:
   - schema: vvhisper_pinyin
+  - schema: vvhisper_pinyin_learn
+  - schema: vvhisper_pinyin_fuzzy
+  - schema: vvhisper_pinyin_fuzzy_learn
+  - schema: vvhisper_pinyin_plain
+  - schema: vvhisper_pinyin_learn_plain
+  - schema: vvhisper_pinyin_fuzzy_plain
+  - schema: vvhisper_pinyin_fuzzy_learn_plain
 menu:
   page_size: 8

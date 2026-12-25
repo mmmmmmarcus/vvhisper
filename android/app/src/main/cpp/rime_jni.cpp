@@ -6,7 +6,7 @@
 static RimeApi* api = nullptr;
 static std::string shared_path, user_path;
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_vvhisper_keyboard_RimeEngine_create(JNIEnv* env, jclass, jstring shared, jstring user) {
+Java_app_vvhisper_keyboard_RimeEngine_create(JNIEnv* env, jclass, jstring shared, jstring user, jstring schema) {
   if (!api) {
     const char* s = env->GetStringUTFChars(shared, nullptr);
     const char* u = env->GetStringUTFChars(user, nullptr);
@@ -20,8 +20,13 @@ Java_app_vvhisper_keyboard_RimeEngine_create(JNIEnv* env, jclass, jstring shared
     traits.min_log_level = 3; traits.log_dir = "";
     api->setup(&traits); api->initialize(&traits);
   }
+  // Typing sessions may use a learning or fuzzy variant; repair probes pass the
+  // static schema so speculative commits are never learned.
+  const char* name = env->GetStringUTFChars(schema, nullptr);
+  std::string schema_id = name;
+  env->ReleaseStringUTFChars(schema, name);
   auto session = api->create_session();
-  if (!session || !api->select_schema(session, "vvhisper_pinyin")) {
+  if (!session || !(api->select_schema(session, schema_id.c_str()) || api->select_schema(session, "vvhisper_pinyin"))) {
     if (session) api->destroy_session(session);
     return 0;
   }

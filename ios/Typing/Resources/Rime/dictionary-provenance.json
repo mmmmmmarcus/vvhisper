@@ -1,30 +1,48 @@
 {
   "repository": "https://github.com/iDvel/rime-ice",
-  "commit": "927e1cf1d3eeb9bf4be85e3f684dba4dd485b6f6",
+  "commit": "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9",
   "license": "GPL-3.0",
   "files": {
     "cn_dicts/8105.dict.yaml": {
       "sha256": "1f9a42b91dea6982baee2551981780271aeffd78876662b9c9f324e56b37b120",
       "entries": 8757
     },
+    "cn_dicts/41448.dict.yaml": {
+      "sha256": "39102601365554433396fa64947010f5a15e7a2c27d22f6cce4d80775919e7bc",
+      "entries": 46019
+    },
     "cn_dicts/base.dict.yaml": {
-      "sha256": "c1f07daa4680a437a04169211e4a80b19923fd61cff322753d3ee98a7e1bffc8",
-      "entries": 543423
+      "sha256": "1de30492140ebe050d221f29af612f8ec3c1e8045487c8777c89c131c8e715cb",
+      "entries": 543696
     },
     "cn_dicts/ext.dict.yaml": {
-      "sha256": "f713d82f5a3c38bf955fef631353c6bd08c3e1ae6674d7db0c4f286480d760a1",
-      "entries": 339214
+      "sha256": "028f95be1ebfbbcb7984d5bd8db593e47b754623a35371172e46e36f2d12da27",
+      "entries": 339215
     },
     "cn_dicts/tencent.dict.yaml": {
-      "sha256": "af31db5df83239e50ee6da015ab5801953be544117fcf7419988ca315f55102b",
-      "entries": 981543
+      "sha256": "28d9f7ec470a2c0a8c6aa727b3f42eb52a2df06339631982ecabf64142bc40dc",
+      "entries": 981261
+    },
+    "cn_dicts/others.dict.yaml": {
+      "sha256": "c7475d773e619f61b88d47fa8ec789aba02aa0d1c98edaed309e53487b048b32",
+      "entries": 905
+    },
+    "en_dicts/cn_en.txt": {
+      "sha256": "e52ffc88598eb3d4db476a10064df3e8bbb6c23bc4c3969723f3dfab45ad4089",
+      "entries": 1001
     }
   },
-  "entry_count": 1872937,
+  "entry_count": 1919853,
   "local_tables": {
     "cn_dicts/vvhisper_design.dict.yaml": {
       "sha256": "d56b638f1f763e52d01184197996aa7ccf06ad2a72a93891cddd693d7d8adabe",
       "entries": 101,
+      "origin": "Authored for vvhisper",
+      "license": "MIT"
+    },
+    "cn_dicts/vvhisper_tech.dict.yaml": {
+      "sha256": "5e9b2d818b9dca0fec7c3c02e7a3afd1538294ea1e5e697986b8165072bb2263",
+      "entries": 150,
       "origin": "Authored for vvhisper",
       "license": "MIT"
     }
@@ -36,5 +54,13 @@
       "origin": "Authored for vvhisper",
       "license": "MIT"
     }
+  },
+  "grammar": {
+    "file": "wanxiang-lts-zh-hans.gram",
+    "repository": "https://github.com/amzxyz/RIME-LMDG",
+    "release": "LTS (asset dated 2026-12-22)",
+    "sha256": "f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b",
+    "bytes": 383997996,
+    "license": "CC-BY-4.0"
   }
 }

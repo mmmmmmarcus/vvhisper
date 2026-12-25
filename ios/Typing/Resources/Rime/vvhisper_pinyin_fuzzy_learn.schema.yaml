@@ -1,0 +1,20 @@
+# Fuzzy Pinyin plus the local user dictionary.
+schema:
+  schema_id: vvhisper_pinyin_fuzzy_learn
+  name: vvhisper 拼音
+  version: '3.0'
+switches:
+  __include: vvhisper_pinyin_fuzzy.schema:/switches
+engine:
+  __include: vvhisper_pinyin_fuzzy.schema:/engine
+grammar:
+  __include: vvhisper_pinyin_fuzzy.schema:/grammar
+cn_en:
+  __include: vvhisper_pinyin_fuzzy.schema:/cn_en
+menu:
+  __include: vvhisper_pinyin_fuzzy.schema:/menu
+speller:
+  __include: vvhisper_pinyin_fuzzy.schema:/speller
+translator:
+  __include: vvhisper_pinyin_fuzzy.schema:/translator
+  enable_user_dict: true

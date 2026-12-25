@@ -14,7 +14,7 @@ final class PinyinMultiErrorTests: XCTestCase {
         return snapshot
     }
     private func index() throws -> PinyinTypoIndex {
-        let root = try XCTUnwrap(Bundle.main.url(forResource: "Rime", withExtension: nil))
+        let root = try XCTUnwrap(TypingResources.directory)
         return try XCTUnwrap(PinyinTypoIndex(url: root.appendingPathComponent("PinyinTypo.bin")))
     }
 

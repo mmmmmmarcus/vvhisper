@@ -17,6 +17,36 @@ transfers and removes their cache; saved keys, profiles and dictation history re
 
 
 
+## Fuller Chinese typing — 2026-12-25
+
+Chinese Pinyin now ranks whole phrases with the Wanxiang n-gram model, learns the
+words and names you choose, and covers more vocabulary.
+
+- **Sentence ranking.** On 4,000 held-out clauses sampled from a public corpus,
+  the first candidate matched the intended text for 74.1% of clauses, up from
+  61.9%: 620 clauses were fixed and 129 that were right before are now wrong.
+  When you type phrase by
+  phrase, the phrase just committed informs the next one while it is still
+  directly before the cursor.
+- **Learn My Words** (Typing Settings, on by default). A word or name you build
+  from single characters is offered whole the next time. Learned words stay in
+  the keyboard's own storage on this device. They are never uploaded, synced,
+  exported or backed up. **Clear Learned Words** erases them the next time the
+  keyboard opens and needs Full Access.
+- **Vocabulary.** Rime Ice is updated to its December 2026 tables, with its large
+  character table, variant readings and mixed words such as **A股**, **T恤** and
+  **U盘**. A 150-term glossary adds AI, software and product terms such as
+  **氛围编程**, **上下文工程** and **向量数据库**.
+- **Sentence Prediction** (on by default) can be turned off in Typing Settings
+  to compare against word-by-word ranking without the grammar model.
+- **Fuzzy Pinyin** (off by default) treats z/zh, c/ch, s/sh, n/l, en/eng and
+  in/ing as the same sound. Matches for the other sound rank with exact ones.
+
+The model adds 384 MB to the app. It is downloaded at build time by
+`scripts/prepare-grammar.py` and ships only inside the keyboard extension. Memory
+use and typing latency with the model have not been measured on a physical device.
+Statements below that typing has no learning or language model describe earlier builds.
+
 ## Soft lift character previews — 2026-11-28
 
 Character previews use one continuous outline, with vertical-tangent curves joining

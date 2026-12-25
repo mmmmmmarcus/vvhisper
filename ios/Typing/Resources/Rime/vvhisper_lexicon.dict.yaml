@@ -1,11 +1,14 @@
 ---
 name: vvhisper_lexicon
-version: "1.1"
+version: "2.0"
 sort: by_weight
 import_tables:
   - cn_dicts/8105
+  - cn_dicts/41448
   - cn_dicts/base
   - cn_dicts/ext
   - cn_dicts/tencent
+  - cn_dicts/others
   - cn_dicts/vvhisper_design
+  - cn_dicts/vvhisper_tech
 ...

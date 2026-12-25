@@ -1,0 +1,18 @@
+# vvhisper_pinyin without the grammar model (Sentence Prediction off).
+schema:
+  schema_id: vvhisper_pinyin_plain
+  name: vvhisper 拼音
+  version: '3.0'
+switches:
+  __include: vvhisper_pinyin.schema:/switches
+engine:
+  __include: vvhisper_pinyin.schema:/engine
+cn_en:
+  __include: vvhisper_pinyin.schema:/cn_en
+menu:
+  __include: vvhisper_pinyin.schema:/menu
+speller:
+  __include: vvhisper_pinyin.schema:/speller
+translator:
+  __include: vvhisper_pinyin.schema:/translator
+  contextual_suggestions: false

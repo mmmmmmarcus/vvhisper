@@ -1537,6 +1537,14 @@ final class KeyboardViewController: UIInputViewController {
 
     func applyKeyboardPreferences(_ preferences: KeyboardPreferences) {
         tapFeedback.configure(preferences)
+        // Learning stays off outside the keyboard extension. The engine applies
+        // changes only between compositions.
+        var typing = PinyinEngine.Configuration()
+        typing.learning = typing.learning && preferences.pinyinLearningEnabled
+        typing.fuzzy = preferences.fuzzyPinyinEnabled
+        typing.grammar = preferences.pinyinGrammarEnabled
+        typing.learningResetToken = KeyboardPreferences.learningResetToken()
+        PinyinEngine.shared.configure(typing)
         if automaticCorrectionEnabled != preferences.automaticCorrectionEnabled || autoCorrectionEnabled != preferences.autoCorrectionEnabled || smartSpacingEnabled != preferences.smartSpacingEnabled {
             typingAssistance.clear()
             automaticCorrectionEnabled = preferences.automaticCorrectionEnabled
@@ -1746,7 +1754,10 @@ final class KeyboardViewController: UIInputViewController {
         typingPending = true
         updateHeader()
         candidatePanel.setPending(true)
-        PinyinEngine.shared.perform(action) { [weak self] result in
+        // At the start of a word, let the engine check that the text before the
+        // caret still ends with its previous commit before using it as context.
+        let context = pinyin.input.isEmpty ? typingBefore.map { String($0.suffix(32)) } : nil
+        PinyinEngine.shared.perform(action, context: context) { [weak self] result in
             guard let self, generation == self.typingGeneration else { return }
             guard self.sameTypingDestination else { self.resetComposition(); return }
             self.typingPending = false

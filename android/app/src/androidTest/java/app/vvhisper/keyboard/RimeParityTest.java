@@ -8,6 +8,56 @@ import java.io.*;
 import java.util.*;
 
 public class RimeParityTest {
+    /** Fixture order must not depend on words an earlier test chose. */
+    @org.junit.Before public void staticTyping() { configure(false, false); }
+    private static void configure(boolean learning, boolean fuzzy) {
+        InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("keyboard",0).edit()
+                .putBoolean("pinyinLearning",learning).putBoolean("fuzzyPinyin",fuzzy).commit();
+    }
+    private static void requestClear() {
+        var prefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("typing-learning",0);
+        prefs.edit().putInt("pinyinLearningReset",prefs.getInt("pinyinLearningReset",0)+1).commit();
+    }
+    /** Build a word one character at a time, as a user teaching the keyboard a name. */
+    private static String compose(RimeEngine engine,String spelling,String word) {
+        engine.reset(); String remaining=spelling, committed="";
+        for(int i=0;i<word.length();i++) {
+            engine.lookup(remaining);
+            String character=word.substring(i,i+1);
+            List<String> choices=engine.more();
+            assertTrue(character,choices.contains(character));
+            RimeEngine.Selection step=engine.choose(remaining,character);
+            committed+=step.committed(); remaining=step.remaining();
+        }
+        assertEquals("",remaining); engine.reset();
+        return committed;
+    }
+    @Test public void learningMixedWordsFuzzyAndClear() throws Exception {
+        String name="费浩霖", spelling="feihaolin";
+        requestClear(); configure(true,false);
+        RimeEngine engine=new RimeEngine(); engine.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        try {
+            assertNotEquals(name,engine.lookup(spelling).get(0));
+            assertEquals(name,compose(engine,spelling,name));
+            assertEquals(name,engine.lookup(spelling).get(0));
+            // Off ignores learned words without deleting them; settings apply between words.
+            engine.reset(); configure(false,false);
+            assertNotEquals(name,engine.lookup(spelling).get(0));
+            assertEquals(name,compose(engine,spelling,name));
+            assertNotEquals(name,engine.lookup(spelling).get(0));
+            engine.reset(); configure(true,false);
+            assertEquals(name,engine.lookup(spelling).get(0));
+            engine.reset(); requestClear();
+            assertNotEquals(name,engine.lookup(spelling).get(0));
+
+            engine.reset(); assertEquals("T恤",engine.lookup("txu").get(0));
+            engine.reset(); assertTrue(engine.lookup("agu").contains("A股"));
+            engine.reset(); assertEquals("氛围编程",engine.lookup("fenweibiancheng").get(0));
+            engine.reset(); assertFalse(engine.lookup("zisi").contains("只是"));
+            engine.reset(); configure(false,true);
+            assertTrue(engine.lookup("zisi").contains("只是"));
+        } finally { engine.close(); requestClear(); configure(false,false); }
+    }
     @Test public void candidateOrderMatchesActualIosLibrary() throws Exception {
         Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
         RimeEngine engine=new RimeEngine(); engine.open(app);

@@ -1,7 +1,9 @@
+# Static conversion: no learning. Probes, the host app and tests use this schema;
+# the keyboard selects a variant below. Variants share one table and user dictionary.
 schema:
   schema_id: vvhisper_pinyin
   name: vvhisper 拼音
-  version: '2.0'
+  version: '3.0'
 switches:
   - name: ascii_mode
     reset: 0
@@ -16,6 +18,7 @@ engine:
     - fallback_segmentor
   translators:
     - script_translator
+    - table_translator@cn_en
 speller:
   alphabet: abcdefghijklmnopqrstuvwxyz
   delimiter: " '"
@@ -24,12 +27,37 @@ speller:
     - abbrev/^([zcs]h).+$/$1/
     - derive/^([nl])ue$/$1ve/
     - derive/^([jqxy])u/$1v/
+# Wanxiang n-gram model. Penalties tuned for the Rime Ice weights on 4,000 corpus
+# clauses and confirmed on 4,000 others; the model's published values (-14/-6)
+# scored two points lower here and broke "我们可以试一下".
+grammar:
+  language: wanxiang-lts-zh-hans
+  collocation_max_length: 6
+  collocation_min_length: 2
+  collocation_penalty: -20
+  non_collocation_penalty: -12
+  weak_collocation_penalty: -100
+  rear_penalty: -18
 translator:
   dictionary: vvhisper_lexicon
   enable_sentence: true
   enable_user_dict: false
+  contextual_suggestions: true
+  max_homophones: 8
+  max_homographs: 8
   preedit_format:
     - xform/([nl])v/$1ü/
     - xform/([jqxy])v/$1u/
+# Rime Ice mixed Chinese-English words (A股, T恤). A read-only text table that the
+# engine copies beside its user data; it has no spelling algebra and never learns.
+cn_en:
+  dictionary: ""
+  user_dict: en_dicts/cn_en
+  db_class: stabledb
+  enable_completion: true
+  enable_sentence: false
+  initial_quality: 0.5
+  comment_format:
+    - xform/^.+$//
 menu:
   page_size: 8

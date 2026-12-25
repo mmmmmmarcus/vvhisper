@@ -4,7 +4,7 @@ import Foundation
 /// keeps ambiguous words such as can/name Chinese-first in normal Chinese mode.
 enum PinyinSpelling {
     private static let syllables: Set<String>? = {
-        guard let url = Bundle.main.url(forResource: "Rime", withExtension: nil)?.appendingPathComponent("PinyinSyllables.txt"),
+        guard let url = TypingResources.directory?.appendingPathComponent("PinyinSyllables.txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return Set(text.split(whereSeparator: \.isWhitespace).map(String.init))
     }()

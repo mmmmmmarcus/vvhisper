@@ -13,7 +13,7 @@ def compile_typo_index(resources, destination):
     syllables = set((resources / 'PinyinSyllables.txt').read_text().split())
     entries = {}
     # Match vvhisper_lexicon.dict.yaml, not arbitrary files in the directory.
-    for name in ('8105', 'base', 'ext', 'tencent', 'vvhisper_design'):
+    for name in ('8105', '41448', 'base', 'ext', 'tencent', 'others', 'vvhisper_design', 'vvhisper_tech'):
         for line in (resources / 'cn_dicts' / (name + '.dict.yaml')).open():
             fields = line.rstrip().split('\t')
             if len(fields) < 3:

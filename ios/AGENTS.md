@@ -1,3 +1,54 @@
+## Chinese lexicon, grammar model and learning (2026-12-25)
+
+Owner request: make Chinese typing more complete. This supersedes "never learn
+text", "no learning database" and "no contextual language model" for Chinese
+Pinyin below; English suggestions stay ephemeral and unlearned.
+
+- Sources: Rime Ice at the commit in `dictionary-provenance.json` (8105, 41448,
+  base, ext, tencent, others, plus `en_dicts/cn_en.txt`), unchanged, then the MIT
+  `vvhisper_design` and `vvhisper_tech` glossaries. Glossaries hold only terms
+  absent upstream. Update the provenance hashes with any source change.
+- Grammar: the Wanxiang n-gram model (CC BY 4.0, 384 MB) through the bundled
+  octagram plugin. `scripts/prepare-grammar.py` fetches it by pinned SHA-256 into
+  `build/dependencies/grammar`; it is never committed. Upstream replaces its LTS
+  asset in place, so re-measure before re-pinning. Penalties (-20/-12/-100/-18)
+  were tuned for Rime Ice weights on 4,000 corpus clauses; on 4,000 held-out
+  clauses first-choice accuracy went from 61.9% to 74.1% (620 fixed, 129
+  regressed). The model's published -14/-6 scored 72.0% and broke
+  `womenkeyishiyixia`; the 41 MB essay model gave under two points and is not
+  used. Re-run both measurements before changing penalties or the model. Rime
+  maps the model; keyboard memory on a physical device is unverified.
+- The Rime folder ships only in the keyboard extension. The host app and tests
+  read it through `TypingResources` from the embedded extension. Do not add it
+  back to the host target: that doubles the model.
+- Four schemas share one table: `vvhisper_pinyin` (static), `_learn`, `_fuzzy`,
+  `_fuzzy_learn`. Variants include the static schema section by section, because
+  deployment requires a literal `schema/schema_id` in every file. Fuzzy has its
+  own prism. `compile-rime.cpp` must deploy all four.
+- Learning: `PinyinEngine.Configuration`. The typing session uses a learning
+  schema only inside the extension and when Learn My Words is on; the host app
+  and tests stay static. Repair probes always use the static schema, so their
+  speculative commits are never learned. The user dictionary lives in the
+  process container's Application Support (`vvhisper-pinyin-v4`), readable after
+  first unlock, excluded from backup, never synced, logged or exported.
+  Clear Learned Words raises a device-local counter in the App Group; the engine
+  erases only for a higher counter, so an unreadable container never erases.
+- Configuration changes apply only at an empty composition.
+- Context: the grammar may use Rime's previous commit as preceding text only
+  when the keyboard proves the document still ends with it at the start of a
+  word. Otherwise, and after any text inserted around Rime, clear the commit
+  history with an unhandled Return. Probes clear theirs before every attempt.
+- Mixed words (A股, T恤) come from Rime Ice's text table through a read-only
+  `stabledb` translator. The engine copies it into Rime's user directory; a
+  compiled table would inherit the abbreviation algebra and match one letter.
+- Fuzzy Pinyin is opt-in: derived spellings rank equal to exact ones.
+- Sentence Prediction (`pinyinGrammarEnabled`, default on) selects each schema's
+  `_plain` twin, which omits the `grammar` section and contextual suggestions.
+  Correction probes follow the same choice, so off leaves the model unopened.
+  The model still ships; the switch exists for on-device comparison. iOS only.
+- Android packages the same compiled data without the model (its librime has no
+  octagram plugin) and supports learning, fuzzy and clearing.
+
 ## Cloud-only iOS recognition (2026-12-06)
 
 The owner removed local recognition from iOS after testing its UX. Keep direct
