@@ -77,7 +77,8 @@ final class KeyboardPreferencesTests: XCTestCase {
             XCTAssertNotEqual(visible.accessibilityIdentifier, "settings.voice-session")
         }
         let polish = PolishSettingsViewController(); polish.loadViewIfNeeded()
-        XCTAssertEqual(polish.tableView(polish.tableView, numberOfRowsInSection: 0), 2)
+        XCTAssertEqual(polish.tableView(polish.tableView, numberOfRowsInSection: 0), 1)
+        XCTAssertEqual(polish.title, PolishSettingsViewController.heading)
         XCTAssertEqual(stored.voiceSessionMinutes, 5)
     }
     func testExperimentDefaultsOffAndMigratesExistingHapticSetting() throws {

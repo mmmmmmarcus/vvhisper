@@ -17,6 +17,8 @@ final class KeyboardTouchTests: XCTestCase {
         KeyboardLanguage.english.save()
         let proxy = TextViewProxy("", selection: NSRange(location: 0, length: 0))
         let keyboard = KeyboardViewController()
+        // The phone and Duo fixtures include widths also used by iPad windows.
+        keyboard.testingTablet = false
         keyboard.testingDocumentProxy = proxy
         keyboard.loadViewIfNeeded()
         defer {
@@ -98,6 +100,24 @@ final class KeyboardTouchTests: XCTestCase {
                         XCTAssertNil(surface.target(at: CGPoint(x: 20, y: surface.bounds.maxY + 1)))
                         if symbols { XCTAssertTrue(try key("ABC", in: keyboard).accessibilityActivate()) }
                     }
+                }
+            }
+        }
+    }
+
+    func testTabletHomeRowEdgesBelongToLanguageAndReturn() throws {
+        try withKeyboard { keyboard, _ in
+            keyboard.testingTablet = true
+            for width: CGFloat in [600, 655, 802, 834, 1210] {
+                keyboard.testingLandscape = width >= 802 && width != 834
+                keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: 430)
+                keyboard.viewDidLayoutSubviews()
+                keyboard.view.layoutIfNeeded()
+                for value in ["language", "return"] {
+                    let control = try key(value, in: keyboard)
+                    let frame = control.convert(control.bounds, to: keyboard.view)
+                    let point = CGPoint(x: value == "language" ? 1 : width - 1, y: frame.midY)
+                    XCTAssertTrue(keyboard.view.hitTest(point, with: nil) === control)
                 }
             }
         }

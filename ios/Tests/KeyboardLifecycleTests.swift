@@ -49,12 +49,21 @@ import UIKit
         await withCheckedContinuation { continuation in PinyinEngine.shared.perform(.clear) { _ in continuation.resume() } }
         defer { keyboard.viewWillDisappear(false) }
         func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
-        for width: CGFloat in [466, 655, 956, 466] {
-            keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardMetrics(width: width).contentHeight)
+        for (width, tablet): (CGFloat, Bool) in [(466, false), (655, false), (956, false), (834, true), (1210, true), (466, false)] {
+            keyboard.testingTablet = tablet
+            keyboard.testingLandscape = width == 1210
+            let metrics = KeyboardMetrics(width: width, landscape: width == 1210, tablet: tablet)
+            keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: metrics.contentHeight)
             keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
             for _ in 0..<5 {
-                let smile = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.key.globe" } as? UIButton)
-                smile.sendActions(for: .touchUpInside); keyboard.view.layoutIfNeeded()
+                if tablet {
+                    let emoji = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.key.emoji" } as? KeyControl)
+                    XCTAssertTrue(emoji.accessibilityActivate())
+                } else {
+                    let smile = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "keyboard.key.globe" } as? UIButton)
+                    smile.sendActions(for: .touchUpInside)
+                }
+                keyboard.view.layoutIfNeeded()
                 XCTAssertTrue(keyboard.showingEmoji)
                 let close = try XCTUnwrap(descendants(keyboard.view).first { $0.accessibilityIdentifier == "emoji.close" } as? UIButton)
                 close.sendActions(for: .touchUpInside); keyboard.view.layoutIfNeeded()

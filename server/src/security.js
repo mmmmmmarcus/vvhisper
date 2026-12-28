@@ -48,7 +48,7 @@ export class SessionStore {
     return this.issue(id, signed);
   }
   issue(device, signed) {
-    const token = secret(), expiresAt = this.now() + 86400;
+    const token = secret(), expiresAt = this.now() + (signed ? 43200 : 86400);
     this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(signed ? "signed:" + token : token, this.key), device, expiresAt);
     return { token, expiresAt, signed };
   }
@@ -77,7 +77,7 @@ export class SessionStore {
     const [, token, timestamp, nonce, signature] = parts;
     const now = this.now(), issued = Number(timestamp);
     if (issued > now + 30 || issued + 60 <= now) throw new Denied();
-    const edit = path === '/v1/polish';
+    const edit = path === '/v1/polish' || path === '/v1/direct-keys';
     if (edit ? !/^[a-f0-9]{64}$/.test(hash) :
         !['/v1/asr/live', '/v1/asr/refined'].includes(path) || hash !== '') throw new Denied();
     // Separate lookup domain prevents a signed session ID from buying legacy bearer tickets.

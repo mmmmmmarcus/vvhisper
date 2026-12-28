@@ -20,6 +20,7 @@ import WebKit
     private var heartbeat: Timer?
     private var startedAt = Date.distantPast
     private var receivedAudio = false
+    private(set) var permissionDenied = false
     private static let origin = "vvhisper-capture.invalid"
 
     func attach(to view: UIView) {
@@ -40,6 +41,7 @@ import WebKit
     func start(id: UUID) {
         stop()
         guard container?.window != nil, webView != nil else { onFailure?(id, "Microphone unavailable. Reopen the keyboard and try again."); return }
+        permissionDenied = false
         activeID = id; startedAt = Date(); receivedAudio = false
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.pulse() }
@@ -91,7 +93,12 @@ import WebKit
                   let data = Data(base64Encoded: value), !data.isEmpty, data.count <= 16384, data.count.isMultiple(of: 2),
                   let rms = body["rms"] as? Double, rms.isFinite, (0...1).contains(rms) else { return }
             receivedAudio = true; onAudio?(id, data, rms)
-        case "denied": fail(id, "Allow microphone access in Settings, then reopen vvhisper once.")
+        case "restart": DiagnosticLog.record(.captureRestarted)
+        case "denied":
+            permissionDenied = true
+            VoiceConfiguration.defaults.set(false, forKey: "voiceMicrophoneAllowed")
+            DiagnosticLog.record(.microphoneDenied)
+            fail(id, "Allow microphone access in Settings, then reopen vvhisper once.")
         case "failed": fail(id, "Microphone unavailable. Try again.")
         case "interrupted": fail(id, "Recording was interrupted. Try again.")
         default: break
@@ -128,8 +135,7 @@ import WebKit
     let current = null;
     const encode = samples => {
       const bytes = new Uint8Array(samples.buffer, 0, samples.length * 2);
-      let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
-      return btoa(binary);
+      return btoa(String.fromCharCode(...bytes));
     };
     const cleanup = s => {
       s.stopping = true; clearInterval(s.watchdog);
@@ -145,14 +151,26 @@ import WebKit
     window.stopCapture = id => { if (current?.id === id) cleanup(current); };
     window.captureHeartbeat = id => { if (current?.id === id) current.heartbeat = performance.now(); };
     window.startCapture = id => { capture(id); return 0; };
-    async function capture(id) {
+    async function capture(id, previous = null) {
       if (current) cleanup(current);
-      const s = { id, stopping: false, heartbeat: performance.now(), began: performance.now(), previousType: navigator.audioSession?.type ?? 'auto' };
+      const s = { id, stopping: false, heartbeat: previous?.heartbeat ?? performance.now(), began: previous?.began ?? performance.now(), previousType: navigator.audioSession?.type ?? 'auto' };
       current = s;
       const valid = () => current === s && !s.stopping;
       const interrupted = () => { if (valid()) { cleanup(s); post({type:'interrupted', id}); } };
       // Watch from before the permission promise: suspension during startup also expires.
-      s.watchdog = setInterval(() => { if (performance.now()-s.heartbeat > 3000 || performance.now()-s.began > 120000) interrupted(); }, 500);
+      // A running AudioContext may still produce only digital zeros, or stop delivering
+      // callbacks. Reacquire once within the same hold, preserving both safety deadlines.
+      let lastFrame = null, hasSignal = false, runningSince = null;
+      s.watchdog = setInterval(() => {
+        if (!valid()) return;
+        const now = performance.now();
+        if (now-s.heartbeat > 3000 || now-s.began > 120000) { interrupted(); return; }
+        if (!previous && runningSince !== null &&
+            (now-(lastFrame ?? runningSince) >= 1000 || (!hasSignal && now-runningSince >= 1000))) {
+          post({type:'restart', id});
+          capture(id, s);
+        }
+      }, 250);
       try {
         if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
         s.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
@@ -161,6 +179,7 @@ import WebKit
         s.context = new AudioContext({latencyHint:'interactive'});
         await s.context.resume();
         if (!valid()) { cleanup(s); return; }
+        // Keep bridge traffic bounded even when the keyboard is busy rendering.
         s.processor = s.context.createScriptProcessor(1024,1,1);
         s.sink = s.context.createGain(); s.sink.gain.value = 0;
         s.processor.connect(s.sink); s.sink.connect(s.context.destination);
@@ -169,6 +188,7 @@ import WebKit
         if (navigator.audioSession) navigator.audioSession.onstatechange = () => { if (navigator.audioSession.state === 'interrupted') interrupted(); };
         const step = s.context.sampleRate / 16000;
         let position = 0, sum = 0, count = 0;
+        runningSince = performance.now();
         s.processor.onaudioprocess = event => {
           if (!valid()) return;
           const input = event.inputBuffer.getChannelData(0);
@@ -179,9 +199,16 @@ import WebKit
             energy += value*value; sum += value; count++; position++;
             if (position >= step) { position -= step; output[written++] = Math.max(-1,Math.min(1,sum/count))*32767; sum=0;count=0; }
           }
+          lastFrame = performance.now();
+          if (!hasSignal && output.some(value => value !== 0)) hasSignal = true;
           if (written) post({type:'audio',id,data:encode(output.subarray(0,written)),rms:Math.sqrt(energy/input.length)});
         };
       } catch (e) {
+        if (valid() && !previous && lastFrame === null && ['AbortError','NotReadableError'].includes(e.name)) {
+          post({type:'restart', id});
+          capture(id, s);
+          return;
+        }
         if (valid()) { cleanup(s); post({type:e.name === 'NotAllowedError' ? 'denied':'failed',id}); }
         else cleanup(s);
       }

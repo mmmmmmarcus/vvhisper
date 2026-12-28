@@ -15,6 +15,7 @@ struct VoiceReply: Codable {
     var isFinal: Bool
     var error: String?
     var updatedAt = Date()
+    var requiresActivation: Bool?
     var polishing: Bool?
     var notice: String?
 }

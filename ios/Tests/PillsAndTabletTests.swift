@@ -34,28 +34,64 @@ import UIKit
         XCTAssertEqual(proxy.editor.text, "keep this"); XCTAssertFalse(active.needsManualSend)
     }
     private func descendants(_ view: UIView) -> [UIView] { view.subviews.flatMap { [$0] + descendants($0) } }
-    func testTabletLayoutUsesFiveRowsAndNarrowWindowFallsBack() {
+    func testTabletLayoutMatchesWindowAndNarrowWindowFallsBack() throws {
         let saved = UserDefaults.standard.object(forKey: KeyboardLayoutMode.preferenceKey)
         KeyboardLayoutMode.full.save()
         defer { UserDefaults.standard.set(saved, forKey: KeyboardLayoutMode.preferenceKey) }
+        let savedLanguage = UserDefaults.standard.object(forKey: KeyboardLanguage.preferenceKey)
+        KeyboardLanguage.chinese.save()
+        defer { UserDefaults.standard.set(savedLanguage, forKey: KeyboardLanguage.preferenceKey) }
         let keyboard = KeyboardViewController()
         keyboard.testingTablet = true; keyboard.testingLandscape = true
         keyboard.testingDocumentProxy = TextViewProxy("", selection: .init(location: 0, length: 0))
         keyboard.loadViewIfNeeded()
         defer { keyboard.viewWillDisappear(false) }
-        for width: CGFloat in [744, 834, 1194, 1366] {
-            let metrics = KeyboardMetrics(width: width, landscape: true, tablet: true)
+        let windows: [(width: CGFloat, landscape: Bool)] = [
+            (600, false), (744, false), (834, false), (1024, false), (1032, false),
+            (1024, true), (1194, true), (1210, true), (1366, true), (1408, true)
+        ]
+        for (width, landscape) in windows {
+            keyboard.testingLandscape = landscape
+            let metrics = KeyboardMetrics(width: width, landscape: landscape, tablet: true)
             keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: metrics.contentHeight)
             keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
             let keys = descendants(keyboard.view).compactMap { $0 as? KeyControl }
-            let palette = keys.filter { $0.isCircularPalette }
-            XCTAssertEqual(palette.count, 1)
-            XCTAssertEqual(palette.first?.bounds.width, palette.first?.bounds.height)
+            func frame(_ value: String) throws -> CGRect {
+                let key = try XCTUnwrap(keys.first { $0.value == value })
+                return key.convert(key.bounds, to: keyboard.view)
+            }
+            XCTAssertEqual(keys.filter { $0.isCircularPalette }.count, 2)
+            XCTAssertFalse(keys.contains { ["1", "0", "left", "right"].contains($0.value) })
             XCTAssertTrue(metrics.tablet); XCTAssertFalse(metrics.split)
-            for value in ["1", "0", "tab", "return", "space", "left", "right", "emoji", "language"] { XCTAssertTrue(keys.contains { $0.value == value }, value) }
-            XCTAssertEqual(keys.filter { $0.value == "space" }.count, 1)
-            let rows = Set(keys.map { Int($0.convert(.zero, to: keyboard.view).y.rounded()) })
-            XCTAssertEqual(rows.count, 5)
+            var rows: [Int: [String]] = [:]
+            for key in keys {
+                let y = Int(key.convert(key.bounds, to: keyboard.view).minY.rounded())
+                rows[y, default: []].append(key.value)
+            }
+            let rowKeys = rows.sorted { $0.key < $1.key }.map(\.value)
+            let expectedRows = [
+                "tab q w e r t y u i o p delete",
+                "language a s d f g h j k l return",
+                "shift z x c v b n m ， 。 shift",
+                "emoji 123 dictate space 123 dismiss"
+            ].map { $0.split(separator: " ").map(String.init) }
+            XCTAssertEqual(rowKeys, expectedRows)
+            if width == 1408 {
+                // Key geometry from the iPadOS 27.3 screenshot. Header and
+                // bottom insets here are relative to the extension view.
+                try XCTAssertEqual(frame("tab").minX, 15, accuracy: 1)
+                try XCTAssertEqual(frame("q").minX, 126.5, accuracy: 1)
+                try XCTAssertEqual(frame("q").minY, 45, accuracy: 1)
+                try XCTAssertEqual(frame("q").width, 97.5, accuracy: 1)
+                try XCTAssertEqual(frame("q").height, 88, accuracy: 1)
+                try XCTAssertEqual(frame("a").minX, 182, accuracy: 1)
+                try XCTAssertEqual(frame("return").minX, 1184.5, accuracy: 1)
+                try XCTAssertEqual(frame("z").minX, 216, accuracy: 1)
+                try XCTAssertEqual(frame("space").minX, 349, accuracy: 1)
+                try XCTAssertEqual(frame("space").width, 728, accuracy: 1)
+                try XCTAssertEqual(frame("dismiss").maxX, 1393, accuracy: 1)
+                try XCTAssertEqual(frame("dismiss").maxY - frame("q").minY, 388, accuracy: 1)
+            }
             XCTAssertTrue(keys.allSatisfy { $0.bounds.width >= 28 && $0.bounds.height >= 44 })
             let image = UIGraphicsImageRenderer(bounds: keyboard.view.bounds).image { keyboard.view.layer.render(in: $0.cgContext) }
             try? image.pngData()?.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("vvhisper-ipad-\(Int(width)).png"))

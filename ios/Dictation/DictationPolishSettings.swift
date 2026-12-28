@@ -1,16 +1,36 @@
 import Foundation
 
+enum DictationMode: Int, CaseIterable {
+    case fastest, balanced, polished
+
+    var title: String {
+        let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
+        switch self {
+        case .fastest: return chinese ? "最快" : "Fastest"
+        case .balanced: return chinese ? "平衡" : "Balanced"
+        case .polished: return chinese ? "缓慢但润色" : "Slower, polished"
+        }
+    }
+}
+
 /// Shared non-secret preferences, latched once per hold.
 struct DictationPolishSettings {
     var enabled = true
     var dictionary: [String] = []
+    var fastest = false
+    var mode: DictationMode {
+        get { enabled ? .polished : (fastest ? .fastest : .balanced) }
+        set { enabled = newValue == .polished; fastest = newValue == .fastest }
+    }
     static func load(_ defaults: UserDefaults = VoiceConfiguration.defaults) -> Self {
         var settings = Self()
         settings.enabled = defaults.object(forKey: "polishDictation") as? Bool ?? true
+        settings.fastest = !settings.enabled && defaults.bool(forKey: "dictationFastest")
         settings.dictionary = PrivateCredentials.dictionaryWords
         return settings
     }
     func save(_ defaults: UserDefaults = VoiceConfiguration.defaults) {
+        defaults.set(mode == .fastest, forKey: "dictationFastest")
         defaults.set(enabled, forKey: "polishDictation")
     }
 }

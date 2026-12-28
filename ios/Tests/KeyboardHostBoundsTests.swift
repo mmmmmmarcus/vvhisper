@@ -115,6 +115,13 @@ import CoreText
         }
     }
 
+    // UIKit aligns laid-out frames to physical pixels. The intrinsic and
+    // preferred sizes still report the original fractional request.
+    private func renderedHeight(_ height: CGFloat, in view: UIView) -> CGFloat {
+        let scale = max(1, view.traitCollection.displayScale)
+        return (height * scale).rounded() / scale
+    }
+
     func testGrantedHostHeightContainsAllFourRowsAfterUnfoldAndRotate() async throws {
         try await withHost { keyboard, _, host in
             // 655/802 are historical extension-width fixtures; 669/951 are inner
@@ -129,7 +136,7 @@ import CoreText
                     XCTAssertEqual(keyboard.preferredContentSize.height, natural, accuracy: 0.01,
                                    "A short grant must not ratchet down the requested height")
                     XCTAssertEqual(keyboard.inputView?.allowsSelfSizing, true)
-                    XCTAssertEqual(keyboard.view.bounds.height, height, accuracy: 0.01)
+                    XCTAssertEqual(keyboard.view.bounds.height, renderedHeight(height, in: keyboard.view), accuracy: 0.01)
                 }
             }
         }
@@ -167,7 +174,7 @@ import CoreText
                                        "Self-sizing must not measure the current short host grant as the next request")
                     }
                     hostHeight.isActive = false
-                    XCTAssertEqual(input.bounds.height, height, accuracy: 0.01, "Measurement must not resize the granted frame")
+                    XCTAssertEqual(input.bounds.height, renderedHeight(height, in: input), accuracy: 0.01, "Measurement must not resize the granted frame")
                 }
                 keyboard.setMiniMode(true, animated: false)
                 let mini = KeyboardMetrics(width: width, landscape: landscape, mini: true).contentHeight
@@ -189,7 +196,7 @@ import CoreText
                 // layout pass. Give its parent the next constraint-layout turn.
                 host.setNeedsLayout(); host.layoutIfNeeded()
                 keyboard.view.setNeedsLayout(); keyboard.view.layoutIfNeeded()
-                XCTAssertEqual(keyboard.view.bounds.height, natural, accuracy: 0.01)
+                XCTAssertEqual(keyboard.view.bounds.height, renderedHeight(natural, in: keyboard.view), accuracy: 0.01)
                 assertContained(keyboard); assertHistoricalSpacing(keyboard)
             }
         }

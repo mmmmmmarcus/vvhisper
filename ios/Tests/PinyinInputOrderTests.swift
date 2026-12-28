@@ -161,3 +161,85 @@ final class PinyinInputOrderTests: XCTestCase {
         }
     }
 }
+
+extension PinyinInputOrderTests {
+    func testNextWordRespectsLearningSecureInputAndSpace() async throws {
+        try await withKeyboard(coalesced: false) { keyboard, proxy in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let store = PersonalBigramStore(directory: folder)
+            keyboard.testingPairs = store
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            for _ in 0..<2 {
+                store.update(resetToken: KeyboardPreferences.learningResetToken(), previous: "你好", word: "世界")
+            }
+            @MainActor func hasPrediction() -> Bool {
+                keyboard.view.layoutIfNeeded()
+                return descendants(keyboard.view).contains { $0.accessibilityIdentifier?.hasPrefix("candidate.next.") == true }
+            }
+            @MainActor func hello() async throws {
+                for letter in "nihao" { try await tap(String(letter), keyboard) }
+                try await tap("space", keyboard)
+                try await settle(proxy)
+            }
+            try await hello()
+            try await waitUntil { hasPrediction() }
+            try await tap("space", keyboard)
+            XCTAssertEqual(proxy.editor.text, "你好 ")
+            XCTAssertFalse(hasPrediction())
+            try await hello()
+            try await waitUntil { hasPrediction() }
+            keyboard.applyKeyboardPreferences(KeyboardPreferences(pinyinLearningEnabled: false))
+            XCTAssertFalse(hasPrediction())
+            try await hello()
+            XCTAssertFalse(hasPrediction())
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            proxy.isSecureTextEntry = true
+            try await hello()
+            XCTAssertFalse(hasPrediction())
+            proxy.isSecureTextEntry = false
+            keyboard.applyKeyboardPreferences(KeyboardPreferences(pinyinGrammarEnabled: false))
+            try await hello()
+            XCTAssertFalse(hasPrediction())
+        }
+    }
+
+    func testPersonalPairsChainAndRejectChangedDocument() async throws {
+        try await forEachHost { keyboard, proxy in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            keyboard.testingPairs = PersonalBigramStore(directory: folder)
+            keyboard.applyKeyboardPreferences(KeyboardPreferences())
+            let panel = try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? CandidatePanel }.first)
+            @MainActor func next(_ text: String) -> CandidateButton? {
+                keyboard.view.layoutIfNeeded(); panel.layoutIfNeeded()
+                return descendants(panel).compactMap { $0 as? CandidateButton }.first {
+                    $0.accessibilityIdentifier?.hasPrefix("candidate.next.") == true && $0.accessibilityLabel == text
+                }
+            }
+            @MainActor func commit(_ spelling: String) async throws {
+                for letter in spelling { try await tap(String(letter), keyboard) }
+                try await tap("space", keyboard)
+                try await settle(proxy)
+            }
+            for _ in 0..<2 {
+                try await commit("nihao")
+                XCTAssertNil(next("世界"))
+                try await commit("shijie")
+            }
+            XCTAssertEqual(proxy.editor.text, "你好世界你好世界")
+            try await commit("nihao")
+            try await waitUntil { next("世界") != nil }
+            XCTAssertTrue(try XCTUnwrap(next("世界")).accessibilityActivate())
+            try await waitUntil { next("你好") != nil }
+            XCTAssertEqual(proxy.editor.text, "你好世界你好世界你好世界")
+            let stale = try XCTUnwrap(next("你好"))
+            XCTAssertFalse(stale.accessibilityTraits.contains(.selected))
+            proxy.documentIdentifier = UUID()
+            _ = stale.accessibilityActivate()
+            try await settle(proxy)
+            XCTAssertEqual(proxy.editor.text, "你好世界你好世界你好世界")
+            XCTAssertNil(next("你好"))
+        }
+    }
+}

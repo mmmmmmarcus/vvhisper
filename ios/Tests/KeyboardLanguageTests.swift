@@ -139,11 +139,36 @@ final class KeyboardLanguageTests: XCTestCase {
             for language in [KeyboardLanguage.chinese, .english] {
                 XCTAssertEqual(key.accessibilityLabel, language.name)
                 let a = try XCTUnwrap(control("keyboard.key.a", in: keyboard) as? KeyControl)
-                let number = try XCTUnwrap(control("keyboard.key.1", in: keyboard) as? KeyControl)
+                let q = try XCTUnwrap(control("keyboard.key.q", in: keyboard) as? KeyControl)
                 XCTAssertEqual(a.label.font.pointSize, metrics.fontSize * 5 / 6)
-                XCTAssertEqual(number.label.font, a.label.font)
+                XCTAssertEqual(q.label.font, a.label.font)
+                XCTAssertTrue(q.accessibilityCustomActions?.contains { $0.name == "1" } == true)
                 try tap("language", in: keyboard)
                 XCTAssertTrue(key === control("keyboard.key.language", in: keyboard))
+            }
+        }
+    }
+
+    func testTabletFlickAndPalettes() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            keyboard.testingTablet = true
+            keyboard.testingLandscape = false
+            keyboard.view.frame = CGRect(x: 0, y: 0, width: 834, height: 338)
+            keyboard.viewDidLayoutSubviews()
+            keyboard.view.layoutIfNeeded()
+            let q = try XCTUnwrap(control("keyboard.key.q", in: keyboard) as? KeyControl)
+            let origin = CGPoint(x: q.bounds.midX, y: q.bounds.midY)
+            for distance: CGFloat in [25, 4] {
+                XCTAssertTrue(q.press(at: 0, point: origin))
+                XCTAssertTrue(q.movePress(to: CGPoint(x: origin.x, y: origin.y + distance), at: 0.08))
+                if distance > 20 { q.advancePress(to: 0.6) }
+                q.releasePress()
+            }
+            XCTAssertEqual(proxy.editor.text.lowercased(), "1q")
+            for (button, expected) in [("123", "@"), ("#+=", "€"), ("123", "1"), ("ABC", "a")] {
+                try tap(button, in: keyboard)
+                keyboard.view.layoutIfNeeded()
+                XCTAssertNotNil(control("keyboard.key.\(expected)", in: keyboard))
             }
         }
     }

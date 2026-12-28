@@ -12,15 +12,87 @@ import XCTest
 }
 @MainActor private final class PublicTestStream: KeyboardSpeechStream {
     let callback: @Sendable (SeedStreamingSession.Event) -> Void
+    var requiresActivation = false
+    var waitingForKeys = false
     var pcm = Data(), ended = false, cancelled = false
     init(_ callback: @escaping @Sendable (SeedStreamingSession.Event) -> Void) { self.callback = callback }
-    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, sentenceSilence: Int?) { }
+    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, twoPass: Bool) { }
     func appendPCM16(_ pcm: Data) { self.pcm.append(pcm) }
     func finish() { ended = true }
     func cancel() { cancelled = true }
 }
 
 @MainActor final class PublicDictationTests: XCTestCase {
+    func testLocalRefreshSlots() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        for (hour, start, next) in [(7, 20, 8), (8, 8, 20), (19, 8, 20), (20, 20, 8), (23, 20, 8)] {
+            let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: hour)))
+            let window = VoiceRefreshSchedule.window(at: date, calendar: calendar)
+            XCTAssertEqual(calendar.component(.hour, from: window.start), start)
+            XCTAssertEqual(calendar.component(.hour, from: window.next), next)
+            XCTAssertLessThanOrEqual(window.start, date)
+            XCTAssertGreaterThan(window.next, date)
+            XCTAssertEqual(window.next.timeIntervalSince(window.start), 43200)
+        }
+    }
+
+    func testColdAuthorizationRemainsBoundedAndCancellable() async throws {
+        let capture = PublicTestCapture()
+        var streams: [PublicTestStream] = []
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "", publicService: true) },
+            makeStream: { let stream = PublicTestStream($0); stream.waitingForKeys = true
+                streams.append(stream); return stream }, cloudAvailable: { true })
+        let id = UUID(), now = Date()
+        session.command(command(id, .recording), at: now)
+        capture.audio(id)
+        session.command(command(id, .finish), at: now)
+        session.tick(at: now.addingTimeInterval(12.1))
+        XCTAssertEqual(streams.count, 2)
+        XCTAssertTrue(streams[0].cancelled)
+        XCTAssertEqual(streams.last?.pcm, Data([1, 0, 2, 0]))
+        session.cancel()
+        streams.last?.callback(.final(.init(text: "Late", definiteUtterances: 1)))
+        try await settle()
+        XCTAssertNil(session.reply)
+    }
+
+    func testShortHoldWaitsForColdAuthorizationWithoutReplaying() async throws {
+        let capture = PublicTestCapture()
+        var streams: [PublicTestStream] = []
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "", publicService: true) },
+            makeStream: { let stream = PublicTestStream($0); stream.waitingForKeys = true
+                streams.append(stream); return stream }, cloudAvailable: { true })
+        let id = UUID(), now = Date()
+        session.command(command(id, .recording), at: now)
+        capture.audio(id)
+        session.command(command(id, .finish), at: now.addingTimeInterval(0.4))
+        session.tick(at: now.addingTimeInterval(7))
+        XCTAssertEqual(streams.count, 1)
+        XCTAssertTrue(capture.stopped)
+        XCTAssertTrue(streams[0].ended)
+        XCTAssertEqual(streams[0].pcm, Data([1, 0, 2, 0]))
+        streams[0].callback(.final(.init(text: "Hello", definiteUtterances: 1)))
+        try await settle()
+        XCTAssertTrue(session.reply?.text.contains("Hello") == true)
+    }
+
+    func testDirectKeysAndFixedProviderRoutes() throws {
+        let now = 1_800_000_000.0
+        for (ttl, usable) in [(150.0, false), (151, true), (900, true), (3600, true), (43200, true), (43231, false)] {
+            XCTAssertEqual(ServiceSession.DirectKeys(seedKey: "test", arkKey: "ark", expiresAt: now + ttl).usable(at: now), usable)
+        }
+        for refined in [false, true] {
+            let request = DirectSpeechStream.request(refined: refined, key: "test")
+            XCTAssertEqual(request.url?.host, "openspeech.bytedance.com")
+            XCTAssertEqual(request.url?.lastPathComponent, refined ? "bigmodel_nostream" : "bigmodel_async")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Resource-Id"), "volc.seedasr.sauc.duration")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Key"), "test")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        }
+        XCTAssertEqual(try DictationPolisher.request("test", key: "ark").url?.host, "ark.cn-beijing.volces.com")
+    }
+
     func testLocalVoiceProofBindsRequestAndChangesPerAttempt() throws {
         let key = P256.Signing.PrivateKey()
         let token = String(repeating: "a", count: 43)
@@ -84,14 +156,29 @@ import XCTest
         session.command(command(UUID(), .recording))
         XCTAssertTrue(capture.stopped); XCTAssertNil(session.activeID)
         XCTAssertNotNil(session.reply?.error)
+        XCTAssertEqual(session.reply?.requiresActivation, true)
+    }
+    func testOnlyDeviceAuthorizationRequestsHost() async throws {
+        for deviceFailure in [false, true] {
+            let capture = PublicTestCapture()
+            var streams: [PublicTestStream] = []
+            let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "", publicService: true) },
+                makeStream: { let stream = PublicTestStream($0); stream.requiresActivation = deviceFailure
+                    streams.append(stream); return stream }, cloudAvailable: { true })
+            session.command(command(UUID(), .recording))
+            streams[0].callback(.failed(.auth))
+            try await settle()
+            XCTAssertNotNil(session.reply?.error)
+            XCTAssertEqual(session.reply?.requiresActivation == true, deviceFailure)
+        }
     }
     func testCloudAuthFailureStopsAndRejectsLateResult() async throws {
         let capture = PublicTestCapture(); var streams: [PublicTestStream] = []
         let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "", publicService: true) },
             makeStream: { let stream = PublicTestStream($0); streams.append(stream); return stream }, cloudAvailable: { true })
         let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
-        streams[0].callback(.failed(.auth)); streams[1].callback(.failed(.auth)); try await settle()
-        XCTAssertEqual(streams.count, 2); XCTAssertTrue(capture.stopped); XCTAssertNil(session.activeID)
+        streams[0].callback(.failed(.auth)); try await settle()
+        XCTAssertEqual(streams.count, 1); XCTAssertTrue(capture.stopped); XCTAssertNil(session.activeID)
         let reply = try XCTUnwrap(session.reply); XCTAssertNotNil(reply.error); session.acknowledge(reply)
         streams[0].callback(.final(.init(text: "Late", definiteUtterances: 1)))
         try await settle(); XCTAssertNil(session.reply)

@@ -1,7 +1,20 @@
 import Foundation
 import CryptoKit
 
-/// Provider credentials never enter the app. Only revocable, installation-scoped service sessions do.
+enum VoiceRefreshSchedule {
+    static let lifetime: TimeInterval = 12 * 3600
+
+    static func window(at date: Date, calendar: Calendar = .current) -> (start: Date, next: Date) {
+        let day = calendar.startOfDay(for: date)
+        let morning = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
+        let evening = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
+        if date < morning { return (calendar.date(byAdding: .day, value: -1, to: evening)!, morning) }
+        if date < evening { return (morning, evening) }
+        return (evening, calendar.date(byAdding: .day, value: 1, to: morning)!)
+    }
+}
+
+/// The Worker sees enrollment and credential requests only. Media stays on provider sockets.
 actor ServiceSession {
     static let shared = ServiceSession()
     static var baseURL: URL? {
@@ -32,11 +45,25 @@ actor ServiceSession {
               saved.origin == baseURL?.absoluteString else { return nil }
         return saved
     }
+    static var needsRenewal: Bool {
+        get { VoiceConfiguration.defaults.bool(forKey: "voiceSessionRejected") }
+        set { VoiceConfiguration.defaults.set(newValue, forKey: "voiceSessionRejected") }
+    }
     static var isEnrolled: Bool { saved() != nil }
-    func prepare() async throws { _ = try await credentials() }
-    private func credentials() async throws -> Saved {
+    func prepare() async throws { _ = try await directKeys(proactive: true) }
+    private var lastWarmup = Date.distantPast
+    func warmUp() async {
+        let now = Date()
+        guard Self.baseURL != nil, Self.isEnrolled,
+              now.timeIntervalSince(lastWarmup) >= 30 || lastWarmup < VoiceRefreshSchedule.window(at: now).start ||
+              lastWarmup > now else { return }
+        lastWarmup = now
+        do { try await prepare() }
+        catch { DiagnosticLog.record(.warmupFailed, failure: .classify(error)) }
+    }
+    private func credentials(renewBefore: Double = 0) async throws -> Saved {
         guard let saved = Self.saved() else { throw URLError(.userAuthenticationRequired) }
-        if saved.grant.signed == true, saved.grant.expiresAt > Date().timeIntervalSince1970 + 30 { return saved }
+        if !Self.needsRenewal, saved.grant.signed == true, saved.grant.expiresAt > max(renewBefore, Date().timeIntervalSince1970 + 30) { return saved }
         if let pending { return try await pending.value }
         let task = Task<Saved, Error> {
             struct Challenge: Decodable { let challenge: String }
@@ -80,67 +107,130 @@ actor ServiceSession {
         let (data, response) = try await transport.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode
         switch path {
+        case "v1/direct-keys": DiagnosticLog.record(.leaseResponse, http: status)
         case "v1/enroll": DiagnosticLog.record(.enrollment, http: status)
         case "v1/session/renew": DiagnosticLog.record(.renewal, http: status)
         default: break
         }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count <= 100_000 else {
-            if (response as? HTTPURLResponse)?.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
+            if status == 429 { throw ServiceError.quota }
+            if status == 400 { throw ServiceError.invalidRequest }
+            if status == 401 {
+                if path == "v1/direct-keys" || path == "v1/session/renew" { needsRenewal = true }
+                throw URLError(.userAuthenticationRequired)
+            }
             throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
-    private struct PolishBody: Encodable { var text: String; var dictionary: [String]; var operation: String }
+    enum ServiceError: Error { case quota, invalidRequest }
+    struct DirectKeys: Codable, Sendable {
+        let seedKey: String
+        let arkKey: String
+        let expiresAt: Double
+        func usable(at now: Double) -> Bool {
+            // Cover a two-minute hold, its retry and polish without renewing mid-hold.
+            expiresAt > now + 150 && expiresAt <= now + VoiceRefreshSchedule.lifetime + 30 &&
+                [seedKey, arkKey].allSatisfy { !$0.isEmpty && $0.utf8.count <= 4096 &&
+                    $0.utf8.allSatisfy { (33...126).contains($0) } }
+        }
+    }
+    private struct CachedKeys: Codable {
+        let origin: String
+        let installation: Data
+        let keys: DirectKeys
+        var slot: Int?
+    }
+    private static let leaseService = "com.vvhisper.ios.direct-lease.v1"
+    private var fetching: Task<DirectKeys, Error>?
+    func directKeys(proactive: Bool = false) async throws -> DirectKeys {
+        guard let saved = Self.saved() else { throw URLError(.userAuthenticationRequired) }
+        let installation = Data(SHA256.hash(data: saved.privateKey))
+        let now = Date()
+        let slot = Int(VoiceRefreshSchedule.window(at: now).start.timeIntervalSince1970)
+        // A hold can start on a still-valid lease while the host or keyboard rotates it.
+        if let raw = VoiceKeychain.read(service: Self.leaseService),
+           let cache = try? JSONDecoder().decode(CachedKeys.self, from: Data(raw.utf8)),
+           !Self.needsRenewal, cache.origin == saved.origin, cache.installation == installation,
+           cache.keys.usable(at: now.timeIntervalSince1970), !proactive || cache.slot == slot {
+            return cache.keys
+        }
+        if let fetching { return try await fetching.value }
+        let task = Task {
+            let current = try await credentials(renewBefore: Double(slot) + VoiceRefreshSchedule.lifetime - 1)
+            guard current.privateKey == saved.privateKey else { throw CancellationError() }
+            let key = try P256.Signing.PrivateKey(rawRepresentation: current.privateKey)
+            func request(_ body: Data) async throws -> DirectKeys {
+                let path = "v1/direct-keys"
+                let proof = try Self.sign(path: path, body: body, token: current.grant.token, key: key)
+                return try await Self.send(path, data: body, token: proof)
+            }
+            let keys: DirectKeys
+            do { keys = try await request(JSONEncoder().encode(["slot": slot])) }
+            catch ServiceError.invalidRequest {
+                // Older Workers accept only an empty signed body.
+                keys = try await request(Data("{}".utf8))
+            }
+            guard keys.usable(at: Date().timeIntervalSince1970) else { throw URLError(.badServerResponse) }
+            let cache = CachedKeys(origin: current.origin, installation: installation, keys: keys, slot: slot)
+            try VoiceKeychain.save(String(decoding: JSONEncoder().encode(cache), as: UTF8.self), service: Self.leaseService)
+            if Self.needsRenewal { Self.needsRenewal = false }
+            return keys
+        }
+        fetching = task
+        defer { fetching = nil }
+        return try await task.value
+    }
     static func polish(_ text: String, enabled: Bool, dictionary: [String] = [], translate: Bool = false) async -> DictationPolisher.Result {
-        guard enabled else { return .init(text: text, notice: nil) }
         do {
-            let data = try JSONEncoder().encode(PolishBody(text: text, dictionary: translate ? [] : dictionary,
-                                                          operation: translate ? "translate" : "polish"))
-            let token = try await shared.proof(path: "v1/polish", body: data)
+            let keys = try await shared.directKeys()
             try Task.checkCancellation()
-            struct Reply: Decodable { var text: String }
-            let reply: Reply = try await send("v1/polish", data: data, token: token)
-            try Task.checkCancellation()
-            guard !reply.text.isEmpty, reply.text.count <= max(text.count * (translate ? 8 : 3), text.count + 100) else { throw URLError(.cannotParseResponse) }
-            return .init(text: reply.text, notice: nil)
+            return await DictationPolisher.polish(text, enabled: enabled, key: keys.arkKey,
+                                                   dictionary: dictionary, translate: translate)
         } catch {
-            return .init(text: text, notice: translate ? "Translation is unavailable. Kept the transcript." : "Polishing is unavailable. Kept the transcript.", failure: .other)
+            return .init(text: text, notice: translate ? "Translation is unavailable. Kept the transcript." : "Polishing is unavailable. Kept the transcript.", failure: .classify(error))
         }
     }
 }
 
-@MainActor final class BrokerSpeechStream: KeyboardSpeechStream {
+@MainActor final class DirectSpeechStream: KeyboardSpeechStream {
+    private let loadKeys: @Sendable () async throws -> ServiceSession.DirectKeys
     private let onEvent: @Sendable (SeedStreamingSession.Event) -> Void
     private var task: Task<Void, Never>?
     private var stream: SeedStreamingSession?
     private var buffer = Data()
     private var ended = false
+    private(set) var requiresActivation = false
+    var waitingForKeys: Bool { task != nil && stream == nil }
     private var generation = UUID()
-    init(onEvent: @escaping @Sendable (SeedStreamingSession.Event) -> Void) { self.onEvent = onEvent }
-    func start(_ providerRequest: URLRequest, appID: String, context: String?, removeFillers: Bool, sentenceSilence: Int?) {
-        cancel(); ended = false
+    init(onEvent: @escaping @Sendable (SeedStreamingSession.Event) -> Void,
+         loadKeys: @escaping @Sendable () async throws -> ServiceSession.DirectKeys = { try await ServiceSession.shared.directKeys() }) {
+        self.onEvent = onEvent; self.loadKeys = loadKeys
+    }
+    static func request(refined: Bool, key: String) -> URLRequest {
+        SeedStreamingSession.request(accessKey: key, appID: "", resourceID: "volc.seedasr.sauc.duration",
+            endpoint: refined ? SeedStreamFrame.nostreamEndpoint : SeedStreamFrame.endpoint)
+    }
+    func start(_ providerRequest: URLRequest, appID: String, context: String?, removeFillers: Bool, twoPass: Bool) {
+        cancel(); ended = false; requiresActivation = false
         let generation = generation
         let refined = providerRequest.url?.lastPathComponent == "bigmodel_nostream"
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                let path = refined ? "v1/asr/refined" : "v1/asr/live"
-                let token = try await ServiceSession.shared.proof(path: path)
+                let keys = try await self.loadKeys()
                 try Task.checkCancellation()
-                guard self.generation == generation, let base = ServiceSession.baseURL,
-                      var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else { return }
-                components.scheme = "wss"
-                guard let url = components.url else { throw URLError(.badURL) }
-                var request = URLRequest(url: url, timeoutInterval: 8)
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                guard self.generation == generation else { return }
+                let request = Self.request(refined: refined, key: keys.seedKey)
                 let stream = SeedStreamingSession(onEvent: self.onEvent); self.stream = stream
                 DiagnosticLog.record(refined ? .refinedConnecting : .liveConnecting)
-                stream.start(request, appID: "", context: context, removeFillers: removeFillers, sentenceSilence: nil)
+                stream.start(request, appID: "", context: context, removeFillers: removeFillers, twoPass: twoPass && !refined)
                 for offset in stride(from: 0, to: self.buffer.count, by: 3200) { stream.appendPCM16(self.buffer.subdata(in: offset..<min(offset + 3200, self.buffer.count))) }
                 self.buffer = Data()
                 if self.ended { stream.finish() }
             } catch {
                 guard !Task.isCancelled, self.generation == generation else { return }
+                self.requiresActivation = DictationFailureKind.classify(error) == .auth
                 DiagnosticLog.record(.authorizationFailed, failure: .classify(error))
                 self.onEvent(.failed(DictationFailureKind.classify(error)))
             }

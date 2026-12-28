@@ -11,6 +11,14 @@ final class PublicProfileTests: XCTestCase {
         XCTAssertFalse(output.contains("credentials")); XCTAssertFalse(output.contains("history"))
         XCTAssertEqual(profile.dictionary, ["vvhisper"])
     }
+    func testModeMergesAsOneSelection() throws {
+        let base = PublicProfile(polish: false)
+        let fast = PublicProfile(polish: false, fastest: true)
+        let polished = PublicProfile(polish: true)
+        XCTAssertEqual(try PublicProfile.merge(base: base, local: base, remote: fast), fast)
+        XCTAssertThrowsError(try PublicProfile.merge(base: base, local: polished, remote: fast))
+        XCTAssertEqual(try JSONDecoder().decode(PublicProfile.self, from: JSONEncoder().encode(fast)), fast)
+    }
     func testIndependentChangesMergeWithoutDeviceClockOrdering() throws {
         let base = PublicProfile()
         var local = base, remote = base

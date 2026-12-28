@@ -77,24 +77,32 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         if english { setExpanded(false) }
         let oldCount = candidates.count
         if !appending { generation &+= 1 }
-        candidates = choices; self.hasMore = hasMore; loading = false
+        self.hasMore = hasMore; loading = false
         if !appending {
             // UICollectionView can retain retired cells when the choice count changes.
             // Remove their old buttons before exposing the replacement list.
             for cell in collection.subviews.compactMap({ $0 as? CandidateCell }) { cell.clear() }
         }
-        layout.widths = choices.map { choice in
+        let widths = choices.map { choice in
             ceil((choice.text as NSString).size(withAttributes: [.font: CandidateButton.font]).width) + 16
         }
-        setNeedsLayout(); layoutIfNeeded()
         let offset = appending ? collection.contentOffset : .zero
-        layout.invalidateLayout()
-        if appending, choices.count >= oldCount {
-            // Keep a finger-down candidate alive while another batch arrives.
+        if appending, choices.count > oldCount {
+            // UIKit queries the old layout before inserting. Publish the new
+            // widths inside the batch so neither snapshot has invalid indices.
             UIView.performWithoutAnimation {
-                collection.insertItems(at: (oldCount..<choices.count).map { IndexPath(item: $0, section: 0) })
+                collection.performBatchUpdates {
+                    self.candidates = choices
+                    self.layout.widths = widths
+                    self.collection.insertItems(at: (oldCount..<choices.count).map { IndexPath(item: $0, section: 0) })
+                }
             }
-        } else { collection.reloadData() }
+        } else {
+            candidates = choices
+            layout.widths = widths
+            collection.reloadData()
+        }
+        setNeedsLayout(); layoutIfNeeded()
         collection.layoutIfNeeded()
         collection.setContentOffset(offset, animated: false)
         if choices.isEmpty { setExpanded(false) }
@@ -121,10 +129,10 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         updateExpansionControl()
         onExpansionChange?()
         UIView.performWithoutAnimation {
+            self.collection.reloadData()
             self.superview?.layoutIfNeeded()
             self.setNeedsLayout(); self.layoutIfNeeded()
             self.layout.invalidateLayout()
-            self.collection.reloadData()
             self.collection.setContentOffset(.zero, animated: false)
             self.collection.layoutIfNeeded()
         }
@@ -233,7 +241,8 @@ final class CandidatePanel: UIView, UICollectionViewDataSource, UICollectionView
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! CandidateCell
         let candidate = candidates[indexPath.item]
         let generation = generation
-        cell.configure(candidate, isDefault: !layout.english && indexPath.item == 0, english: layout.english, separator: indexPath.item > 0, artwork: artworkTransform, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
+        let acceptsSpace = !layout.english && indexPath.item == 0 && !candidate.identifier.hasPrefix("candidate.next.")
+        cell.configure(candidate, isDefault: acceptsSpace, english: layout.english, separator: indexPath.item > 0, artwork: artworkTransform, onPress: { [weak self] in self?.onPress?() }) { [weak self] in
             guard let self, !self.pending, generation == self.generation,
                   self.candidates.contains(where: { $0.identifier == candidate.identifier && $0.text == candidate.text }) else { return }
             self.onSelect?(candidate)

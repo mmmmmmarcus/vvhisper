@@ -249,12 +249,13 @@ never import a Mac key, send keys to JS, or put them in shared files. Migration 
 must not erase an existing key or mark migration complete. Actual audio-route,
 media-output, haptic and process-termination behavior requires device verification.
 
-On iPad widths >=600 points use five continuous rows: number row with Delete,
-QWERTY with Tab, home row with a wide Return, lower letters with punctuation and
-Shift, and language/emoji/Dictate/Space/arrows. Preserve the same mini row and
-input policies. Widths below 600 fall back to phone geometry; do not force iPad
-layout onto the Duo or request unsupported floating-window behavior. Validate
-portrait, landscape and narrow windows; host and extension target both families.
+On iPad widths >=600 points use four continuous rows with Tab and Delete on
+the QWERTY row, Language and Return on the home row, and Shift at both ends of
+the lower letter row. The bottom row keeps Emoji, palette controls, Dictate,
+Space and Hide Keyboard. Keep flick symbols and existing input policies.
+Use the iPadOS 27.3 landscape capture at 1408 points to verify geometry,
+alongside portrait and narrow-window checks. Widths below 600 use phone
+geometry. Preserve the same mini row; both targets support both device families.
 
 Regular iPhone portrait (designer spec 2026-11-26): exactly four key rows under the
 candidate strip; no extra accessory row. Bottom row is 123, Language, Emoji, Space,

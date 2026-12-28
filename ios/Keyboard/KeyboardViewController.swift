@@ -10,6 +10,7 @@ final class KeyboardViewController: UIInputViewController {
     var testingDocumentProxy: UITextDocumentProxy?
     var testingLandscape: Bool?
     var testingTablet: Bool?
+    var testingPairs: PersonalBigramStore?
     var testingVoiceAvailable = false
     /// Unit tests: nil behaves as Full Access granted.
     var testingFullAccess: Bool?
@@ -299,6 +300,15 @@ final class KeyboardViewController: UIInputViewController {
         candidatePanel.onPress = { [weak self] in self?.tapFeedback.prepare() }
         candidatePanel.onSelect = { [weak self] candidate in
             guard let self, !self.typingPending else { return }
+            if candidate.identifier.hasPrefix("candidate.next.") {
+                guard self.validPairAnchor, self.nextWords.contains(candidate.text),
+                      self.visibleCandidates.contains(where: { $0.identifier == candidate.identifier && $0.text == candidate.text })
+                else { self.clearPairs(); return }
+                self.playTapFeedback()
+                self.candidatePanel.setExpanded(false)
+                self.sendTyping(.english(candidate.text), prediction: true)
+                return
+            }
             if candidate.identifier.hasPrefix("candidate.snippet.") {
                 self.selectSnippetCandidate(candidate); return
             }
@@ -393,7 +403,10 @@ final class KeyboardViewController: UIInputViewController {
         if isMiniMode != savedMiniMode { setMiniMode(savedMiniMode, animated: false) }
         keyboardVisible = true
         #if !KEYBOARD_TESTING
-        if hasFullAccess { webCapture.attach(to: view) }
+        if hasFullAccess {
+            webCapture.attach(to: view)
+            if microphoneAllowed { Task { await ServiceSession.shared.warmUp() } }
+        }
         #endif
         refreshCopiedCodes()
         refreshKeyboardAppearance()
@@ -448,7 +461,10 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         englishTextChanging = false
         snippetDocumentChanged(textInput)
-        guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else { return }
+        guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else {
+            if pairAnchor != nil || pairStart != nil { clearPairs() }
+            return
+        }
         refreshKeyboardAppearance()
         for key in keys where key.value == "return" { updateReturnKey(key) }
         if !insertingTypedText { pasteGeneration += 1 }
@@ -458,13 +474,17 @@ final class KeyboardViewController: UIInputViewController {
         cancelDeletionIfDestinationChanged()
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Text field changed. Dictation cancelled.") }
+        if !insertingTypedText, pairAnchor != nil, !validPairAnchor { clearPairs() }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
     }
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
         englishSelectionChanging = false
         snippetDocumentChanged(textInput, selection: true)
-        guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else { return }
+        guard !documentDetached, KeyboardDocumentIdentity.read(textDocumentProxy) != nil else {
+            if pairAnchor != nil || pairStart != nil { clearPairs() }
+            return
+        }
         if !insertingTypedText { pasteGeneration += 1 }
         if !insertingTypedText { wordEdits.observe(textDocumentProxy) }
         if !insertingTypedText, language == .english { refreshEnglishShift(); renderCandidates() }
@@ -472,6 +492,7 @@ final class KeyboardViewController: UIInputViewController {
         cancelDeletionIfDestinationChanged()
         cancelCursorIfDestinationChanged()
         if command != nil, dictationText?.isUpdating != true, !sameDestination { cancelHold(); showError("Cursor moved. Dictation cancelled.") }
+        if !insertingTypedText, pairAnchor != nil, !validPairAnchor { clearPairs() }
         if !insertingTypedText, typingDocument != nil, !sameTypingDestination { resetComposition() }
     }
     /// Respect the host trait independently of the UI language. A manual Shift
@@ -850,40 +871,64 @@ final class KeyboardViewController: UIInputViewController {
         updateHeader()
     }
 
-    /// iPad uses a continuous, hardware-style five-row layout. Narrow floating
-    /// and multitasking windows use the phone geometry instead of squashing this.
-    private func buildTabletKeys(_ preservingLanguageKey: KeyControl?) {
-        let punctuation: (String) -> String = { KeyboardSymbols.key($0, language: self.language) }
-        let alphabet: [[String]] = [Array("1234567890").map(String.init) + ["-", "=", "delete"],
-                        ["tab"] + Array("qwertyuiop").map(String.init) + ["[", "]", "\\"],
-                        ["shift"] + Array("asdfghjkl").map(String.init) + [";", "'", "return"],
-                        ["shift"] + Array("zxcvbnm").map(String.init) + [",", ".", "/", "shift"]]
-        let symbols: [[String]] = [Array("1234567890").map(String.init) + ["-", "=", "delete"],
-                       ["tab", "@", "#", "$", "%", "&", "*", "(", ")", "[", "]", "{", "}", "\\"],
-                       ["#+=", "_", "+", "~", "`", "|", "<", ">", "€", "£", "¥", "\"", "return"],
-                       ["ABC", ".", ",", "?", "!", ":", ";", "'", "\"", "/", "•", "ABC"]]
-        for values in page == 0 ? alphabet : symbols {
-            let line = UIStackView(); line.axis = .horizontal; line.spacing = metrics.keyGap
+    // iPad typing rows share a 12.5-unit grid. Measure in pitches
+    // (cap plus gap) so the stagger survives rotation and window resizing.
+    private func buildTabletKeys(_ existing: KeyControl?) {
+        let ascii = [.emailAddress, .URL, .asciiCapable].contains(textDocumentProxy.keyboardType ?? .default)
+        let locale: KeyboardLanguage = ascii ? .english : language
+        let letters = ["qwertyuiop", "asdfghjkl", "zxcvbnm,."]
+        let numbers = ["1234567890", "@#$&*()'\"", "%-+=/;:,."]
+        let symbols = ["1234567890", "€£¥_^[]{}", "§|~…\\<>,."]
+        let primary = page == 0 ? letters : page == 1 ? numbers : symbols
+        let modifier = page == 0 ? "shift" : page == 1 ? "#+=" : "123"
+        let chineseFlicks = ["1234567890", "@#¥/()「」’", "%-～…`；："]
+        let letterFlicks = locale == .chinese ? chineseFlicks : numbers
+        let pitch = (layoutWidth - 2 * metrics.inset + metrics.keyGap) / 12.5
+        func row() -> UIStackView {
+            let line = UIStackView()
+            line.spacing = metrics.keyGap
             line.heightAnchor.constraint(equalToConstant: metrics.keyHeight).isActive = true
             rows.addArrangedSubview(line)
-            var anchor: KeyControl?
-            for raw in values {
-                let value = raw.count == 1 && raw.first?.isLetter != true ? punctuation(raw) : raw
-                let key = makeKey(value); line.addArrangedSubview(key)
-                if ["shift", "tab", "delete", "return", "ABC", "#+="].contains(raw) {
-                    key.widthAnchor.constraint(equalToConstant: raw == "return" ? 100 : 64).isActive = true
-                } else if let anchor { key.widthAnchor.constraint(equalTo: anchor.widthAnchor).isActive = true }
-                else { anchor = key }
+            return line
+        }
+        func add(_ value: String, to line: UIStackView, units: CGFloat? = nil) -> KeyControl {
+            let key = value == "language" ? makeLanguageKey(existing) : makeKey(value, literal: true)
+            if ["tab", "shift", "delete", "return", "dismiss", "emoji", "dictate"].contains(value) {
+                key.tabletIconOnRight = units == nil || value == "dismiss"
             }
+            line.addArrangedSubview(key)
+            if let units {
+                line.addConstraint(key.widthAnchor.constraint(equalToConstant: units * pitch - metrics.keyGap))
+            }
+            key.isCircularPalette = ["123", "ABC", "#+="].contains(value)
+            return key
         }
-        let bottom = UIStackView(); bottom.axis = .horizontal; bottom.spacing = metrics.keyGap
-        bottom.heightAnchor.constraint(equalToConstant: metrics.keyHeight).isActive = true; rows.addArrangedSubview(bottom)
-        bottom.addArrangedSubview(makePaletteKey())
-        for value in ["language", "emoji", "dictate", "space", "left", "right"] {
-            let key = value == "language" ? makeLanguageKey(preservingLanguageKey) : makeKey(value)
-            bottom.addArrangedSubview(key)
-            if value != "space", value != "language" { key.widthAnchor.constraint(equalToConstant: 60).isActive = true }
+        for index in primary.indices {
+            let line = row()
+            let leading = ["tab", "language", modifier][index]
+            _ = add(leading, to: line, units: [1, 1.5, 1.8][index])
+            let alternate = page == 0 ? letterFlicks[index] : (page == 1 && index != 0 ? symbols[index] : "")
+            let flicks = Array(alternate)
+            for (column, character) in primary[index].enumerated() {
+                let value = KeyboardSymbols.key(String(character), language: locale)
+                let key = add(value, to: line, units: 1)
+                let hint: String
+                if index == 2 && column >= 7 { hint = column == 7 ? "!" : "?" }
+                else if column < flicks.count { hint = String(flicks[column]) }
+                else { continue }
+                let symbol = KeyboardSymbols.key(hint, language: locale)
+                key.configureFlick(symbol) { [weak self] in self?.tap(symbol) }
+            }
+            _ = add(["delete", "return", modifier][index], to: line)
         }
+        let bottom = row()
+        let palette = page == 0 ? "123" : "ABC"
+        _ = add("emoji", to: bottom, units: 1)
+        _ = add(palette, to: bottom, units: 1)
+        _ = add("dictate", to: bottom, units: 1)
+        _ = add("space", to: bottom)
+        _ = add(palette, to: bottom, units: 1.42)
+        _ = add("dismiss", to: bottom, units: 1.42)
     }
 
     /// Duo's native inner-landscape layout duplicates G/V near the thumb boundary.
@@ -1018,7 +1063,7 @@ final class KeyboardViewController: UIInputViewController {
             return existing
         }
         let key = makeKey("language")
-        key.widthAnchor.constraint(equalToConstant: metrics.tablet ? 60 : metrics.languageWidth).isActive = true
+        if !metrics.tablet { key.widthAnchor.constraint(equalToConstant: metrics.languageWidth).isActive = true }
         return key
     }
 
@@ -1045,6 +1090,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeader() {
+        if pairAnchor != nil && (!englishHeaderAvailable || page != 0) { clearPairs() }
         if !clipPillsAllowed { discardSnippetCandidate() }
         // Hidden modes discard English ownership. Returning to letters cannot
         // resurrect an old candidate or a pending tap from the prior header.
@@ -1097,6 +1143,7 @@ final class KeyboardViewController: UIInputViewController {
             if recording { key.alpha = 1 }
             key.label.isHidden = cursorDrag != nil
             key.setLegendHidden(recording)
+            key.setFlickHidden(recording || cursorDrag != nil)
             key.quietFeedback.setRecording(recording, dimBase: true, mini: key.value == "dictate")
             if key.value == "space" {
                 key.icon.image = cursorKey === key && cursorDrag != nil ? UIImage(systemName: "arrow.left.and.right") : key.restingIcon
@@ -1182,7 +1229,8 @@ final class KeyboardViewController: UIInputViewController {
         key.labelOffset = ordinary ? -1.5 : -1
         var title = letterOutput(value)
         if value == "space" { title = "" }
-        if value == "tab" { key.icon.image = UIImage(systemName: "arrow.right.to.line"); title = "Tab" }
+        if value == "dismiss" { key.icon.image = UIImage(systemName: "keyboard.chevron.compact.down"); title = "Hide keyboard" }
+        else if value == "tab" { key.icon.image = UIImage(systemName: "arrow.right.to.line"); title = "Tab" }
         else if value == "left" || value == "right" { key.icon.image = UIImage(systemName: "arrow.\(value)") }
         else if value == "dictate" { key.icon.image = UIImage(systemName: "mic.fill") }
         else if value == "kaomoji" { title = "^_^" }
@@ -1202,8 +1250,9 @@ final class KeyboardViewController: UIInputViewController {
             updateLanguageKey(key)
         }
         if value == "space" || value == "dictate" {
-            key.accessibilityCustomActions = [UIAccessibilityCustomAction(name: value == "dictate" ? "Full keyboard" : "Mini keyboard") { [weak self] _ in
-                self?.setMiniMode(value != "dictate"); return true
+            let expand = isMiniMode
+            key.accessibilityCustomActions = [UIAccessibilityCustomAction(name: expand ? "Full keyboard" : "Mini keyboard") { [weak self] _ in
+                self?.setMiniMode(!expand); return true
             }]
         }
         if value != "return" { key.restingIcon = key.icon.image }
@@ -1545,6 +1594,21 @@ final class KeyboardViewController: UIInputViewController {
         typing.grammar = preferences.pinyinGrammarEnabled
         typing.learningResetToken = KeyboardPreferences.learningResetToken()
         PinyinEngine.shared.configure(typing)
+        #if KEYBOARD_TESTING
+        let store = testingPairs
+        #else
+        let store: PersonalBigramStore? = Bundle.main.bundleURL.pathExtension == "appex" ? .shared : nil
+        #endif
+        if let store {
+            let token = max(pairToken, typing.learningResetToken)
+            let enabled = preferences.pinyinLearningEnabled && preferences.pinyinGrammarEnabled
+            if token != pairToken || enabled != (pairStore != nil) {
+                clearPairs()
+                pairToken = token
+                pairStore = enabled ? store : nil
+                if enabled || token > 0 { store.update(resetToken: token) }
+            }
+        }
         if automaticCorrectionEnabled != preferences.automaticCorrectionEnabled || autoCorrectionEnabled != preferences.autoCorrectionEnabled || smartSpacingEnabled != preferences.smartSpacingEnabled {
             typingAssistance.clear()
             automaticCorrectionEnabled = preferences.automaticCorrectionEnabled
@@ -1590,6 +1654,9 @@ final class KeyboardViewController: UIInputViewController {
                 PinyinEngine.shared.cancelCorrectionSearch()
             }
             return
+        }
+        if pairAnchor != nil || (pairStart != nil && pinyin.input.isEmpty) {
+            if !(usesPinyin && value.utf8.count == 1 && value.first?.isLetter == true) { clearPairs() }
         }
         if value != "shift" { lastShift = .distantPast }
         if handleSnippetLiteral(value) { return }
@@ -1684,6 +1751,7 @@ final class KeyboardViewController: UIInputViewController {
                 if replaced { typingAssistance.clear(); refreshEnglishShift(); renderCandidates() }
                 else { insertAssistedText(" "); doubleSpace.remember(in: textDocumentProxy) }
             }
+        case "dismiss": dismissKeyboard(); return
         case "tab": insertAssistedText("\t")
         case "left", "right":
             if !pinyin.input.isEmpty { commitSpelling() }
@@ -1747,7 +1815,71 @@ final class KeyboardViewController: UIInputViewController {
         typingSelection = textDocumentProxy.selectedText
     }
 
-    private func sendTyping(_ action: PinyinEngine.Action) {
+    private var pairStore: PersonalBigramStore?
+    private var pairToken = -1
+    private var pairRevision = 0
+    private var pairStart: KeyboardTextDestination?
+    private var pairAnchor: KeyboardTextDestination?
+    private var previousWord: String?
+    private var nextWords: [String] = []
+
+    private var canLearnPair: Bool {
+        pairStore != nil && usesPinyin && page == 0 && englishHeaderAvailable &&
+        KeyboardDocumentIdentity.read(textDocumentProxy) != nil && TypingAssistance.isProseField(textDocumentProxy) &&
+        textDocumentProxy.selectedText?.isEmpty != false
+    }
+    private var validPairAnchor: Bool {
+        guard let pairAnchor, !typingPending, pinyin.input.isEmpty, canLearnPair else { return false }
+        return pairAnchor == KeyboardTextDestination(textDocumentProxy)
+    }
+    private func clearPairs() {
+        pairRevision &+= 1
+        pairStart = nil; pairAnchor = nil; previousWord = nil
+        if !nextWords.isEmpty { nextWords = []; renderCandidates() }
+    }
+
+    // Only the confirmed output of two consecutive keyboard actions may form
+    // a pair. The surrounding document stays here and never enters the store.
+    private func beginPairWord() {
+        let prior = validPairAnchor ? previousWord : nil
+        clearPairs()
+        guard canLearnPair else { return }
+        let start = KeyboardTextDestination(textDocumentProxy)
+        guard start.before != nil || !textDocumentProxy.hasText else { return }
+        pairStart = start
+        previousWord = prior
+    }
+
+    private func finishPairWord(_ word: String, attempt: Int = 0) {
+        guard let start = pairStart, let pairStore, canLearnPair, PersonalBigram.accepts(word) else {
+            clearPairs(); return
+        }
+        let revision = pairRevision
+        let now = KeyboardTextDestination(textDocumentProxy)
+        guard now.id == start.id, now.after == start.after else { clearPairs(); return }
+        let expected = (start.before ?? "") + word
+        guard let before = now.before, before.hasSuffix(word), expected.hasSuffix(before), now != start else {
+            // Remote hosts can defer the insert until after unmarkText.
+            guard attempt < 3 else { clearPairs(); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                guard let self, self.pairRevision == revision else { return }
+                self.finishPairWord(word, attempt: attempt + 1)
+            }
+            return
+        }
+        pairStart = nil
+        pairAnchor = now
+        let prior = previousWord
+        previousWord = word
+        pairStore.update(resetToken: pairToken, previous: prior, word: word) { [weak self] choices in
+            guard let self, self.pairRevision == revision, !choices.isEmpty, self.validPairAnchor else { return }
+            self.nextWords = choices
+            self.renderCandidates()
+        }
+    }
+
+    private func sendTyping(_ action: PinyinEngine.Action, prediction: Bool = false) {
+        if pinyin.input.isEmpty, pairStore != nil { beginPairWord() }
         wordEdits.clear()
         if typingDocument == nil { rememberTypingDestination() }
         let generation = typingGeneration
@@ -1791,7 +1923,16 @@ final class KeyboardViewController: UIInputViewController {
             }
             if self.currentKey?.isPressed == true { self.editingSwipeDestination = KeyboardTextDestination(self.textDocumentProxy) }
             self.insertingTypedText = false
-            if result.input.isEmpty { self.typingDocument = nil }
+            if result.input.isEmpty {
+                self.typingDocument = nil
+                if self.pairStart != nil {
+                    switch action {
+                    case .choose, .chooseAbsolute, .correction: self.finishPairWord(result.committed)
+                    case .english where prediction: self.finishPairWord(result.committed)
+                    default: self.clearPairs() // Raw spelling, snippets, emoji and cancellation.
+                    }
+                }
+            }
             self.renderCandidates()
             self.drainTypingTaps()
         }
@@ -1808,6 +1949,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func resetComposition() {
+        clearPairs()
         typingAssistance.clear()
         wordEdits.clear(); editingSwipeDestination = nil
         if let cursorKey { cursorKey.cancelPress() }
@@ -1844,6 +1986,11 @@ final class KeyboardViewController: UIInputViewController {
             visibleCandidates = bilingualProvider.choices(for: pinyin, letterCase: compositionCase,
                 policy: compositionUsesMixedTyping ? .experimental : .conservative, correctEnglish: compositionAutoCorrection)
             if !pinyin.input.isEmpty { emojis = EmojiCatalog.suggestions(for: [pinyin.input] + Array(visibleCandidates.prefix(5).map(\.text))) }
+        }
+        if !nextWords.isEmpty, validPairAnchor {
+            visibleCandidates = nextWords.enumerated().map {
+                .init(text: $0.element, identifier: "candidate.next.\(pairRevision).\($0.offset)", action: .english($0.element))
+            }
         }
         if !emojis.isEmpty {
             // Reserve a slot for the best spelling/completion as well as emoji.
@@ -2402,11 +2549,14 @@ final class KeyboardViewController: UIInputViewController {
 #endif
         return hasFullAccess
     }
-    private var voiceReady: Bool {
+    private var microphoneAllowed: Bool {
 #if KEYBOARD_TESTING
         if testingVoiceAvailable { return true }
 #endif
-        return VoiceConfiguration.microphoneAllowed && (ServiceSession.baseURL == nil || ServiceSession.isEnrolled)
+        return VoiceConfiguration.microphoneAllowed
+    }
+    private var voiceReady: Bool {
+        microphoneAllowed && (ServiceSession.baseURL == nil || (ServiceSession.isEnrolled && !ServiceSession.needsRenewal))
     }
     private func writeVoiceCommand(_ command: VoiceCommand, translate: Bool = false) throws {
 #if KEYBOARD_TESTING
@@ -2416,6 +2566,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func beginHold() {
+        clearPairs()
         DiagnosticLog.record(.hold)
         typingAssistance.clear(); renderCandidates()
         wordEdits.clear(); editingSwipeDestination = nil
@@ -2426,7 +2577,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard command == nil else { DiagnosticLog.record(.busy); showError("Please wait for your previous dictation."); return }
         guard voiceAccessAllowed else { DiagnosticLog.record(.fullAccessMissing); showError("Enable Allow Full Access for vvhisper in Settings."); return }
-        guard voiceReady else { DiagnosticLog.record(.activationRequired); showError("Open vvhisper to activate voice input.", offerHostLaunch: true); return }
+        // KeyboardVoiceSession checks enrollment once before starting capture.
+        guard microphoneAllowed else { requestActivation(); return }
         #if !KEYBOARD_TESTING
         webCapture.attach(to: view)
         #endif
@@ -2486,7 +2638,11 @@ final class KeyboardViewController: UIInputViewController {
         case .failed:
             stopQuietKeys(animated: false)
             command = nil; self.dictationText = nil; started = false; releaseTime = nil
-            if let error = reply.error { activeZone = nil; showError(error) }
+            if let error = reply.error {
+                activeZone = nil
+                if reply.requiresActivation == true { requestActivation() }
+                else { showError(error) }
+            }
             else { status.text = "Hold a letter key to speak" }
             updateHeader()
             return true
@@ -2666,6 +2822,14 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     #endif
+    private func requestActivation() {
+        DiagnosticLog.record(.activationRequired)
+        #if KEYBOARD_TESTING
+        showError("Open vvhisper to activate voice input.", offerHostLaunch: true)
+        #else
+        openHost()
+        #endif
+    }
     private func openHost(using opener: OpenURLAction? = nil) {
         guard activationRequest == nil else { return }
         guard hasFullAccess else { showError("Enable Allow Full Access for vvhisper in Settings."); return }
@@ -2695,11 +2859,45 @@ final class KeyboardViewController: UIInputViewController {
 final class KeyControl: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let right = tabletIconOnRight {
+            let offset = max(0, bounds.midX - 22)
+            iconX.constant = right ? offset : -offset
+            iconY.constant = max(0, bounds.midY - 18)
+        }
+        if flickLabel != nil {
+            flickCenterY?.constant = -bounds.height * 0.22
+            labelOffset = bounds.height * 0.20
+        }
         layer.cornerRadius = isCircularPalette || value == "return" ? min(bounds.width, bounds.height) / 2 : nativeRadius
         layer.cornerCurve = isCircularPalette ? .circular : .continuous
         updateColors()
         quietFeedback.setNeedsLayout()
     }
+    var tabletIconOnRight: Bool?
+    private var iconX: NSLayoutConstraint!
+    private var iconY: NSLayoutConstraint!
+    private var flickLabel: UILabel?
+    private var flickCenterY: NSLayoutConstraint?
+    func setFlickHidden(_ hidden: Bool) { flickLabel?.isHidden = hidden }
+    private var onFlick: (() -> Void)?
+    func configureFlick(_ symbol: String, action: @escaping () -> Void) {
+        let hint = UILabel()
+        hint.font = .systemFont(ofSize: label.font.pointSize * 0.60)
+        hint.textColor = .secondaryLabel
+        hint.text = symbol
+        hint.isUserInteractionEnabled = false
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hint)
+        let centerY = hint.centerYAnchor.constraint(equalTo: centerYAnchor)
+        NSLayoutConstraint.activate([hint.centerXAnchor.constraint(equalTo: centerXAnchor), centerY])
+        flickCenterY = centerY
+        flickLabel = hint
+        onFlick = action
+        accessibilityCustomActions = (accessibilityCustomActions ?? []) + [
+            UIAccessibilityCustomAction(name: symbol) { _ in action(); return true }
+        ]
+    }
+
     var nativeRadius: CGFloat = 7
     var usesActionPaint: Bool { !legendHidden && isPrimaryAction }
     var restingFill: UIColor {
@@ -2795,7 +2993,9 @@ final class KeyControl: UIControl {
         let labelFits = label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -4)
         labelFits.priority = UILayoutPriority(999); labelFits.isActive = true
         labelCenterY = label.centerYAnchor.constraint(equalTo: centerYAnchor)
-        NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: centerXAnchor), labelCenterY!, icon.centerXAnchor.constraint(equalTo: centerXAnchor), icon.centerYAnchor.constraint(equalTo: centerYAnchor), icon.widthAnchor.constraint(equalToConstant: 25), icon.heightAnchor.constraint(equalToConstant: 24)])
+        iconX = icon.centerXAnchor.constraint(equalTo: centerXAnchor)
+        iconY = icon.centerYAnchor.constraint(equalTo: centerYAnchor)
+        NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: centerXAnchor), labelCenterY!, iconX, iconY, icon.widthAnchor.constraint(equalToConstant: 25), icon.heightAnchor.constraint(equalToConstant: 24)])
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func setLegendHidden(_ hidden: Bool, animated: Bool = true) {
@@ -2804,6 +3004,7 @@ final class KeyControl: UIControl {
             legendHidden = hidden
             updateColors()
         }
+        setFlickHidden(hidden)
         languageLegend?.isHidden = hidden
         if animated && window != nil && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
@@ -2936,7 +3137,10 @@ final class KeyControl: UIControl {
             if gate.release() {
                 // A brief physical touch on Dictate may be the start of a mode pinch.
                 // VoiceOver's explicit activation still uses onTap to start/finish.
-                if value != "dictate" { onTap?() }
+                let dy = pressPoint.y - pressOrigin.y
+                if let onFlick, !isGapPress, dy >= 20, dy > abs(pressPoint.x - pressOrigin.x) * 1.25 {
+                    onFlick()
+                } else if value != "dictate" { onTap?() }
             } else if wasHolding { onRelease?() }
         }
     }

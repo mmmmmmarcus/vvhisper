@@ -7,7 +7,10 @@ struct DiagnosticLog: Sendable {
     enum Event: String, Codable, Sendable {
         case started, stopped, activationStarted, microphoneDenied, activationFailed, ready
         case keyboardOpened, keyboardClosed, hold, busy, compositionPending, fullAccessMissing, activationRequired
+        case modeFastest, modeBalanced, modePolished
+        case captureRestarted, silentInput, inputStalled, signalDetected
         case captureStarted, firstAudio, captureFailed, released, translate, send, cancelled
+        case waitingForKeys, warmupFailed, leaseResponse, refreshScheduled, refreshUnavailable, refreshStarted, refreshFinished
         case enrollment, renewal, liveConnecting, refinedConnecting, authorizationFailed
         case liveFirstText, liveFinal, liveEmpty, refinedFinal, refinedEmpty, liveFailed, refinedFailed
         case retryStarted, retryFailed, retryFinal, retryEmpty, polishStarted, polishFinished, polishTimeout

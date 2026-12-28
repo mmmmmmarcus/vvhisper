@@ -1,10 +1,16 @@
 import Foundation
 
 @MainActor protocol KeyboardSpeechStream: AnyObject {
-    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, sentenceSilence: Int?)
+    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, twoPass: Bool)
+    var waitingForKeys: Bool { get }
+    var requiresActivation: Bool { get }
     func appendPCM16(_ pcm: Data)
     func finish()
     func cancel()
+}
+extension KeyboardSpeechStream {
+    var waitingForKeys: Bool { false }
+    var requiresActivation: Bool { false }
 }
 extension SeedStreamingSession: KeyboardSpeechStream {}
 
@@ -13,6 +19,9 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
 @MainActor final class KeyboardVoiceSession {
     struct Configuration {
         var seedKey: String
+        // Build 36 control for comparison tests. All three shipped modes use one live stream.
+        var parallelBaseline = false
+        var twoPass: Bool { !parallelBaseline && polish.mode != .fastest }
         var appID = ""
         var arkKey: String?
         var polish = DictationPolishSettings()
@@ -63,6 +72,10 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private var finishing = false
     private var polishing = false
     private var receivedAudio = false
+    private var lastFrameAt: Date?
+    private var hasNonzeroPCM = false
+    private var signalBytes = 0
+    private static let signalThreshold = 3200 // 100 ms of frames above approximately -50 dBFS
     private var retried = false
     private var liveRestarted = false
     private var liveGeneration = UUID()
@@ -78,6 +91,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private var retry: KeyboardSpeechStream?
     private var latest = "", latestRefined = "", latestRetry = ""
     private var liveFinal: String?, refinedFinal: String?
+    private var needsActivation = false
     private var failure: DictationFailureKind?
     /// This utterance's PCM, only for a retry after both streams failed. Never persisted.
     private var audioBuffer = Data()
@@ -95,7 +109,18 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.notificationPending = false
-                if self.pendingReply != nil { self.onReplyAvailable?() }
+                guard let reply = self.pendingReply, let notify = self.onReplyAvailable else { return }
+                notify()
+                // Remote editors often acknowledge insertText one frame later.
+                // Recheck only this unacknowledged final, then leave slow hosts
+                // to the regular watchdog. Never force a commit on a timer.
+                guard reply.isFinal, self.pendingReply != nil else { return }
+                for _ in 0..<2 {
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard self.pendingReply?.id == reply.id,
+                          self.pendingReply?.updatedAt == reply.updatedAt else { return }
+                    self.onReplyAvailable?()
+                }
             }
         }
     }
@@ -108,7 +133,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
 
     init(capture: KeyboardAudioCapture, configuration: @escaping () -> Configuration? = { .load() },
          makeStream: @escaping StreamFactory = {
-             if ServiceSession.baseURL != nil { return BrokerSpeechStream(onEvent: $0) }
+             if ServiceSession.baseURL != nil { return DirectSpeechStream(onEvent: $0) }
              return SeedStreamingSession(onEvent: $0)
          },
          cloudAvailable: @escaping () -> Bool = { ServiceSession.isEnrolled },
@@ -134,17 +159,18 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             }
             guard !settings.publicService || cloudAvailable() else {
                 pendingReply = VoiceReply(id: command.id, text: "", isFinal: true,
-                                          error: "Open vvhisper to activate voice input."); return
+                                          error: "Open vvhisper to activate voice input.", requiresActivation: true); return
             }
             self.settings = settings; activeID = command.id; startedAt = now
             timing = DictationTiming(date: now)
             timing?.packetMilliseconds = SeedStreamFrame.audioPacketBytes / 32
-            // Connect while WebKit starts the microphone; audio queues until the socket is up.
-            openStreams(id: command.id, settings: settings)
-            // Request headers now own the in-flight credential; no key enters WebKit.
-            self.settings?.seedKey = ""
+            // Dispatch to WebKit before building requests. Its messages arrive
+            // on the main actor, but a detached view can fail synchronously.
             DiagnosticLog.record(.captureStarted)
             capture.start(id: command.id)
+            guard activeID == command.id else { return }
+            openStreams(id: command.id, settings: settings)
+            self.settings?.seedKey = ""
         case .finish:
             guard activeID == command.id, !finishing else { return }
             translating = translate
@@ -152,13 +178,19 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             releasedAt = now
             timing?.captureStopped = Self.seconds(clock(), since: now)
             refinementDeadline = now.addingTimeInterval(Budget.refinement)
-            recognitionDeadline = now.addingTimeInterval(Budget.recognition)
+            // Keep the original buffered live stream through cold renewal, including
+            // short holds. Leave room for one replay and polish within finalWait.
+            let waiting = stream?.waitingForKeys == true || refinement?.waitingForKeys == true
+            if waiting { DiagnosticLog.record(.waitingForKeys) }
+            recognitionDeadline = now.addingTimeInterval(waiting ? 12 : Budget.recognition)
             timing?.hold = Self.seconds(now, since: startedAt)
             guard receivedAudio else {
                 DiagnosticLog.record(.noAudio)
                 let notice = now.timeIntervalSince(startedAt) >= 1 ? "Microphone did not start. Reopen the keyboard and try again." : nil
                 finishReply(text: "", notice: notice, empty: true); return
             }
+            if let lastFrameAt, now.timeIntervalSince(lastFrameAt) >= 1 { DiagnosticLog.record(.inputStalled) }
+            if !hasNonzeroPCM { DiagnosticLog.record(.silentInput) }
             stream?.finish(); refinement?.finish()
             speculate(at: now)
             resolve(at: now)
@@ -194,10 +226,19 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     }
     private func openStreams(id: UUID, settings: Configuration) {
         let live = makeLiveStream(id: id)
+        stream = live
+        live.start(SeedStreamingSession.request(accessKey: settings.seedKey, appID: settings.appID, resourceID: ""), appID: settings.appID, context: nil, removeFillers: true, twoPass: settings.twoPass)
+        guard settings.parallelBaseline else {
+            switch settings.polish.mode {
+            case .fastest: DiagnosticLog.record(.modeFastest)
+            case .balanced: DiagnosticLog.record(.modeBalanced)
+            case .polished: DiagnosticLog.record(.modePolished)
+            }
+            return
+        }
         let accurate = makeStream { [weak self] event in Task { @MainActor in self?.event(event, id: id, source: .refined) } }
-        stream = live; refinement = accurate
-        live.start(SeedStreamingSession.request(accessKey: settings.seedKey, appID: settings.appID, resourceID: ""), appID: settings.appID, context: nil, removeFillers: true, sentenceSilence: nil)
-        accurate.start(SeedStreamingSession.request(accessKey: settings.seedKey, appID: settings.appID, resourceID: "", endpoint: SeedStreamFrame.nostreamEndpoint), appID: settings.appID, context: nil, removeFillers: true, sentenceSilence: nil)
+        refinement = accurate
+        accurate.start(SeedStreamingSession.request(accessKey: settings.seedKey, appID: settings.appID, resourceID: "", endpoint: SeedStreamFrame.nostreamEndpoint), appID: settings.appID, context: nil, removeFillers: true, twoPass: settings.twoPass)
     }
     private func makeLiveStream(id: UUID) -> KeyboardSpeechStream {
         let generation = UUID()
@@ -213,14 +254,15 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     /// Retry once while held, replaying this hold's PCM so results remain cumulative.
     /// If both sockets failed, retain the existing bounded retry after release.
     private func restartLiveIfNeeded(id: UUID) {
-        guard stream == nil, refinement != nil, !liveRestarted,
+        guard stream == nil, !liveRestarted,
               failure?.retryable == true, !audioOverflow, !audioBuffer.isEmpty,
               let settings, let key = configuration()?.seedKey, settings.publicService || !key.isEmpty else { return }
         liveRestarted = true
+        if !settings.parallelBaseline { failure = nil }
         let fresh = makeLiveStream(id: id)
         stream = fresh; liveFinal = nil
         fresh.start(SeedStreamingSession.request(accessKey: key, appID: settings.appID, resourceID: ""),
-                    appID: settings.appID, context: nil, removeFillers: true, sentenceSilence: nil)
+                    appID: settings.appID, context: nil, removeFillers: true, twoPass: settings.twoPass)
         var offset = 0
         while offset < audioBuffer.count {
             let end = min(offset + SeedStreamFrame.audioPacketBytes, audioBuffer.count)
@@ -232,6 +274,12 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         guard activeID == id, !finishing, !data.isEmpty, data.count <= 16384, data.count.isMultiple(of: 2), rms.isFinite else { return }
         let now = clock()
         if !receivedAudio { DiagnosticLog.record(.firstAudio); receivedAudio = true; timing?.micLive = Self.seconds(now, since: startedAt) }
+        lastFrameAt = now
+        if !hasNonzeroPCM { hasNonzeroPCM = data.contains { $0 != 0 } }
+        if hasNonzeroPCM, rms >= 0.0032, signalBytes < Self.signalThreshold {
+            signalBytes += data.count
+            if signalBytes >= Self.signalThreshold { DiagnosticLog.record(.signalDetected) }
+        }
         if !audioOverflow {
             if audioBuffer.count + data.count <= Budget.audioBytes { audioBuffer.append(data) }
             else { audioOverflow = true; audioBuffer = Data() }
@@ -271,6 +319,9 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             }
             if finishing { speculate(at: now); resolve(at: now) }
         case .failed(let kind):
+            // Provider auth/quota errors cannot be repaired by opening the app.
+            let failedStream = source == .live ? stream : (source == .refined ? refinement : retry)
+            if kind == .auth && failedStream?.requiresActivation == true { needsActivation = true }
             switch source {
             case .live: DiagnosticLog.record(.liveFailed, failure: kind)
             case .refined: DiagnosticLog.record(.refinedFailed, failure: kind)
@@ -302,7 +353,10 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             if liveFinal != nil || (stream == nil && refinedFinal != nil) {
                 if let text = bestRecognized { complete(text, path: .partial, at: now) }
                 else if let failure { giveUp(failure) }
-                else { complete("", path: .live, at: now) }
+                else if signalBytes >= Self.signalThreshold, !audioOverflow, !retried {
+                    // Successful but blank finals bypass the transport failure path.
+                    recover(at: now, emptyFinals: true)
+                } else { complete("", path: .live, at: now) }
                 return
             }
         }
@@ -317,7 +371,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         recover(at: now)
     }
     /// Both streams failed or stalled: resend the buffered utterance once to a fresh nostream session.
-    private func recover(at now: Date) {
+    private func recover(at now: Date, emptyFinals: Bool = false) {
         let kind = failure ?? .timeout
         guard let id = activeID, !retried, kind.retryable, !audioOverflow, !audioBuffer.isEmpty, let settings,
               let key = configuration()?.seedKey, settings.publicService || !key.isEmpty else { giveUp(kind); return }
@@ -327,7 +381,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         let fresh = makeStream { [weak self] event in Task { @MainActor in self?.event(event, id: id, source: .retry) } }
         retry = fresh
         fresh.start(SeedStreamingSession.request(accessKey: key, appID: settings.appID, resourceID: "", endpoint: SeedStreamFrame.nostreamEndpoint),
-                    appID: settings.appID, context: nil, removeFillers: true, sentenceSilence: nil)
+                    appID: settings.appID, context: nil, removeFillers: !emptyFinals, twoPass: false)
         var offset = 0
         while offset < audioBuffer.count {
             let end = min(offset + SeedStreamFrame.audioPacketBytes, audioBuffer.count)
@@ -355,7 +409,13 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
         timing?.path = path
         if let releasedAt { timing?.recognition = Self.seconds(now, since: releasedAt) }
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { finishReply(text: "", notice: "No speech recognized. Try again.", empty: true); return }
+        guard !clean.isEmpty else {
+            let stalled = lastFrameAt.map { (releasedAt ?? now).timeIntervalSince($0) >= 1 } ?? false
+            let notice = stalled || !hasNonzeroPCM
+                ? "No microphone signal. Reopen the keyboard and check your audio input."
+                : "No speech recognized. Try again."
+            finishReply(text: "", notice: notice, empty: true); return
+        }
         polishing = true; polishSource = clean
         if !translating {
             let skip: DictationTiming.Polish? = !settings.polish.enabled ? .disabled
@@ -381,7 +441,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     /// At most one speculative request, only after release and on a live final.
     /// The result stays private until recognition selects exactly the same source.
     private func speculate(at now: Date) {
-        guard finishing, !translating, !polishing, !speculativeAttempted, refinedFinal == nil,
+        guard settings?.parallelBaseline == true, finishing, !translating, !polishing, !speculativeAttempted, refinedFinal == nil,
               let id = activeID, let settings, let final = liveFinal else { return }
         let clean = final.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, settings.polish.enabled && (!settings.polish.dictionary.isEmpty || !DictationShortText.skipsPolishing(clean)),
@@ -430,7 +490,9 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             record.path = .failed; record.error = kind ?? record.error
             timing = nil; timings.append(record)
         }
-        reset(); pendingReply = VoiceReply(id: id, text: "", isFinal: true, error: message)
+        let denied = needsActivation || (capture as? WebAudioCapture)?.permissionDenied == true
+        reset(); pendingReply = VoiceReply(id: id, text: "", isFinal: true, error: message,
+                                           requiresActivation: denied ? true : nil)
     }
     /// Cancellation after release (dismissal, field change, typing, IPC timeout) keeps
     /// the best in-flight text in recent results. A cancel while still recording discards.
@@ -445,9 +507,11 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     }
     private func reset() {
         // Invalidate before stopping; synchronous stop callbacks cannot resurrect this hold.
+        needsActivation = false
         activeID = nil; capture.stop(); stream?.cancel(); refinement?.cancel(); retry?.cancel(); polisher.cancel()
         stream = nil; refinement = nil; retry = nil; settings = nil; pendingReply = nil; level = nil
         translating = false; finishing = false; polishing = false; receivedAudio = false; retried = false
+        lastFrameAt = nil; hasNonzeroPCM = false; signalBytes = 0
         liveRestarted = false; liveGeneration = UUID()
         latest = ""; latestRefined = ""; latestRetry = ""; liveFinal = nil; refinedFinal = nil; failure = nil
         audioBuffer = Data(); audioOverflow = false; timing = nil

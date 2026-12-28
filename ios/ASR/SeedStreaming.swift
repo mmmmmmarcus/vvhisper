@@ -35,25 +35,13 @@ enum SeedStreamFrame {
         return data
     }
 
-    /// The first request: audio format and streaming recognition only. Doubao's two-pass mode
-    /// (`enable_nonstream`) re-recognizes every pause-ended sentence with the accurate model while
-    /// the user is still speaking, so a long hold was rewritten several times before release; the
-    /// user asked (2026-11-10) for one refinement after release instead, which
-    /// `DictationController.finishStreaming` gets from the flash API with the recorded clip.
-    /// `context` is hotwords as Volcengine's `request.corpus.context` JSON string. Dictation does
-    /// not send it on the stream (it degraded two-way recognition, see `startStream`); the
-    /// verifier's `--stream-hotwords` still can, to re-measure.
-    /// `removeFillers` is `enable_ddc` (语义顺滑), the same flag the refinement sends.
-    /// `sentenceSilence` is `vad_segment_duration` in ms, documented as the silence after which a
-    /// new sentence starts (default 3000). Measured 2026-11-12 it changed nothing on any endpoint,
-    /// so dictation leaves it unset; the verifier's `--vad` keeps it measurable.
+    /// Two-pass can revise segments during a pause. Only enable it on the live endpoint.
     static func requestJSON(appID: String, context: String? = nil, removeFillers: Bool = false,
-                            sentenceSilence: Int? = nil) -> Data {
+                            twoPass: Bool = false) -> Data {
         var request: [String: Any] = ["model_name": "bigmodel", "enable_itn": true, "enable_punc": true,
                                       "enable_ddc": removeFillers,
-                                      "enable_nonstream": false, "show_utterances": true, "result_type": "full"]
+                                      "enable_nonstream": twoPass, "show_utterances": true, "result_type": "full"]
         if let context { request["corpus"] = ["context": context] }
-        if let sentenceSilence { request["vad_segment_duration"] = sentenceSilence }
         let body: [String: Any] = [
             "user": ["uid": appID.isEmpty ? "viberemote" : appID],
             "audio": ["format": "pcm", "codec": "raw", "rate": 16_000, "bits": 16, "channel": 1],
@@ -191,7 +179,7 @@ final class SeedStreamingSession: @unchecked Sendable {
     }
 
     func start(_ request: URLRequest, appID: String, context: String? = nil, removeFillers: Bool = false,
-               sentenceSilence: Int? = nil) {
+               twoPass: Bool = false) {
         queue.async {
             // A refinement session can be cancelled (hold too short) before its context arrives.
             guard !self.closed else { return }
@@ -201,7 +189,7 @@ final class SeedStreamingSession: @unchecked Sendable {
             task.resume()
             self.send(SeedStreamFrame.fullClientRequest(json: SeedStreamFrame.requestJSON(appID: appID, context: context,
                                                                                      removeFillers: removeFillers,
-                                                                                     sentenceSilence: sentenceSilence)))
+                                                                                     twoPass: twoPass)))
             self.started = true
             self.flushPackets()
             if self.finished { self.sendLast() }

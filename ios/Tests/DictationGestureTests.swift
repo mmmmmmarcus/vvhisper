@@ -10,7 +10,7 @@ final class DictationGestureTests: XCTestCase {
     private func key(_ value: String, in keyboard: KeyboardViewController) throws -> KeyControl {
         try XCTUnwrap(descendants(keyboard.view).compactMap { $0 as? KeyControl }.first { $0.value == value })
     }
-    private func withKeyboard(width: CGFloat = 466, landscape: Bool = false,
+    private func withKeyboard(width: CGFloat = 466, landscape: Bool = false, tablet: Bool = false,
                               _ body: (KeyboardViewController, TextViewProxy) throws -> Void) rethrows {
         let previous = UserDefaults.standard.string(forKey: KeyboardLanguage.preferenceKey)
         KeyboardLanguage.english.save()
@@ -18,9 +18,10 @@ final class DictationGestureTests: XCTestCase {
         let keyboard = KeyboardViewController()
         proxy.returnKeyType = .send
         keyboard.testingDocumentProxy = proxy; keyboard.testingVoiceAvailable = true
+        keyboard.testingTablet = tablet
         keyboard.testingLandscape = landscape
         keyboard.loadViewIfNeeded()
-        keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardMetrics(width: width, landscape: landscape).contentHeight)
+        keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: KeyboardMetrics(width: width, landscape: landscape, tablet: tablet).contentHeight)
         keyboard.viewDidLayoutSubviews(); keyboard.view.layoutIfNeeded()
         defer {
             keyboard.viewWillDisappear(false)
@@ -61,7 +62,6 @@ final class DictationGestureTests: XCTestCase {
     }
     private func preview(_ id: UUID, keyboard: KeyboardViewController) {
         keyboard.receiveVoiceReply(reply(id, "spoken text", step: 1))
-        keyboard.receiveVoiceReply(reply(id, "spoken text continues", step: 2))
     }
 
     func testTypingPressCancelsPolishBeforeReleaseAndKeepsEdit() throws {
@@ -91,15 +91,21 @@ final class DictationGestureTests: XCTestCase {
         XCTAssertTrue(source.movePress(to: point, at: 0.5))
     }
 
-    func testOnlyLetterKeysOwnDictationHoldsAcrossAllLayoutsAndSymbolPages() throws {
-        for (width, landscape): (CGFloat, Bool) in [(375, false), (466, false), (655, false), (529, true), (802, true)] {
-            try withKeyboard(width: width, landscape: landscape) { keyboard, _ in
+    func testDictationHoldOwnersAcrossPhoneAndTabletPalettes() throws {
+        let layouts: [(CGFloat, Bool, Bool)] = [
+            (375, false, false), (466, false, false), (655, false, false),
+            (529, true, false), (802, true, false),
+            (834, false, true), (1210, true, true), (1408, true, true)
+        ]
+        for (width, landscape, tablet) in layouts {
+            try withKeyboard(width: width, landscape: landscape, tablet: tablet) { keyboard, _ in
                 for page in 0..<3 {
                     let controls = descendants(keyboard.view).compactMap { $0 as? KeyControl }
+                    XCTAssertEqual(controls.filter { $0.value == "dictate" }.count, tablet ? 1 : 0)
                     for control in controls {
                         let letter = page == 0 && control.value.count == 1 && control.value.first?.isASCII == true && control.value.first?.isLetter == true
                         let symbol = page > 0 && !KeyboardSymbols.alternatives(for: control.value).isEmpty
-                        XCTAssertEqual(control.onHold != nil, letter || symbol || ["space", "language", "return"].contains(control.value), control.value)
+                        XCTAssertEqual(control.onHold != nil, letter || symbol || ["space", "language", "return", "dictate"].contains(control.value), control.value)
                         XCTAssertNotNil(control.onGapHold, control.value)
                         XCTAssertNotNil(control.onHoldMove, control.value)
                     }

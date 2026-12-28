@@ -1,21 +1,25 @@
 import XCTest
+import UIKit
 @testable import vvhisper
 
 @MainActor private final class TestCapture: KeyboardAudioCapture {
     var onAudio: ((UUID, Data, Double) -> Void)?
     var onFailure: ((UUID, String) -> Void)?
+    var onStart: ((UUID) -> Void)?
     var starts: [UUID] = []
     var stopped = true
-    func start(id: UUID) { starts.append(id); stopped = false }
+    func start(id: UUID) { starts.append(id); stopped = false; onStart?(id) }
     func stop() { stopped = true }
     func audio(_ id: UUID) { onAudio?(id, Data([0, 16, 0, 240]), 0.125) }
 }
 private final class TestStream: KeyboardSpeechStream {
     let event: @Sendable (SeedStreamingSession.Event) -> Void
     var chunks = 0, bytes = 0, finished = false, cancelled = false
+    var twoPass = false
+    var ddc = true
     var request: URLRequest?
     init(_ event: @escaping @Sendable (SeedStreamingSession.Event) -> Void) { self.event = event }
-    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, sentenceSilence: Int?) { self.request = request }
+    func start(_ request: URLRequest, appID: String, context: String?, removeFillers: Bool, twoPass: Bool) { self.request = request; ddc = removeFillers; self.twoPass = twoPass }
     func appendPCM16(_ pcm: Data) { chunks += 1; bytes += pcm.count }
     func finish() { finished = true }
     func cancel() { cancelled = true }
@@ -38,11 +42,90 @@ private actor DeferredPolish {
     private func consume(_ session: KeyboardVoiceSession) -> VoiceReply? {
         guard let reply = session.reply else { return nil }; session.acknowledge(reply); return reply
     }
+    func testModesUseOneLiveStreamAndOnlyPolishOnTheRight() async throws {
+        for mode in DictationMode.allCases {
+            let capture = TestCapture(); var streams: [TestStream] = []
+            var settings = DictationPolishSettings()
+            settings.mode = mode
+            let session = KeyboardVoiceSession(capture: capture,
+                configuration: { .init(seedKey: "synthetic", arkKey: "test", polish: settings) },
+                makeStream: { let stream = TestStream($0); streams.append(stream); return stream },
+                polishLoad: { request in
+                    XCTAssertEqual(mode, .polished)
+                    return try okPolish("润色完成。", request: request)
+                }, recents: .init(fileURL: nil), timings: .init(fileURL: nil))
+            let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
+            XCTAssertEqual(streams.count, 1)
+            let live = try XCTUnwrap(streams.first)
+            XCTAssertEqual(live.request?.url, SeedStreamFrame.endpoint)
+            XCTAssertEqual(live.twoPass, mode != .fastest)
+            let data = SeedStreamFrame.requestJSON(appID: "", twoPass: live.twoPass)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual((json["request"] as? [String: Any])?["enable_nonstream"] as? Bool, mode != .fastest)
+            live.event(.partial(.init(text: "测试", definiteUtterances: 0))); await settle()
+            XCTAssertEqual(consume(session)?.text, "测试")
+            session.command(command(id, .finish))
+            let text = "这是一段足够长的听写内容。"
+            live.event(.final(.init(text: text, definiteUtterances: 1)))
+            for _ in 0..<100 where session.reply?.isFinal != true { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(consume(session)?.text, mode == .polished ? "润色完成。" : text)
+            XCTAssertEqual(streams.count, 1)
+        }
+    }
+
+    func testModeSliderMigratesAndPersists() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(DictationPolishSettings.load(defaults).mode, .polished)
+        defaults.set(false, forKey: "polishDictation")
+        let panel = PolishSettingsViewController(defaults: defaults)
+        panel.loadViewIfNeeded()
+        let cell = panel.tableView(panel.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
+        let stack = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIStackView }.first)
+        let slider = try XCTUnwrap(stack.arrangedSubviews.first?.subviews.first as? UISlider)
+        XCTAssertEqual(slider.value, 1)
+        for mode in DictationMode.allCases {
+            slider.value = Float(mode.rawValue) + 0.15
+            slider.sendActions(for: .valueChanged)
+            XCTAssertEqual(slider.value, Float(mode.rawValue))
+            XCTAssertEqual(DictationPolishSettings.load(defaults).mode, mode)
+            XCTAssertEqual(defaults.bool(forKey: "polishDictation"), mode == .polished)
+        }
+    }
+
+    func testSingleBlankFinalRetryOnlyWithSignalAndOnlyOnce() async {
+        let capture = TestCapture(); var streams: [TestStream] = []
+        let session = KeyboardVoiceSession(capture: capture,
+            configuration: { .init(seedKey: "synthetic", polish: .init(enabled: false)) },
+            makeStream: { let stream = TestStream($0); streams.append(stream); return stream },
+            recents: .init(fileURL: nil), timings: .init(fileURL: nil))
+        for mode in ["recover", "silence", "stillEmpty"] {
+            streams.removeAll()
+            let id = UUID(); session.command(command(id, .recording))
+            let silent = mode == "silence"
+            capture.onAudio?(id, Data(repeating: silent ? 0 : 12, count: 6400), silent ? 0 : 0.09)
+            session.command(command(id, .finish))
+            streams[0].event(.final(nil)); await settle()
+            if silent {
+                XCTAssertEqual(streams.count, 1)
+                XCTAssertTrue(consume(session)?.notice?.contains("microphone") == true)
+                continue
+            }
+            guard streams.count == 2 else { return XCTFail("Expected one retry") }
+            XCTAssertFalse(streams[1].ddc); XCTAssertEqual(streams[1].bytes, 6400)
+            XCTAssertTrue(streams[1].finished)
+            let words = SeedStreamResult(text: "你好。", definiteUtterances: 1)
+            streams[1].event(.final(mode == "recover" ? words : nil)); await settle()
+            XCTAssertEqual(consume(session)?.text, mode == "recover" ? words.text : "")
+            XCTAssertEqual(streams.count, 2)
+        }
+    }
     func testEmptyFinalDoesNotDiscardSpeechFromEitherStream() async {
         for emptyFirst in [true, false] {
             let capture = TestCapture(); var streams: [TestStream] = []
             let session = KeyboardVoiceSession(capture: capture,
-                configuration: { .init(seedKey: "synthetic", polish: .init(enabled: false)) },
+                configuration: { .init(seedKey: "synthetic", parallelBaseline: true, polish: .init(enabled: false)) },
                 makeStream: { let stream = TestStream($0); streams.append(stream); return stream },
                 recents: .init(fileURL: nil), timings: .init(fileURL: nil))
             let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
@@ -76,16 +159,53 @@ private actor DeferredPolish {
                 })
             let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
             session.command(command(id, .finish), translate: true)
-            streams[1].event(.final(.init(text: source, definiteUtterances: 1)))
+            streams[0].event(.final(.init(text: source, definiteUtterances: 1)))
             for _ in 0..<100 where session.reply?.isFinal != true { try await Task.sleep(for: .milliseconds(5)) }
             XCTAssertEqual(session.reply?.text, target)
             XCTAssertEqual(session.reply?.isFinal, true)
         }
     }
 
+    func testSynchronousCaptureFailureDoesNotOpenSockets() {
+        let capture = TestCapture()
+        capture.onStart = { [weak capture] id in capture?.onFailure?(id, "Detached") }
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) },
+            makeStream: { XCTFail("Capture already failed"); return TestStream($0) })
+        session.command(command(UUID(), .recording))
+        XCTAssertNil(session.activeID)
+        XCTAssertEqual(session.reply?.error, "Detached")
+        XCTAssertTrue(capture.stopped)
+    }
+
+    func testDeferredFinalGetsAnotherChanceWithoutWatchdogOrDuplicateInsertion() async throws {
+        let capture = TestCapture()
+        var streams: [TestStream] = []
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) },
+            makeStream: { let stream = TestStream($0); streams.append(stream); return stream })
+        let proxy = TextViewProxy("prefix ", selection: .init(location: 7, length: 0))
+        proxy.defersTextEdits = true
+        let id = UUID()
+        let text = DictationTextSession(id: id, proxy: proxy)
+        var deliveries = 0
+        session.onReplyAvailable = { [weak session] in
+            guard let session, let reply = session.reply else { return }
+            deliveries += 1
+            if text.receive(reply, in: proxy) == .finished { session.acknowledge(reply) }
+            else { proxy.flushTextEdits() }
+        }
+        session.command(command(id, .recording)); capture.audio(id)
+        text.finishRecording()
+        session.command(command(id, .finish))
+        streams[1].event(.final(.init(text: "短句", definiteUtterances: 1)))
+        for _ in 0..<100 where deliveries < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(deliveries, 2)
+        XCTAssertNil(session.reply)
+        XCTAssertEqual(proxy.editor.text, "prefix 短句。")
+    }
+
     func testFinalReplyRemainsUntilRemoteEditorAcknowledgesIt() throws {
         let capture = TestCapture()
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) })
         let id = UUID(); session.command(command(id, .recording)); session.command(command(id, .finish))
         let reply = try XCTUnwrap(session.reply)
         session.tick(); XCTAssertEqual(session.reply?.updatedAt, reply.updatedAt)
@@ -101,27 +221,27 @@ private actor DeferredPolish {
         let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
         streams[0].event(.failed(.offline)); await settle()
         session.tick()
-        XCTAssertEqual(streams.count, 3)
-        XCTAssertEqual(streams[2].request?.url, SeedStreamFrame.endpoint)
-        XCTAssertEqual(streams[2].bytes, 4)
+        XCTAssertEqual(streams.count, 2)
+        XCTAssertEqual(streams[1].request?.url, SeedStreamFrame.endpoint)
+        XCTAssertEqual(streams[1].bytes, 4)
         capture.audio(id)
-        XCTAssertEqual(streams[2].bytes, 8)
         XCTAssertEqual(streams[1].bytes, 8)
-        streams[2].event(.partial(.init(text: "Recovered live", definiteUtterances: 0))); await settle()
+        XCTAssertTrue(streams[1].twoPass)
+        streams[1].event(.partial(.init(text: "Recovered live", definiteUtterances: 0))); await settle()
         XCTAssertEqual(session.reply?.text, "Recovered live")
         streams[0].event(.partial(.init(text: "Stale", definiteUtterances: 0)))
         streams[0].event(.failed(.offline)); await settle()
         XCTAssertEqual(session.reply?.text, "Recovered live")
-        streams[2].event(.failed(.offline)); await settle(); session.tick()
-        XCTAssertEqual(streams.count, 3, "Only one live restart per hold")
+        streams[1].event(.failed(.offline)); await settle(); session.tick()
+        XCTAssertEqual(streams.count, 2, "Only one live restart per hold")
         session.cancel()
-        streams[2].event(.partial(.init(text: "Late", definiteUtterances: 0))); await settle()
+        streams[1].event(.partial(.init(text: "Late", definiteUtterances: 0))); await settle()
         XCTAssertNil(session.reply)
     }
     func testLiveRestartNeverRetriesAuthQuotaOrReleasedHolds() async {
         for kind in [DictationFailureKind.auth, .quota, .offline] {
             let capture = TestCapture(); var streams: [TestStream] = []
-            let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") },
+            let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) },
                 makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream })
             let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
             if kind == .offline { session.command(command(id, .finish)) }
@@ -132,7 +252,7 @@ private actor DeferredPolish {
     }
     func testReleaseDuringStartupIsSilentAndRejectsLateAudio() {
         let capture = TestCapture(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
         let id = UUID(); session.command(command(id, .recording))
         // Seed connects at hold start, while the microphone warms up.
         XCTAssertEqual(streams.count, 2)
@@ -144,7 +264,7 @@ private actor DeferredPolish {
     }
     func testCancelledHoldCannotFeedNextHoldOrLeakOldLevels() {
         let capture = TestCapture(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
         let a = UUID(), b = UUID()
         session.command(command(a, .recording)); capture.audio(a); XCTAssertEqual(streams.count, 2)
         session.command(command(a, .cancel)); XCTAssertTrue(capture.stopped); XCTAssertNil(session.level)
@@ -156,7 +276,7 @@ private actor DeferredPolish {
     }
     func testRefinementPolishingAndSentencePunctuationFinishWithoutHost() async throws {
         let capture = TestCapture(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", polish: .init(enabled: false)) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true, polish: .init(enabled: false)) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
         let id = UUID(); session.command(command(id, .recording)); capture.audio(id)
         streams[0].event(.partial(.init(text: "我知道", definiteUtterances: 0))); await settle()
         XCTAssertEqual(consume(session)?.text, "我知道")
@@ -168,7 +288,7 @@ private actor DeferredPolish {
 
     func testCancellationDuringPolishRejectsEvenUncooperativeLateResponse() async throws {
         let capture = TestCapture(), deferred = DeferredPolish(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", arkKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s }, polishLoad: { try await deferred.load($0) })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true, arkKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s }, polishLoad: { try await deferred.load($0) })
         let id = UUID(); session.command(command(id, .recording)); capture.audio(id); session.command(command(id, .finish))
         streams[1].event(.final(.init(text: "Original words from a longer test sentence", definiteUtterances: 1)))
         // Wait for the transport to start; scheduler yields alone are not a time bound.
@@ -183,7 +303,7 @@ private actor DeferredPolish {
         let missing = KeyboardVoiceSession(capture: capture, configuration: { nil })
         let a = UUID(); missing.command(command(a, .recording)); XCTAssertTrue(capture.starts.isEmpty); XCTAssertNotNil(consume(missing)?.error)
         var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic") }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
         let b = UUID(); session.command(command(b, .recording)); capture.onFailure?(b, "Microphone interrupted")
         XCTAssertTrue(capture.stopped); XCTAssertNil(session.activeID); XCTAssertEqual(consume(session)?.error, "Microphone interrupted")
         // Pre-connected sockets close without ever receiving audio.
@@ -193,7 +313,7 @@ private actor DeferredPolish {
     }
     func testBoundedHoldAndRefinementDeadline() async {
         let capture = TestCapture(); var streams: [TestStream] = []
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", polish: .init(enabled: false)) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true, polish: .init(enabled: false)) }, makeStream: { event in let s = TestStream(event); streams.append(s); return s })
         let now = Date(), id = UUID(); session.command(command(id, .recording), at: now)
         session.tick(at: now.addingTimeInterval(121)); XCTAssertTrue(capture.stopped); XCTAssertNotNil(consume(session)?.error)
         let next = UUID(); session.command(command(next, .recording), at: now); capture.audio(next)
@@ -237,7 +357,7 @@ private final class Counter: @unchecked Sendable {
                              recents: DictationRecentStore = .init(fileURL: nil), timings: DictationTimingStore = .init(fileURL: nil),
                              load: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { _ in XCTFail("No polish request expected"); throw URLError(.badURL) }) -> KeyboardVoiceSession {
         KeyboardVoiceSession(capture: capture,
-            configuration: { .init(seedKey: seedKey, arkKey: ark, polish: .init(enabled: polish, dictionary: dictionary)) },
+            configuration: { .init(seedKey: seedKey, parallelBaseline: true, arkKey: ark, polish: .init(enabled: polish, dictionary: dictionary)) },
             makeStream: { [unowned self] event in let s = TestStream(event); self.streams.append(s); return s },
             polishLoad: load, recents: recents, timings: timings, clock: { [clock] in clock.now })
     }
@@ -545,7 +665,7 @@ private actor SpeculationLoader {
     private func settle() async { for _ in 0..<60 { await Task.yield() } }
     func testExactFinalReusesPolishingAndDeliversWithoutPolling() async throws {
         let capture = TestCapture(); var streams: [TestStream] = []; let loader = SpeculationLoader()
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", arkKey: "synthetic") },
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true, arkKey: "synthetic") },
             makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream },
             polishLoad: { try await loader.load($0) })
         let id = UUID(); var deliveries = 0
@@ -564,7 +684,7 @@ private actor SpeculationLoader {
     }
     func testChangedRefinementDiscardsSpeculativeResult() async throws {
         let capture = TestCapture(); var streams: [TestStream] = []; let loader = SpeculationLoader()
-        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", arkKey: "synthetic") },
+        let session = KeyboardVoiceSession(capture: capture, configuration: { .init(seedKey: "synthetic", parallelBaseline: true, arkKey: "synthetic") },
             makeStream: { event in let stream = TestStream(event); streams.append(stream); return stream },
             polishLoad: { try await loader.load($0) })
         let id = UUID(); session.command(.init(id: id, phase: .recording, updatedAt: Date())); capture.audio(id)

@@ -131,9 +131,10 @@ final class DictationTextSession {
             return .partial
         }
         guard !recordingEnded else { return .ignored }
-        // Show the first usable hypothesis immediately; subsequent growth still
-        // waits for agreement, and corrections remain owned by final replacement.
-        let next = displayed.isEmpty ? reply.text
+        // Pure extensions can advance on this packet. Once recognition revises
+        // visible speech, require agreement again and never rewrite while held.
+        let extendsDraft = previousPartial == displayed && reply.text.hasPrefix(displayed)
+        let next = displayed.isEmpty || extendsDraft ? reply.text
             : StableDictationPreview.growth(shown: displayed, previous: previousPartial, latest: reply.text)
         previousPartial = reply.text
         if next != displayed { replace(with: next, in: proxy) }

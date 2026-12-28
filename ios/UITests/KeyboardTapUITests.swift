@@ -71,6 +71,87 @@ final class KeyboardTapUITests: XCTestCase {
         app.buttons["keyboard-test.clear"].tap()
     }
 
+    @MainActor func testIPadRowsThroughInstalledExtension() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad keyboard geometry")
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.vvhisper.ios")
+        app.launchArguments = ["--keyboard-test"]
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        let field = app.textViews["keyboard-test-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap()
+        enableKeyboard(in: app)
+
+        let keys = app.descendants(matching: .any)
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let q = keys["keyboard.key.q"]
+            XCTAssertTrue(q.waitForExistence(timeout: 5))
+            let a = keys["keyboard.key.a"]
+            let z = keys["keyboard.key.z"]
+            let space = keys["keyboard.key.space"]
+            XCTAssertEqual(keys["keyboard.key.delete"].frame.minY, q.frame.minY, accuracy: 1)
+            XCTAssertEqual(keys["keyboard.key.return"].frame.minY, a.frame.minY, accuracy: 1)
+            XCTAssertEqual(keys["keyboard.key.dismiss"].frame.minY, space.frame.minY, accuracy: 1)
+            XCTAssertEqual(keys.matching(identifier: "keyboard.key.shift").count, 2)
+            XCTAssertLessThan(q.frame.minY, a.frame.minY)
+            XCTAssertLessThan(a.frame.minY, z.frame.minY)
+            XCTAssertLessThan(z.frame.minY, space.frame.minY)
+            XCTAssertFalse(keys["keyboard.key.1"].exists)
+            XCTAssertTrue(keys["keyboard.key.dictate"].isHittable)
+            if orientation == .portrait {
+                XCTAssertEqual(q.frame.height, 55, accuracy: 1)
+                XCTAssertEqual(a.frame.minY - q.frame.maxY, 9, accuracy: 1)
+                XCTAssertEqual(z.frame.minY - a.frame.maxY, 9, accuracy: 1)
+                XCTAssertEqual(space.frame.minY - z.frame.maxY, 9, accuracy: 1)
+                verifyIPadPortraitTyping(in: app, field: field)
+            } else {
+                XCTAssertGreaterThan(q.frame.height, 65)
+            }
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = orientation == .portrait ? "iPad portrait" : "iPad landscape"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+    }
+
+    @MainActor private func verifyIPadPortraitTyping(in app: XCUIApplication, field: XCUIElement) {
+        let keys = app.descendants(matching: .any)
+        let language = keys["keyboard.key.language"]
+        if language.label == "English" { language.tap() }
+        for letter in "shi" { keys["keyboard.key.\(letter)"].tap() }
+
+        let candidate = app.buttons["candidate.0"]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(candidate.frame.maxY, keys["keyboard.key.q"].frame.minY)
+        let suggestions = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        suggestions.name = "iPad portrait candidates"
+        suggestions.lifetime = .keepAlways
+        add(suggestions)
+        candidate.tap()
+        let hasChinese = XCTNSPredicateExpectation(predicate: NSPredicate { object, _ in
+            guard let element = object as? XCUIElement, let text = element.value as? String else { return false }
+            return text.range(of: #"\p{Han}"#, options: .regularExpression) != nil
+        }, object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [hasChinese], timeout: 3), .completed)
+
+        app.buttons["keyboard-test.clear"].tap()
+        language.tap()
+        XCTAssertEqual(language.label, "English")
+        keys["keyboard.key.a"].tap()
+        XCTAssertEqual((field.value as? String)?.lowercased(), "a")
+        keys["keyboard.key.delete"].tap()
+        XCTAssertEqual(field.value as? String, "")
+
+        keys.matching(identifier: "keyboard.key.123").firstMatch.tap()
+        keys["keyboard.key.1"].tap()
+        XCTAssertEqual(field.value as? String, "1")
+        keys.matching(identifier: "keyboard.key.ABC").firstMatch.tap()
+        XCTAssertTrue(keys["keyboard.key.q"].isHittable)
+        app.buttons["keyboard-test.clear"].tap()
+        language.tap()
+    }
+
     @MainActor private func selectVvhisper(in app: XCUIApplication) -> Bool {
         for _ in 0..<5 {
             if app.descendants(matching: .any)["keyboard.key.a"].exists || app.descendants(matching: .any)["keyboard.key.dictate"].exists { return true }

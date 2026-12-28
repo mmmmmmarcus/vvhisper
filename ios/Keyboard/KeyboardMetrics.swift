@@ -9,6 +9,7 @@ struct KeyboardMetrics {
     enum Arrangement { case phone, outerPortrait, innerPortrait, outerLandscape, innerLandscape, tablet }
     let arrangement: Arrangement
     let mini: Bool
+    var rowCount: CGFloat { mini ? 1 : 4 }
     var tablet: Bool { arrangement == .tablet }
     /// Language and emoji sit inside the bottom key row. Regular iPhones use
     /// the same single bottom row as Duo (2026-11-26); no extra accessory row.
@@ -24,10 +25,11 @@ struct KeyboardMetrics {
     let returnWidth: CGFloat
     let cornerRadius: CGFloat
     let fontSize: CGFloat
-    var candidateHeight: CGFloat { mini ? 0 : split ? 43.333 : arrangement == .outerLandscape ? 43 : 47 }
+    // iPadOS supplies its own toolbar and bottom inset around the extension.
+    var candidateHeight: CGFloat { mini ? 0 : tablet ? 45 : split ? 43.333 : arrangement == .outerLandscape ? 43 : 47 }
     var topInset: CGFloat { mini ? inset : 0 }
-    var bottomInset: CGFloat { mini ? inset : arrangement == .outerLandscape ? 4 : split ? 3.667 : arrangement == .innerPortrait ? 3.333 : arrangement == .outerPortrait ? 6.667 : 0 }
-    var contentHeight: CGFloat { topInset + candidateHeight + (mini ? 1 : tablet ? 5 : 4) * keyHeight + (mini ? 0 : tablet ? 4 : 3) * rowGap + bottomInset }
+    var bottomInset: CGFloat { mini ? inset : tablet ? 8 : arrangement == .outerLandscape ? 4 : split ? 3.667 : arrangement == .innerPortrait ? 3.333 : arrangement == .outerPortrait ? 6.667 : 0 }
+    var contentHeight: CGFloat { topInset + candidateHeight + rowCount * keyHeight + (rowCount - 1) * rowGap + bottomInset }
     var miniFunctionWidth: CGFloat { max(44, min(60, shiftWidth)) }
     /// One letter key in the phone's ten-key top row.
     let letterWidth: CGFloat
@@ -40,12 +42,18 @@ struct KeyboardMetrics {
 
     init(width: CGFloat, landscape: Bool = false, mini: Bool = false, tablet: Bool = false) {
         self.mini = mini
+        // Measured from the 1210pt simulator and the 1408pt iPadOS 27.3 capture.
+        let tabletLandscapeGrowth: CGFloat = tablet && landscape ? min(1, max(0, (width - 1210) / (1408 - 1210))) : 0
         var phoneLetter: CGFloat = 0
         if tablet && width >= 600 {
             arrangement = .tablet
-            inset = 8; keyHeight = landscape ? 54 : 50; rowGap = 8; keyGap = 7
+            inset = mini ? 8 : landscape ? 15 : 9
+            keyHeight = mini ? (landscape ? 54 : 50) : landscape ? 74 + 14 * tabletLandscapeGrowth : 55
+            rowGap = landscape ? 12 : 9
+            keyGap = mini ? 7 : width < 744 ? 6 : landscape ? 14 : 10
             middleInset = 20; sideGap = 12; shiftWidth = 76; returnWidth = 100
-            cornerRadius = 8; fontSize = 24
+            cornerRadius = mini ? 8 : 11
+            fontSize = mini ? 24 : 24 + 6 * tabletLandscapeGrowth
         } else if width >= 750 && landscape || width >= 800 {
             arrangement = .innerLandscape
             inset = 10.333; keyHeight = 42.333; rowGap = 13; keyGap = 10.333
@@ -99,7 +107,7 @@ struct KeyboardMetrics {
         let isBelowInnerPortraitSpacingMinimum: Bool
 
         init(metrics: KeyboardMetrics, availableHeight: CGFloat, displayScale: CGFloat = 1) {
-            rowCount = metrics.mini ? 1 : metrics.tablet ? 5 : 4
+            rowCount = metrics.rowCount
             candidateHeight = metrics.candidateHeight
             let height = max(0, min(metrics.contentHeight, availableHeight))
             let innerPortrait = metrics.arrangement == .innerPortrait && !metrics.mini

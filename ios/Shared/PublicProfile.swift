@@ -8,6 +8,7 @@ struct PublicProfile: Codable, Equatable {
     var keyboard = KeyboardPreferences()
     var polish = true
     var punctuation = true
+    var fastest: Bool? // Absent on legacy profiles and outside Fastest.
 
     func validate() throws {
         guard schemaVersion == 1, dictionary.count <= 10_000, dictionary.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 1024 }),
@@ -27,8 +28,10 @@ struct PublicProfile: Codable, Equatable {
         if case .array(let values) = document?.profile?["dictionary"] {
             words = values.compactMap { if case .string(let word) = $0 { return word }; return nil }
         } else { words = [] }
+        let voice = DictationPolishSettings.load()
         let value = Self(dictionary: words, snippets: try SnippetStore.shared.load(), keyboard: .load(),
-                         polish: DictationPolishSettings.load().enabled, punctuation: DictationOutputSettings.load().sentencePunctuation)
+                         polish: voice.enabled, punctuation: DictationOutputSettings.load().sentencePunctuation,
+                         fastest: voice.mode == .fastest ? true : nil)
         try value.validate(); return value
     }
     func apply() throws {
@@ -40,7 +43,7 @@ struct PublicProfile: Codable, Equatable {
         try PrivateCredentials.save(document)
         try SnippetStore.shared.replaceProfile(JSONEncoder().encode(snippets))
         try keyboard.save()
-        DictationPolishSettings(enabled: polish).save()
+        DictationPolishSettings(enabled: polish, fastest: fastest == true).save()
         DictationOutputSettings(sentencePunctuation: punctuation).save()
     }
     /// Three-way merge, with deletion represented by absence relative to the baseline.
@@ -59,10 +62,16 @@ struct PublicProfile: Codable, Equatable {
         for id in Set(b.keys).union(l.keys).union(r.keys).sorted(by: { $0.uuidString < $1.uuidString }) {
             if let record = try field(b[id], l[id], r[id]) { snippets.append(record) }
         }
+        // Merge the two backwards-compatible fields as one slider selection.
+        func mode(_ value: Self) -> DictationMode {
+            DictationPolishSettings(enabled: value.polish, fastest: value.fastest == true).mode
+        }
+        let selection = try field(mode(base), mode(local), mode(remote))
         let merged = try Self(dictionary: field(base.dictionary, local.dictionary, remote.dictionary), snippets: snippets,
                               keyboard: field(base.keyboard, local.keyboard, remote.keyboard),
-                              polish: field(base.polish, local.polish, remote.polish),
-                              punctuation: field(base.punctuation, local.punctuation, remote.punctuation))
+                              polish: selection == .polished,
+                              punctuation: field(base.punctuation, local.punctuation, remote.punctuation),
+                              fastest: selection == .fastest ? true : nil)
         try merged.validate(); return merged
     }
 }

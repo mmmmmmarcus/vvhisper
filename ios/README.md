@@ -1,8 +1,41 @@
 # vvhisper for iOS and iPadOS — local prototype
 
-Distribution builds use the [voice service](../server/README.md) for recognition,
-translation and polishing. Set `VV_SERVICE_URL` before building. The server holds
-provider credentials. Local key entry applies only to debug builds without that URL.
+## Voice access after idle
+
+The host requests a credential refresh at 08:00 and 20:00 local time.
+Background execution is opportunistic. Opening the app or a Full Access
+keyboard checks the same window. This never starts microphone capture.
+Signed sessions and direct keys last up to 12 hours with the updated Worker.
+Older Workers retain shorter direct leases. A hold starts capture immediately,
+buffers audio in memory and, if still waiting for keys at release, waits up
+to 12 seconds before the normal bounded replay. The overall 25-second limit
+is unchanged. Missing activation or a rejected device session can open the host
+on an explicit hold. Network and provider quota errors stay in the keyboard.
+
+## Dictation Mode experiment after build 36
+
+Under Voice Input, drag the slider or tap a label. Each hold reads the mode once.
+The keyboard normally sends one audio stream directly to Seed ASR 2.0
+(`bigmodel_async`). The voice service issues short-lived credentials.
+Local key entry applies only to debug builds without the service URL.
+
+| Mode | Recognition | Ordinary text polishing |
+| --- | --- | --- |
+| Fastest | Streaming only | Off |
+| Balanced | Streaming with `enable_nonstream` for segment revisions | Off |
+| Slower, polished | Same as Balanced | Seed 2.0 Mini, including dictionary corrections |
+
+Polishing stays on by default. The old Off setting becomes Balanced. Short
+phrases skip ordinary polishing unless the dictionary has entries. Explicit
+translation remains available in every mode. The keyboard can reconnect once
+while recording and retry buffered audio once after release on eligible failures
+or an empty result with a signal. The independent parallel recognition path
+described below is retained for comparison tests only.
+
+For a device comparison, use the same phrases and pauses in each mode and
+check the mode, first text, release and final events in Diagnostics. A
+`retryStarted` event indicates an additional request. Actual billing and
+device latency need separate measurement.
 
 As of build 27, iOS dictation uses cloud recognition only. The local model picker,
 downloads and host-recording round trip have been removed. Existing cloud keyboard
@@ -16,6 +49,22 @@ transfers and removes their cache; saved keys, profiles and dictation history re
 > See `macos/Design/UserProfiles.md` in the repository root.
 
 
+
+## Personal next-word suggestions
+
+With **Learn My Words** and **Sentence Prediction** enabled, selecting two
+Chinese Pinyin candidates in succession twice teaches the keyboard a word pair.
+For example, after choosing 你好 then 世界 twice, choosing 你好 offers 世界.
+Tap a suggestion to continue the chain. Space still inserts a space.
+The strip shows up to three suggestions, ranked by frequency then recency.
+
+Only confirmed, consecutive Han commits in eligible prose fields count.
+The keyboard does not mine the surrounding document, dictation, clipboard,
+snippets or English text. At most 1,024 recent distinct pairs and their
+counts stay in the keyboard's private, backup-excluded Application Support
+directory. Disabling either option stops this feature without deleting pairs.
+**Clear Learned Words** clears both the pairs and the Pinyin user dictionary
+on the next keyboard activation with access to the reset request.
 
 ## Fuller Chinese typing — 2026-12-25
 
@@ -293,13 +342,21 @@ trackpad, held Delete, pinch and dictation slides retain their separate behavior
 Double-Space inserts `. ` in English or `。` in Chinese. Chinese full letters now
 include a dedicated `。` key.
 
-iPad support shares the app, extension and settings. At >=600 points it uses a
-continuous five-row layout with a number row, Tab, wider Return and arrow keys.
-Narrow windows fall back to the phone layout; mini keeps its single row. The minimum
-OS remains 27.0. The installed 27.1 simulator runtime supports only the Duo, so
-actual iPad launch is pending a compatible runtime/device; UIKit layout tests cover
-744/834/1194/1366-point widths. Device media playback and app shortcuts remain
-unverified while hardware is disconnected.
+### iPad keyboard reference — 2026-12-27
+
+The layout reference includes the user's iPadOS 27.3 (24C69) landscape capture
+at 1408 points, plus 834- and 1210-point captures from the 11-inch iPad Pro
+(M4) simulator on 27.2. The deployment target stays at 27.0.
+
+The full keyboard uses four continuous rows in every iPad window of at least
+600 points. Flick down for a letter's upper legend, hold Dictate to speak, or
+hold Space to move the cursor. The home row includes the vvhisper language
+switch. The bottom row includes local Emoji, palette keys, Dictate, Space and
+Hide Keyboard. iPadOS draws the editing toolbar above the extension, which
+reserves 44 points for vvhisper’s suggestions and shortcuts. Narrow windows use
+phone geometry and mini keeps its single row.
+
+### Earlier media and editing validation
 
 Validation: 241 iOS tests passed, followed by 10 focused pill tests and nine
 candidate/tablet regressions after final refinements. The signed device build passes

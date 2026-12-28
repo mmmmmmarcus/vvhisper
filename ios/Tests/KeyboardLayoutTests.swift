@@ -31,6 +31,7 @@ final class KeyboardLayoutTests: XCTestCase {
 
     func testKeyboardCanLoadAndRebuildWithoutConstraintException() {
         let controller = KeyboardViewController()
+        controller.testingTablet = false
         controller.loadViewIfNeeded()
         for (width, landscape): (CGFloat, Bool) in [(375, false), (466, false), (655, false), (529, true), (802, true), (466, false)] {
             controller.testingLandscape = landscape
@@ -90,6 +91,7 @@ final class KeyboardLayoutTests: XCTestCase {
 
     func testLayoutChangeStopsHeldDelete() {
         let controller = KeyboardViewController()
+        controller.testingTablet = false
         controller.testingDocumentProxy = TextViewProxy("sample", selection: NSRange(location: 6, length: 0))
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 466, height: 320)

@@ -12,7 +12,6 @@ final class DictationTextTests: XCTestCase {
     }
     private func show(_ text: String, session: DictationTextSession, proxy: TextViewProxy) {
         _ = session.receive(reply(session, text, step: 1), in: proxy, now: now)
-        _ = session.receive(reply(session, text + " more", step: 2), in: proxy, now: now)
     }
 
     func testLiveTextGrowsInEditorAndPolishReplacesOnlyItsSpan() {
@@ -25,18 +24,31 @@ final class DictationTextTests: XCTestCase {
         XCTAssertEqual(session.receive(first, in: proxy, now: now), .ignored)
         XCTAssertEqual(proxy.writes, 1)
         _ = session.receive(reply(session, "we can meet", step: 2), in: proxy, now: now)
-        XCTAssertEqual(proxy.editor.text, "Before: we can after")
+        XCTAssertEqual(proxy.editor.text, "Before: we can meet after")
         XCTAssertNotNil(proxy.editor.markedTextRange)
         _ = session.receive(reply(session, "we can meet today", step: 3), in: proxy, now: now)
-        XCTAssertEqual(proxy.editor.text, "Before: we can meet after")
+        XCTAssertEqual(proxy.editor.text, "Before: we can meet today after")
         session.finishRecording()
         _ = session.receive(reply(session, "we can meet today!", step: 4), in: proxy, now: now)
-        XCTAssertEqual(proxy.editor.text, "Before: we can meet after")
+        XCTAssertEqual(proxy.editor.text, "Before: we can meet today after")
         let final = reply(session, "We can meet tomorrow.", step: 5, final: true)
         XCTAssertEqual(session.receive(final, in: proxy, now: now), .finished)
         XCTAssertEqual(proxy.editor.text, "Before: We can meet tomorrow. after")
         XCTAssertNil(proxy.editor.markedTextRange)
         XCTAssertEqual(session.receive(final, in: proxy, now: now), .ignored)
+        XCTAssertEqual(proxy.backspaces, 0)
+    }
+
+    func testPureExtensionsAppearImmediatelyButRevisionsWaitForAgreement() {
+        let proxy = TextViewProxy("", selection: .init(location: 0, length: 0))
+        let session = DictationTextSession(id: UUID(), proxy: proxy)
+        let packets = ["今天", "今天去", "今天去上海", "今天，去上海看看", "今天，去上海看看吧"]
+        let expected = ["今天", "今天去", "今天去上海", "今天去上海", "今天去上海看看"]
+        for (index, packet) in packets.enumerated() {
+            _ = session.receive(reply(session, packet, step: Double(index)), in: proxy, now: now)
+            XCTAssertEqual(proxy.editor.text, expected[index])
+        }
+        XCTAssertEqual(proxy.writes, 4)
         XCTAssertEqual(proxy.backspaces, 0)
     }
 

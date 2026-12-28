@@ -37,7 +37,7 @@ final class MainSettingsViewController: UITableViewController {
         tableView.reloadData()
     }
     private let rows: [[(String, String, String)]] = [
-        [("Polishing", "text.badge.checkmark", "polishing"),
+        [(PolishSettingsViewController.heading, "slider.horizontal.3", "polishing"),
          ("Sentence Punctuation", "textformat", "sentence-punctuation"),
          ("Dictionary", "character.book.closed", "dictionary"),
          ("API Keys", "key", "api-keys")],
@@ -73,7 +73,7 @@ final class MainSettingsViewController: UITableViewController {
         content.imageProperties.tintColor = .systemBlue
         cell.accessoryType = .disclosureIndicator
         cell.accessibilityIdentifier = "settings." + identifier
-        if path.section == 0 && path.row == 0 { content.secondaryText = DictationPolishSettings.load().enabled ? "On" : "Off" }
+        if path.section == 0 && path.row == 0 { content.secondaryText = DictationPolishSettings.load().mode.title }
         if path.section == 0 && path.row == 1 {
             cell.accessoryType = .none; cell.accessoryView = sentencePunctuationSwitch; cell.selectionStyle = .none
         }

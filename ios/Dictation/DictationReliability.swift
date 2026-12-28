@@ -23,6 +23,7 @@ enum DictationFailureKind: String, Codable, Sendable, CaseIterable {
         .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
     ]
     static func classify(_ error: Error) -> Self {
+        if case ServiceSession.ServiceError.quota = error { return .quota }
         let error = error as NSError
         guard error.domain == NSURLErrorDomain else { return .other }
         let code = URLError.Code(rawValue: error.code)

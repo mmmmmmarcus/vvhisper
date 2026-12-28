@@ -36,7 +36,7 @@ For Android, an operator sends an authenticated JSON POST with body `{}` to
 code privately to one tester. In Android open **Voice Access** and pair within
 10 minutes. For the Node deployment use `node src/invite.js` in a private terminal.
 
-Daily grants expire after 86,400 seconds. Renewal requires a new challenge and
+Signed grants expire after 43,200 seconds and legacy unsigned grants after 86,400 seconds. Renewal requires a new challenge and
 a signature by the installation key held in the iOS shared Keychain or Android
 Keystore. New clients enroll and renew with mode `signed` and the v2 challenge
 prefixes. An existing iOS installation renews its v1 grant once on upgrade.
@@ -51,3 +51,40 @@ the final field is empty, so the message ends in LF. Proofs expire after 60 seco
 or at session expiry, whichever comes first. The server accepts up to 30 seconds
 of forward clock skew and consumes the nonce before contacting the provider.
 Build 29 continues using the v1 ticket endpoint with its own grants.
+
+## Direct iOS credentials
+
+New iOS clients sign a POST containing `slot` to `/v1/direct-keys` with the installation
+key. Only the Worker implements this endpoint. Keep the original proxy routes
+and their secrets for installed builds and Android. New iOS clients never send
+audio, transcripts or dictionary data to the Worker.
+
+Before enabling issuance, provision a dedicated, otherwise empty Volcengine
+project with Seed streaming (both modes) and the Ark preset
+`doubao-seed-2-0-mini-260428`. Configure provider-side billing limits.
+The old proxy counters cannot measure or limit direct usage. Any enrolled
+signed client can request a lease. Speech keys can use the project's enabled
+speech resources. Grant a dedicated IAM identity only CreateAPIKey, ListAPIKeys,
+DeleteAPIKey for speech and GetApiKey for Ark in that project. Add encrypted
+Worker secrets `VOLC_ACCESS_KEY_ID` and `VOLC_SECRET_ACCESS_KEY`. Set
+`VOLC_DIRECT_PROJECT` to the project name on the Worker. Keep these bindings
+during deploys. Never put values into source or logs.
+
+Signed device sessions and new iOS direct keys last up to 12 hours. The signed
+request includes the most recent local 08:00 or 20:00 boundary as Unix seconds
+(`slot`). Deploy the Worker before distributing the keyboard. Legacy empty-body
+requests retain 15-minute leases and unsigned Android sessions retain their
+original lifetime. Existing holds can finish across rotations. The
+keyboard renews with less than 150 seconds of headroom. Ark enforces expiry.
+Speech relies on a minutely scheduled cleanup, so expiry is approximate and
+an outage can extend access. The Durable Object records generated names before
+creation and checks both name and known ID before deletion. Keep the project
+small enough for ListAPIKeys to return all keys in one response. The beta
+allows eight outstanding speech keys including overlapping rotations. Failed
+cleanup retries every minute and blocks issuance after two minutes overdue.
+Monitor scheduled failures and check for orphan keys before removing the
+schedule, changing IAM access or decommissioning the Worker.
+
+Verify on a paired test device before distribution. Activate, dictate twice
+within a lease, verify both sockets and polish directly, and verify that the
+expired speech key disappears from the provider after the next sweep.

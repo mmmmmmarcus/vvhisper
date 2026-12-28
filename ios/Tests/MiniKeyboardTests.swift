@@ -42,6 +42,74 @@ import UIKit
         XCTAssertTrue(condition())
     }
 
+    func testTabletRotationFlickHoldAndMiniRoundTrip() async throws {
+        try await withKeyboard { keyboard, proxy in
+            keyboard.testingTablet = true
+            @MainActor func fit(_ width: CGFloat, landscape: Bool) {
+                keyboard.testingLandscape = landscape
+                let metrics = KeyboardMetrics(width: width, landscape: landscape, mini: keyboard.isMiniMode, tablet: true)
+                keyboard.view.frame = CGRect(x: 0, y: 0, width: width, height: metrics.contentHeight)
+                keyboard.viewDidLayoutSubviews()
+                keyboard.view.layoutIfNeeded()
+            }
+            @MainActor func checkSurface(_ name: String) throws {
+                let keys = descendants(keyboard.view).compactMap { $0 as? KeyControl }
+                XCTAssertFalse(keys.isEmpty)
+                for control in keys {
+                    XCTAssertTrue(keyboard.view.hitTest(center(control, in: keyboard), with: nil) === control, control.value)
+                    XCTAssertTrue(keyboard.view.bounds.contains(control.convert(control.bounds, to: keyboard.view)), control.value)
+                }
+                let image = UIGraphicsImageRenderer(bounds: keyboard.view.bounds).image { context in
+                    UIColor.systemGray4.setFill()
+                    context.fill(keyboard.view.bounds)
+                    keyboard.view.layer.render(in: context.cgContext)
+                }
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("pad-\(name).png")
+                try image.pngData()?.write(to: url)
+            }
+
+            fit(834, landscape: false)
+            try checkSurface("portrait")
+            let stale = try key("q", keyboard)
+            press(stale)
+            fit(1210, landscape: true)
+            stale.advancePress(to: 1)
+            stale.releasePress()
+            XCTAssertEqual(proxy.editor.text, "")
+            XCTAssertTrue(keyboard.testingVoiceCommands.isEmpty)
+            try checkSurface("landscape")
+            let q = try key("q", keyboard)
+            press(q)
+            q.movePress(to: CGPoint(x: q.bounds.midX, y: q.bounds.midY + 26), at: 0.08)
+            q.advancePress(to: 0.4)
+            q.releasePress()
+            XCTAssertEqual(proxy.editor.text, "1")
+            XCTAssertTrue(keyboard.testingVoiceCommands.isEmpty)
+            for (button, name) in [("123", "numbers"), ("#+=", "symbols"), ("ABC", "letters")] {
+                XCTAssertTrue(try key(button, keyboard).accessibilityActivate())
+                keyboard.view.layoutIfNeeded()
+                try checkSurface(name)
+            }
+            let a = try key("a", keyboard), b = try key("b", keyboard)
+            keyboard.beginModeChord(at: [center(a, in: keyboard), center(b, in: keyboard)])
+            keyboard.finishModeChord(direction: .inward, replayTaps: false)
+            XCTAssertTrue(keyboard.isMiniMode)
+            fit(1210, landscape: true)
+            try checkSurface("mini")
+            XCTAssertTrue(try key("expand", keyboard).accessibilityActivate())
+            fit(834, landscape: false)
+            XCTAssertFalse(keyboard.isMiniMode)
+            XCTAssertTrue(keyboard.testingVoiceCommands.isEmpty)
+            let letter = try key("a", keyboard)
+            press(letter)
+            letter.advancePress(to: 0.21)
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .recording)
+            letter.releasePress()
+            XCTAssertEqual(keyboard.testingVoiceCommands.last?.phase, .finish)
+            XCTAssertEqual(proxy.editor.text, "1")
+        }
+    }
+
     func testMiniLayoutKeepsFunctionsAndOneDictationButtonAcrossEverySize() async throws {
         for (width, landscape): (CGFloat, Bool) in [(375, false), (466, false), (655, false), (529, true), (802, true)] {
             try await withKeyboard(width: width, landscape: landscape) { keyboard, _ in

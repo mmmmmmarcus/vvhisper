@@ -7,7 +7,7 @@ enum DictationPolisher {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15; config.timeoutIntervalForResource = 15
         config.httpCookieStorage = nil; config.urlCache = nil
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: ServiceSession.NoRedirect(), delegateQueue: nil)
     }()
     struct Result: Sendable {
         let text: String

@@ -134,6 +134,7 @@ test('signed sessions require possession, fresh nonce, exact route and bytes, an
   const store = new Store(':memory:', key, () => now);
   try {
     const grant = store.enroll(publicKey, true);
+    assert.equal(grant.expiresAt, now + 43200);
     const live = '/v1/asr/live', refined = '/v1/asr/refined', edit = '/v1/polish';
     const proof = (path, body = '', nonce = 'a'.repeat(32), time = now, signer = pair.privateKey) => {
       const message = ['vvhisper-request-v2', grant.token, time, nonce, body ? 'POST' : 'GET', path, body].join('\n');
@@ -154,6 +155,10 @@ test('signed sessions require possession, fresh nonce, exact route and bytes, an
     const body = hash({ text: 'synthetic' }), signed = proof(edit, body, 'c'.repeat(32));
     assert.throws(() => store.authorize(signed, edit, hash({ text: 'changed' })), Denied);
     assert.equal(store.authorize(signed, edit, body), device);
+    const direct = '/v1/direct-keys', leaseProof = proof(direct, hash({}), 'f'.repeat(32));
+    assert.throws(() => store.authorizeSigned(leaseProof, edit, hash({})), Denied);
+    assert.equal(store.authorizeSigned(leaseProof, direct, hash({})), device);
+    assert.throws(() => store.authorizeSigned(leaseProof, direct, hash({})), Denied);
     const sig = sign('sha256', Buffer.from('vvhisper-renew-v2:test'), pair.privateKey).toString('base64');
     assert.throws(() => store.renew(publicKey, 'test', sig), Denied);
     assert.equal(store.renew(publicKey, 'test', sig, true).signed, true);

@@ -1,3 +1,4 @@
+import { DirectLeases, IssuerFailure, volcAPI } from './direct.js';
 import { DurableObject } from 'cloudflare:workers';
 import { createHash, randomUUID } from 'node:crypto';
 import { verifyAttestation } from 'node-app-attest';
@@ -7,8 +8,11 @@ import { MeteredAudio, failureFrame } from './protocol.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const unavailable = error => json({ error: 'Service unavailable' }, error instanceof Denied ? error.status : 503);
-const paths = new Set(['/v1/android/invite', '/v1/challenge', '/v1/enroll', '/v1/android/enroll', '/v1/session/renew', '/v1/ticket', '/v1/polish']);
+const paths = new Set(['/v1/direct-keys', '/v1/android/invite', '/v1/challenge', '/v1/enroll', '/v1/android/enroll', '/v1/session/renew', '/v1/ticket', '/v1/polish']);
 export default {
+  async scheduled(_event, env) {
+    await env.GATE.getByName('voice-v1').sweepKeys();
+  },
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
@@ -31,6 +35,7 @@ class DurableDatabase {
   exec(sql) { this.sql.exec(sql); }
   prepare(sql) {
     return {
+      all: (...args) => this.sql.exec(sql, ...args).toArray(),
       get: (...args) => this.sql.exec(sql, ...args).toArray()[0],
       run: (...args) => ({ changes: this.sql.exec(sql, ...args).rowsWritten })
     };
@@ -42,9 +47,11 @@ export class VoiceGate extends DurableObject {
     super(ctx, env);
     this.config = configuration(env);
     this.store = new SessionStore(new DurableDatabase(ctx.storage.sql), this.config.secret);
+    this.leases = new DirectLeases(this.store, env.VOLC_DIRECT_PROJECT, volcAPI(env));
     this.connections = new Map();
     this.cleanupAt = 0;
   }
+  async sweepKeys() { await this.leases.sweep(); }
   async fetch(request) {
     try {
       const { store, config } = this;
@@ -77,6 +84,14 @@ export class VoiceGate extends DurableObject {
       try { input = JSON.parse(data); } catch { throw new Denied(400); }
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Denied(400);
       const bodyHash = createHash('sha256').update(data).digest('hex');
+      if (url === '/v1/direct-keys') {
+        const device = store.authorizeSigned(authorization, url, bodyHash);
+        try { return json(await this.leases.issue(device, input)); }
+        catch (error) {
+          if (error instanceof IssuerFailure) return json({ error: 'Service unavailable', stage: error.stage }, 503);
+          throw error;
+        }
+      }
       return json(await handlePost({ config, store, request: { url, headers: { authorization }, bodyHash },
         input, peer, attest: verifyAttestation, fetchProvider: fetch }));
     } catch (error) {
