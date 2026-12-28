@@ -4,13 +4,10 @@ import CryptoKit
 enum VoiceRefreshSchedule {
     static let lifetime: TimeInterval = 12 * 3600
 
-    static func window(at date: Date, calendar: Calendar = .current) -> (start: Date, next: Date) {
-        let day = calendar.startOfDay(for: date)
-        let morning = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day)!
-        let evening = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
-        if date < morning { return (calendar.date(byAdding: .day, value: -1, to: evening)!, morning) }
-        if date < evening { return (morning, evening) }
-        return (evening, calendar.date(byAdding: .day, value: 1, to: morning)!)
+    // Global pool changes at 00:00 / 12:00 UTC (08:00 / 20:00 Beijing).
+    static func window(at date: Date) -> (start: Date, next: Date) {
+        let start = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / lifetime) * lifetime)
+        return (start, start.addingTimeInterval(lifetime))
     }
 }
 
@@ -142,6 +139,12 @@ actor ServiceSession {
         var slot: Int?
     }
     private static let leaseService = "com.vvhisper.ios.direct-lease.v1"
+    // Remember only a fingerprint. A late rejection of a retired shard cannot
+    // invalidate a fresh key already written by the other process.
+    private static func fingerprint(_ seed: String) -> Data { Data(SHA256.hash(data: Data(seed.utf8))) }
+    static func rejected(_ seed: String) {
+        VoiceConfiguration.defaults.set(fingerprint(seed), forKey: "rejectedSpeechKeyDigest")
+    }
     private var fetching: Task<DirectKeys, Error>?
     func directKeys(proactive: Bool = false) async throws -> DirectKeys {
         guard let saved = Self.saved() else { throw URLError(.userAuthenticationRequired) }
@@ -152,6 +155,7 @@ actor ServiceSession {
         if let raw = VoiceKeychain.read(service: Self.leaseService),
            let cache = try? JSONDecoder().decode(CachedKeys.self, from: Data(raw.utf8)),
            !Self.needsRenewal, cache.origin == saved.origin, cache.installation == installation,
+           Self.fingerprint(cache.keys.seedKey) != VoiceConfiguration.defaults.data(forKey: "rejectedSpeechKeyDigest"),
            cache.keys.usable(at: now.timeIntervalSince1970), !proactive || cache.slot == slot {
             return cache.keys
         }
@@ -222,7 +226,11 @@ actor ServiceSession {
                 try Task.checkCancellation()
                 guard self.generation == generation else { return }
                 let request = Self.request(refined: refined, key: keys.seedKey)
-                let stream = SeedStreamingSession(onEvent: self.onEvent); self.stream = stream
+                let stream = SeedStreamingSession { [onEvent = self.onEvent, seed = keys.seedKey] event in
+                    if case .failed(.auth) = event { ServiceSession.rejected(seed) }
+                    onEvent(event)
+                }
+                self.stream = stream
                 DiagnosticLog.record(refined ? .refinedConnecting : .liveConnecting)
                 stream.start(request, appID: "", context: context, removeFillers: removeFillers, twoPass: twoPass && !refined)
                 for offset in stride(from: 0, to: self.buffer.count, by: 3200) { stream.appendPCM16(self.buffer.subdata(in: offset..<min(offset + 3200, self.buffer.count))) }

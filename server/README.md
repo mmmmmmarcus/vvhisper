@@ -1,6 +1,6 @@
 # Mobile voice service
 
-The Worker accepts speech over WSS and edits over HTTPS. A single SQLite Durable
+The Worker issues direct credentials and retains WSS and HTTPS proxy routes for older builds. A single SQLite Durable
 Object owns quota checks and replay protection. The Node 24 server runs the same
 authorization and editing code against local SQLite. Keep the service origin stable.
 Changing it requires re-enrollment.
@@ -52,11 +52,11 @@ or at session expiry, whichever comes first. The server accepts up to 30 seconds
 of forward clock skew and consumes the nonce before contacting the provider.
 Build 29 continues using the v1 ticket endpoint with its own grants.
 
-## Direct iOS credentials
+## Direct mobile credentials
 
-New iOS clients sign a POST containing `slot` to `/v1/direct-keys` with the installation
+New iOS and Android clients sign a POST containing `slot` to `/v1/direct-keys` with the installation
 key. Only the Worker implements this endpoint. Keep the original proxy routes
-and their secrets for installed builds and Android. New iOS clients never send
+and their secrets for installed builds and Android. New clients never send
 audio, transcripts or dictionary data to the Worker.
 
 Before enabling issuance, provision a dedicated, otherwise empty Volcengine
@@ -70,21 +70,41 @@ Worker secrets `VOLC_ACCESS_KEY_ID` and `VOLC_SECRET_ACCESS_KEY`. Set
 `VOLC_DIRECT_PROJECT` to the project name on the Worker. Keep these bindings
 during deploys. Never put values into source or logs.
 
-Signed device sessions and new iOS direct keys last up to 12 hours. The signed
-request includes the most recent local 08:00 or 20:00 boundary as Unix seconds
-(`slot`). Deploy the Worker before distributing the keyboard. Legacy empty-body
-requests retain 15-minute leases and unsigned Android sessions retain their
-original lifetime. Existing holds can finish across rotations. The
-keyboard renews with less than 150 seconds of headroom. Ark enforces expiry.
-Speech relies on a minutely scheduled cleanup, so expiry is approximate and
-an outage can extend access. The Durable Object records generated names before
-creation and checks both name and known ID before deletion. Keep the project
-small enough for ListAPIKeys to return all keys in one response. The beta
-allows eight outstanding speech keys including overlapping rotations. Failed
-cleanup retries every minute and blocks issuance after two minutes overdue.
-Monitor scheduled failures and check for orphan keys before removing the
-schedule, changing IAM access or decommissioning the Worker.
+Signed device sessions and direct leases last up to 12 hours. Clients sign
+`{"slot":<unix seconds>}` for the current UTC midnight or noon. The Worker
+chooses its own time window. Older local-time slots are accepted and empty
+requests keep the 15-minute response ceiling. Previously issued per-device
+speech keys drain on their recorded expiry. The standalone Node proxy cannot
+serve new clients.
 
-Verify on a paired test device before distribution. Activate, dictate twice
-within a lease, verify both sockets and polish directly, and verify that the
-expired speech key disappears from the provider after the next sweep.
+### Rotation and operations
+
+- Installation IDs map deterministically to four shards. Only speech keys
+  are shared. Every lease calls Ark for a separate preset-scoped credential.
+- The minutely cron prepares the next set at 07:55 and 19:55 Beijing time,
+  switches at 08:00 and 20:00 and removes old keys five minutes later.
+  Missed jobs recover on demand. A new lease covers the remaining window plus
+  overlap, capped at 12 hours. Clients reserve 150 seconds for a hold.
+- If creation fails at rollover, the previous active shard can last until
+  30 minutes after the boundary. After that, issuance fails closed. Speech
+  keys rely on scheduled deletion. An outage can extend actual provider access.
+  Eight tracked keys cover both generations, including cleanup reservations.
+- For a suspected leak, increment only the affected entry of the Worker
+  variable `POOL_ROTATIONS` (default `0,0,0,0`, zero-based shard order).
+  Deploy with `--keep-vars`. The old key is retired after the overlap.
+  For immediate containment disable the compromised key at the provider too.
+  A new key needs a free slot. Verify cleanup before removing cron or IAM.
+- Each device can fetch six leases per minute. This limits issuance only.
+  Set spending alerts and concurrency limits in the provider console before
+  public rollout. Direct usage cannot be metered or revoked per device by
+  this Worker. A leaked shared key affects the entire shard. The proxy
+  concurrency and audio counters apply only to legacy proxy traffic.
+
+Run `npm test` and `npx wrangler deploy --dry-run`, deploy the Worker before
+clients, and verify signed requests and the legacy flow. Check provider
+deletion and both recognition modes on paired devices across rollover.
+
+With the production origin and pairing secret supplied securely in the
+environment, `node scripts/check-pool.js` creates five synthetic installations,
+checks stable sharing and legacy expiry, and opens both Seed WebSockets.
+It sends no audio and reports only aggregate counts and fixed status messages.

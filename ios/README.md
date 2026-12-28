@@ -2,10 +2,13 @@
 
 ## Voice access after idle
 
-The host requests a credential refresh at 08:00 and 20:00 local time.
+The host requests a credential refresh at 08:00 and 20:00 Beijing time (00:00 and 12:00 UTC).
 Background execution is opportunistic. Opening the app or a Full Access
 keyboard checks the same window. This never starts microphone capture.
-Signed sessions and direct keys last up to 12 hours with the updated Worker.
+Signed sessions and leases last up to 12 hours. The Worker assigns each
+installation to one of four speech keys and issues Ark credentials separately.
+Late joiners inherit the remaining speech window. A rejected speech key is
+excluded from subsequent cache hits.
 Older Workers retain shorter direct leases. A hold starts capture immediately,
 buffers audio in memory and, if still waiting for keys at release, waits up
 to 12 seconds before the normal bounded replay. The overall 25-second limit

@@ -62,8 +62,8 @@ final class SeedStreams {
     SeedStreams(WebSocket.Factory client, String key, Dictation.Listener listener, String context) {
         this.listener = listener;
         if (VoiceService.enabled) {
-            live = client.newWebSocket(new Request.Builder().url(VoiceService.origin + "/v1/asr/live").build(), receiver(false));
-            polish = client.newWebSocket(new Request.Builder().url(VoiceService.origin + "/v1/asr/refined").build(), receiver(true));
+            live = client.newWebSocket(DirectVoice.speech(false), receiver(false));
+            polish = client.newWebSocket(DirectVoice.speech(true), receiver(true));
         } else {
             Request request =
                     new Request.Builder()

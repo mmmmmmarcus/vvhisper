@@ -46,27 +46,21 @@ export class IssuerFailure extends Denied {
   }
 }
 
+// UTC midnight/noon are 08:00 and 20:00 in Beijing, independent of client clocks.
+const overlap = 300, emergency = 1800;
+const boundary = now => now - now % halfDay;
+export const shardFor = device => createHash('sha256').update(device).digest()[0] % 4;
+
 export class DirectLeases {
-  constructor(store, project, api) {
+  constructor(store, project, api, rotations = '0,0,0,0') {
     this.store = store;
     this.project = project;
     this.api = api;
+    this.rotations = rotations.split(',');
+    if (this.rotations.length !== 4 || this.rotations.some(v => !/^[0-9]{1,10}$/.test(v))) throw new Denied(503);
     this.pending = new Map();
+    this.cache = new Map();
     store.db.exec('CREATE TABLE IF NOT EXISTS direct_keys(name TEXT PRIMARY KEY, device TEXT, project TEXT, expires INTEGER, providerID INTEGER)');
-  }
-  async issue(device, input = {}) {
-    // Old keyboards reject anything longer than 15 minutes. Keep their rows separate.
-    const slot = input.slot;
-    if (Object.keys(input).length && (Object.keys(input).length !== 1 || !Number.isSafeInteger(slot) ||
-        slot % 900 !== 0 || slot > this.store.now() + 30 || slot < this.store.now() - 13 * 3600))
-      throw new Denied(400);
-    if (!this.project) throw new Denied(503);
-    this.store.limit('leases:' + device, 1, 6, 60);
-    if (slot !== undefined) device = 'halfday:' + device;
-    if (this.pending.has(device)) return this.pending.get(device);
-    const work = this.create(device, slot);
-    this.pending.set(device, work);
-    try { return await work; } finally { this.pending.delete(device); }
   }
   async lookup(row) {
     const result = await this.api('ListAPIKeys', { ProjectName: row.project, OnlyAvailable: false });
@@ -76,42 +70,91 @@ export class DirectLeases {
     if (!matches.length && (result.NextToken || result.TotalCount > result.APIKeys.length)) throw new Denied(503);
     return matches[0];
   }
-  async create(device, slot) {
-    const ttl = slot === undefined ? 900 : halfDay;
+  id(slot, shard) { return 'pool:' + shard + ':' + this.rotations[shard] + ':' + slot; }
+  row(slot, shard) {
+    return this.store.db.prepare('SELECT * FROM direct_keys WHERE device=? AND project=? AND providerID IS NOT NULL AND expires>?')
+      .get(this.id(slot, shard), this.project, this.store.now());
+  }
+  async seed(slot, shard) {
+    const id = this.id(slot, shard);
+    if (this.pending.has(id)) return this.pending.get(id);
+    const work = this.load(slot, shard);
+    this.pending.set(id, work);
+    try { return await work; } finally { this.pending.delete(id); }
+  }
+  async load(slot, shard) {
     const { db, now } = this.store;
-    const project = this.project;
-    if (db.prepare('SELECT name FROM direct_keys WHERE expires<=?').get(now() - 120)) throw new Denied(503);
-    let row = db.prepare('SELECT * FROM direct_keys WHERE device=? AND project=? AND expires>? ORDER BY expires DESC LIMIT 1')
-      .get(device, project, now() + 180);
-    // Rotate once per local morning/evening boundary. Limit overlapping keys
-    // even if a client changes time zone repeatedly. Never revoke a live hold.
-    if (row && slot !== undefined && row.expires - ttl < slot &&
-        db.prepare('SELECT COUNT(*) AS n FROM direct_keys WHERE device=? AND project=? AND expires>?')
-          .get(device, project, now()).n < 2) row = undefined;
+    let row = this.row(slot, shard);
     if (!row) {
-      // Fail closed if cleanup has stopped. Persist intent BEFORE the provider call:
-      // even a lost create response must leave a durable target for the sweeper.
-      if (db.prepare('SELECT COUNT(*) AS n FROM direct_keys').get().n >= 8) throw new Denied(503);
-      this.store.limit('direct-create:' + device, 1, 8, 3600);
-      row = { name: 'vv' + randomBytes(12).toString('hex'), expires: now() + ttl, project };
-      // A failed create must not poison reuse for the full 12 hours. Reserve
-      // a short cleanup window until the provider confirms creation.
-      db.prepare('INSERT INTO direct_keys VALUES (?,?,?,?,NULL)').run(row.name, device, project, now() + 120);
-      await this.api('CreateAPIKey', { Name: row.name, ProjectName: project });
-      db.prepare('UPDATE direct_keys SET expires=? WHERE name=?').run(row.expires, row.name);
+      if (db.prepare('SELECT COUNT(*) AS n FROM direct_keys').get().n >= 8 ||
+          db.prepare('SELECT name FROM direct_keys WHERE expires<=?').get(now() - 120)) throw new Denied(503);
+      // Reserve before awaiting the provider. A lost response leaves a short-lived
+      // cleanup target. Neither speech nor Ark secrets are written to SQLite.
+      this.store.limit('pool-create:' + shard, 1, 8, 3600);
+      row = { name: 'vv' + randomBytes(12).toString('hex'), project: this.project,
+        expires: slot + halfDay + overlap };
+      db.prepare('INSERT INTO direct_keys VALUES (?,?,?,?,NULL)').run(row.name, this.id(slot, shard), row.project, now() + 120);
+      await this.api('CreateAPIKey', { Name: row.name, ProjectName: row.project });
     }
-    const [key, ark] = await Promise.all([
-      this.lookup(row),
-      this.api('GetApiKey', { DurationSeconds: row.expires - now(), ResourceType: 'presetendpoint',
-        ResourceIds: [model], ProjectName: project })
-    ]);
+    const cached = this.cache.get(row.name);
+    if (cached && cached.until > now()) return { row, key: cached.key };
+    const key = await this.lookup(row);
     if (!key?.APIKey || key.Disable || !Number.isSafeInteger(key.ID)) throw new IssuerFailure('lookup', 'unavailable');
-    db.prepare('UPDATE direct_keys SET providerID=? WHERE name=?').run(key.ID, row.name);
+    if (row.providerID == null) {
+      if (!db.prepare('UPDATE direct_keys SET expires=?,providerID=? WHERE name=? AND expires>?')
+          .run(row.expires, key.ID, row.name, now()).changes) throw new Denied(503);
+      // A manually rotated shard stops issuing the previous key immediately.
+      db.prepare('UPDATE direct_keys SET expires=MIN(expires,?) WHERE project=? AND device LIKE ? AND name<>?')
+        .run(now() + overlap, row.project, 'pool:' + shard + ':%:' + slot, row.name);
+    }
+    this.cache.set(row.name, { key: key.APIKey, until: now() + 60 });
+    return { row, key: key.APIKey };
+  }
+  async current(slot, shard) {
+    try { return await this.seed(slot, shard); }
+    catch (error) {
+      // Only extend a still-live prior generation of the same shard, never a
+      // manually retired one. Its original deadline is the hard reference.
+      const { now, db } = this.store;
+      const old = this.row(slot - halfDay, shard);
+      if (!old || now() >= slot + emergency - 150) throw error;
+      db.prepare('UPDATE direct_keys SET expires=? WHERE name=?').run(slot + emergency, old.name);
+      return this.seed(slot - halfDay, shard);
+    }
+  }
+  async issue(device, input = {}) {
+    const { now } = this.store;
+    const legacy = Object.keys(input).length === 0;
+    if (!legacy && (Object.keys(input).length !== 1 || !Number.isSafeInteger(input.slot) ||
+        input.slot % 900 !== 0 || input.slot > now() + 30 || input.slot < now() - 13 * 3600)) throw new Denied(400);
+    if (!this.project) throw new Denied(503);
+    this.store.limit('leases:' + device, 1, 6, 60);
+    const slot = boundary(now());
+    const { row, key } = await this.current(slot, shardFor(device));
+    const expiry = Math.min(row.expires, now() + (legacy ? 900 : halfDay));
+    // Never coalesce the device-specific Ark request along with the shared ASR key.
+    const ark = await this.api('GetApiKey', { DurationSeconds: expiry - now(), ResourceType: 'presetendpoint',
+      ResourceIds: [model], ProjectName: this.project });
     const arkExpiry = typeof ark.ExpiredTime === 'string'
       ? Math.floor(Date.parse(ark.ExpiredTime) / 1000) : ark.ExpiredTime;
-    const expiresAt = Math.min(row.expires, arkExpiry);
+    const expiresAt = Math.min(expiry, arkExpiry);
     if (!ark.ApiKey || !Number.isSafeInteger(expiresAt) || expiresAt <= now() + 150) throw new IssuerFailure('ark', 'expiry');
-    return { seedKey: key.APIKey, arkKey: ark.ApiKey, expiresAt };
+    return { seedKey: key, arkKey: ark.ApiKey, expiresAt };
+  }
+  async maintain() {
+    await this.sweep();
+    if (!this.project) return;
+    const { now } = this.store;
+    const slot = boundary(now());
+    let failed = false;
+    for (let shard = 0; shard < 4; shard++) {
+      try {
+        if (!this.row(slot, shard)) await this.current(slot, shard);
+        const next = slot + halfDay;
+        if (now() >= next - overlap && !this.row(next, shard)) await this.seed(next, shard);
+      } catch { failed = true; }
+    }
+    if (failed) throw new Denied(503);
   }
   async sweep() {
     const { db, now } = this.store;
@@ -124,6 +167,7 @@ export class DirectLeases {
           if (!Number.isSafeInteger(key.ID)) throw new Denied(503);
           await this.api('DeleteAPIKey', { ProjectName: row.project, ID: key.ID });
         }
+        this.cache.delete(row.name);
         db.prepare('DELETE FROM direct_keys WHERE name=?').run(row.name);
       } catch { failures++; } // Keep the row for the next scheduled run.
     }

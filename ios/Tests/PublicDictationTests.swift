@@ -23,17 +23,18 @@ import XCTest
 }
 
 @MainActor final class PublicDictationTests: XCTestCase {
-    func testLocalRefreshSlots() throws {
+    func testBeijingPoolSlots() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
         for (hour, start, next) in [(7, 20, 8), (8, 8, 20), (19, 8, 20), (20, 20, 8), (23, 20, 8)] {
             let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: hour)))
-            let window = VoiceRefreshSchedule.window(at: date, calendar: calendar)
+            let window = VoiceRefreshSchedule.window(at: date)
             XCTAssertEqual(calendar.component(.hour, from: window.start), start)
             XCTAssertEqual(calendar.component(.hour, from: window.next), next)
             XCTAssertLessThanOrEqual(window.start, date)
             XCTAssertGreaterThan(window.next, date)
             XCTAssertEqual(window.next.timeIntervalSince(window.start), 43200)
+            XCTAssertEqual(Int(window.start.timeIntervalSince1970) % 43200, 0)
         }
     }
 

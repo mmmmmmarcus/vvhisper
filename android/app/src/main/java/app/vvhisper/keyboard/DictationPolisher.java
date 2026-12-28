@@ -59,15 +59,10 @@ final class DictationPolisher {
     }
 
     static Call start(String original, String key, java.util.List<String> dictionary, boolean translate, Completion completion) throws JSONException {
-        final Call call;
-        if (VoiceService.enabled) {
-            JSONObject body = new JSONObject().put("text", original).put("operation", translate ? "translate" : "polish");
-            if (!translate) body.put("dictionary", new JSONArray(dictionary));
-            call = VoiceService.client.newCall(new Request.Builder().url(VoiceService.origin + "/v1/polish")
-                    .post(RequestBody.create(body.toString(), MediaType.get("application/json"))).build());
-        } else {
-            call = client.newCall(request(original, key, dictionary, translate));
-        }
+        Request provider = request(original, key, dictionary, translate);
+        final Call call = VoiceService.enabled
+                ? DirectVoice.client.newCall(provider.newBuilder().removeHeader("Authorization").build())
+                : client.newCall(provider);
         call.enqueue(new Callback() {
             public void onFailure(Call call, IOException error) { completion.accept(null, error instanceof java.io.InterruptedIOException ? "Request timed out" : "Network unavailable"); }
             public void onResponse(Call call, Response response) {
@@ -75,8 +70,7 @@ final class DictationPolisher {
                 String error = "Invalid editing response";
                 try (Response r = response) {
                     if (r.code() == 200 && r.body() != null)
-                        result = VoiceService.enabled ? serviceText(r.peekBody(100001).string(), original, translate)
-                                : parse(r.body().string(), original, translate);
+                        result = parse(r.peekBody(100001).string(), original, translate);
                     else error = switch (r.code()) {
                         case 401 -> "Authentication failed";
                         case 403, 404 -> "Model access unavailable";

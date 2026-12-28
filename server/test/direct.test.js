@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DirectLeases } from '../src/direct.js';
+import { DirectLeases, shardFor } from '../src/direct.js';
 import { Store } from '../src/store.js';
 
 function fixture(t) {
-  let now = 1800000000;
+  let now = start;
   const store = new Store(':memory:', 'x'.repeat(32), () => now);
   t.after(() => store.close());
   const keys = [{ Name: 'unrelated', ID: 1, APIKey: 'other' }];
-  let next = 2;
+  let next = 2, ark = 0;
   const state = { keys, tick: seconds => now += seconds };
   state.leases = new DirectLeases(store, 'isolated', async (action, input) => {
     assert.equal(input.ProjectName, 'isolated');
@@ -21,7 +21,7 @@ function fixture(t) {
       case 'GetApiKey':
         assert.deepEqual(input.ResourceIds, ['doubao-seed-2-0-mini-260428']);
         const expiry = now + input.DurationSeconds;
-        return { ApiKey: 'temp', ExpiredTime: state.iso ? new Date(expiry * 1000).toISOString() : expiry };
+        return { ApiKey: 'temp' + ++ark, ExpiredTime: state.iso ? new Date(expiry * 1000).toISOString() : expiry };
       case 'DeleteAPIKey':
         if (state.fail) throw Error('offline');
         assert.ok(input.ID > 1);
@@ -32,26 +32,66 @@ function fixture(t) {
   });
   return state;
 }
-test('same-device requests coalesce and reuse, rotation does not revoke an active hold', async t => {
-  const { leases, tick, keys } = fixture(t);
-  const [a, b] = await Promise.all([leases.issue('a'), leases.issue('a')]);
-  assert.deepEqual(a,b);
-  assert.equal(keys.length, 2);
-  tick(10);
-  assert.deepEqual(await leases.issue('a'), a);
-  assert.notEqual((await leases.issue('b')).seedKey, a.seedKey);
-  tick(750);
-  const fresh = await leases.issue('a');
-  assert.notEqual(fresh.seedKey, a.seedKey);
-  tick(140);
-  await leases.sweep();
-  assert.deepEqual(keys.map(k => k.ID), [1,3,4]);
+
+const start = 1800000000 - 28800;
+const window = { slot: start };
+
+test('1000 devices use four stable speech keys, independent Ark keys and no stored secrets', async t => {
+  const { leases, keys } = fixture(t);
+  const devices = Array.from({ length: 1000 }, (_, i) => String(i));
+  const responses = await Promise.all(devices.map(id => leases.issue(id, window)));
+  assert.equal(new Set(responses.map(r => r.seedKey)).size, 4);
+  assert.equal(new Set(responses.map(r => r.arkKey)).size, 1000);
+  assert.equal(keys.length, 5);
+  assert.equal(responses[0].expiresAt, start + 43200);
+  const restarted = new DirectLeases(leases.store, leases.project, leases.api);
+  assert.equal((await restarted.issue('0', window)).seedKey, responses[0].seedKey);
+  assert.equal((await restarted.issue('0')).expiresAt, start + 900);
+  assert.doesNotMatch(JSON.stringify(leases.store.db.prepare('SELECT * FROM direct_keys').all()), /token-|temp/);
 });
-test('lost creation and failed deletion are swept on retry, stuck cleanup blocks issuance', async t => {
+
+test('prewarm five minutes early, switch at boundary, retire after five minutes', async t => {
+  const { leases, tick, keys } = fixture(t);
+  await leases.maintain();
+  const a = await leases.issue('a', window);
+  tick(42900);
+  await leases.maintain();
+  assert.equal(keys.length, 9);
+  tick(299);
+  assert.equal((await leases.issue('a', window)).seedKey, a.seedKey);
+  tick(1);
+  const b = await leases.issue('a', window);
+  assert.notEqual(b.seedKey, a.seedKey);
+  assert.equal(b.expiresAt, start + 86400);
+  tick(299);
+  await leases.maintain();
+  assert.equal(keys.length, 9);
+  tick(1);
+  await leases.maintain();
+  assert.equal(keys.length, 5);
+  assert.ok(!keys.some(k => k.APIKey === a.seedKey));
+});
+
+test('failure at switch grants bounded grace, then fails closed', async t => {
+  const state = fixture(t);
+  const { leases, tick } = state;
+  const a = await leases.issue('a', window);
+  tick(43200);
+  state.lost = true;
+  const fallback = await leases.issue('a', {slot:start + 43200});
+  assert.equal(fallback.seedKey, a.seedKey);
+  assert.equal(fallback.expiresAt, start + 45000);
+  tick(1800);
+  await leases.sweep();
+  assert.equal(state.keys.length, 1);
+  await assert.rejects(leases.issue('a', {slot:start + 43200}));
+});
+
+test('lost creation and stuck deletion retain cleanup targets and block new keys', async t => {
   const state = fixture(t);
   state.lost = true;
   await assert.rejects(state.leases.issue('a'));
-  state.tick(1100);
+  state.tick(300);
   state.fail = true;
   await assert.rejects(state.leases.sweep());
   state.lost = false;
@@ -60,48 +100,50 @@ test('lost creation and failed deletion are swept on retry, stuck cleanup blocks
   await state.leases.sweep();
   assert.deepEqual(state.keys.map(k => k.ID), [1]);
 });
-test('never delete a replacement key with a different ID', async t => {
-  const { leases, tick, keys } = fixture(t);
-  await leases.issue('a');
+
+test('manual rotation isolates one shard, rejects changed IDs, keeps unrelated rows', async t => {
+  const { leases, keys, tick } = fixture(t);
+  const a = await leases.issue('a', window);
+  const versions = [0,0,0,0];
+  versions[shardFor('a')]++;
+  const rotated = new DirectLeases(leases.store, leases.project, leases.api, versions.join(','));
+  assert.notEqual((await rotated.issue('a', window)).seedKey, a.seedKey);
   keys[1].ID = 99;
-  tick(900);
-  await assert.rejects(leases.sweep());
-  assert.equal(keys.length, 2);
-});
-test('12h keys rotate at the next local slot, preserve active holds and isolate legacy requests', async t => {
-  const { leases, tick, keys } = fixture(t);
-  const start = 1800000000;
-  const slot = start - 3600;
-  const a = await leases.issue('a', { slot });
-  assert.equal(a.expiresAt, start + 43200);
-  assert.equal((await leases.issue('a')).expiresAt, start + 900);
-  tick(900);
-  await leases.sweep();
-  assert.deepEqual(await leases.issue('a', { slot }), a);
-  tick(38700);
-  const next = { slot: slot + 43200 };
-  const b = await leases.issue('a', next);
-  assert.notEqual(b.seedKey, a.seedKey);
-  assert.equal(b.expiresAt, start + 39600 + 43200);
-  assert.deepEqual(await leases.issue('a', next), b);
+  tick(300);
+  await assert.rejects(rotated.sweep());
   assert.equal(keys.length, 3);
-  tick(3600);
-  await leases.sweep();
-  assert.deepEqual(keys.map(k => k.ID), [1, 4]);
-  for (const input of [{slot: start + 50000}, {slot: 1}, {slot: null}, {slot, extra: true}])
-    await assert.rejects(leases.issue('a', input), {status: 400});
 });
 
-test('failed creation does not block the next hold for a half day', async t => {
+test('invalid slots cannot create keys, old device rows drain on their recorded schedule', async t => {
+  const { leases, tick, keys } = fixture(t);
+  for (const input of [{slot:start+900},{slot:null},{slot:1},{...window,extra:true}])
+    await assert.rejects(leases.issue('a', input), {status:400});
+  keys.push({ Name:'old', ID:45, APIKey:'legacy' });
+  leases.store.db.prepare('INSERT INTO direct_keys VALUES (?,?,?,?,?)').run('old','halfday:a','isolated',start+90,45);
+  await leases.maintain();
+  assert.equal(keys.length, 6);
+  tick(90);
+  await leases.sweep();
+  assert.equal(keys.length, 5);
+});
+
+test('failed creation can retry and accept RFC3339 Ark expiry', async t => {
   const state = fixture(t);
-  const slot = 1800000000;
   state.lost = true;
-  await assert.rejects(state.leases.issue('a', {slot}));
+  await assert.rejects(state.leases.issue('a', window));
   state.lost = false;
   state.iso = true;
-  const lease = await state.leases.issue('a', {slot});
-  assert.equal(lease.expiresAt, slot + 43200);
+  assert.equal((await state.leases.issue('a', window)).expiresAt, start+43200);
   state.tick(120);
   await state.leases.sweep();
-  assert.deepEqual(state.keys.map(key => key.ID), [1, 3]);
+  assert.deepEqual(state.keys.map(k => k.ID), [1, 3]);
+});
+
+test('device quota applies across legacy and pooled requests without limiting peers', async t => {
+  const { leases, tick } = fixture(t);
+  for (let i = 0; i < 6; i++) await leases.issue('a', i%2 ? window : {});
+  await assert.rejects(leases.issue('a', window), { status: 429 });
+  await leases.issue('b', window);
+  tick(60);
+  await leases.issue('a', window);
 });

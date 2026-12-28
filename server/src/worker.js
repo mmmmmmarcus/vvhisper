@@ -47,11 +47,11 @@ export class VoiceGate extends DurableObject {
     super(ctx, env);
     this.config = configuration(env);
     this.store = new SessionStore(new DurableDatabase(ctx.storage.sql), this.config.secret);
-    this.leases = new DirectLeases(this.store, env.VOLC_DIRECT_PROJECT, volcAPI(env));
+    this.leases = new DirectLeases(this.store, env.VOLC_DIRECT_PROJECT, volcAPI(env), env.POOL_ROTATIONS);
     this.connections = new Map();
     this.cleanupAt = 0;
   }
-  async sweepKeys() { await this.leases.sweep(); }
+  async sweepKeys() { await this.leases.maintain(); }
   async fetch(request) {
     try {
       const { store, config } = this;

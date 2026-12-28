@@ -13,9 +13,11 @@ host opt-out, names, URL/email/password fields and mixed-script context prevent
 automatic edits. Corpus attribution and CC-BY-SA-4.0 notice ship with the data. -->
 # vvhisper for Android
 
-Distribution builds use the [voice service](../server/README.md) for recognition,
-translation and polishing. Set `VV_SERVICE_URL` before building. The server holds
-provider credentials. Local key entry applies only to debug builds without that URL.
+Distribution builds use the [Worker](../server/README.md#direct-mobile-credentials)
+for pairing and signed leases. Set `VV_SERVICE_URL` before building. The keyboard
+warms an in-memory lease on appearance, streams audio directly to Seed ASR 2.0
+and sends polishing or translation requests directly to Ark. Debug builds without
+a service URL keep their local configuration.
 
 > JSON profiles (2026-12-01): provider keys are no longer bundled. Import a
 > user-owned JSON profile for keys, dictionary, snippets and preferences. Mac and

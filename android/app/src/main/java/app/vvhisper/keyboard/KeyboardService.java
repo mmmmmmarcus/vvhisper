@@ -328,6 +328,7 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        DirectVoice.warmUp();
         if (!secure) loadSnippets();
         if (!secure && isSelectedKeyboard()) clipboardHistory.record(ClipboardHistory.textFrom(getSystemService(ClipboardManager.class).getPrimaryClip()));
         render();
