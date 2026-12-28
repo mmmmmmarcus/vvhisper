@@ -59,6 +59,11 @@ export class DirectLeases {
     this.rotations = rotations.split(',');
     if (this.rotations.length !== 4 || this.rotations.some(v => !/^[0-9]{1,10}$/.test(v))) throw new Denied(503);
     this.pending = new Map();
+    // The issuer can return identical values for simultaneous identical requests.
+    // Store only a fingerprint and the pseudonymous owner until provider expiry.
+    store.db.exec('CREATE TABLE IF NOT EXISTS ark_owners(fingerprint TEXT PRIMARY KEY, device TEXT, expires INTEGER)');
+    this.issuanceSecond = 0;
+    this.sequence = 0;
     this.cache = new Map();
     store.db.exec('CREATE TABLE IF NOT EXISTS direct_keys(name TEXT PRIMARY KEY, device TEXT, project TEXT, expires INTEGER, providerID INTEGER)');
   }
@@ -132,14 +137,29 @@ export class DirectLeases {
     const slot = boundary(now());
     const { row, key } = await this.current(slot, shardFor(device));
     const expiry = Math.min(row.expires, now() + (legacy ? 900 : halfDay));
-    // Never coalesce the device-specific Ark request along with the shared ASR key.
-    const ark = await this.api('GetApiKey', { DurationSeconds: expiry - now(), ResourceType: 'presetendpoint',
-      ResourceIds: [model], ProjectName: this.project });
-    const arkExpiry = typeof ark.ExpiredTime === 'string'
-      ? Math.floor(Date.parse(ark.ExpiredTime) / 1000) : ark.ExpiredTime;
-    const expiresAt = Math.min(expiry, arkExpiry);
-    if (!ark.ApiKey || !Number.isSafeInteger(expiresAt) || expiresAt <= now() + 150) throw new IssuerFailure('ark', 'expiry');
-    return { seedKey: key, arkKey: ark.ApiKey, expiresAt };
+    const { db } = this.store;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const second = now();
+      if (second !== this.issuanceSecond) { this.issuanceSecond = second; this.sequence = 0; }
+      const headroom = expiry - second - 160;
+      if (headroom <= 0) break;
+      // Stagger bulk refreshes by seconds. Retries draw a different duration
+      // even across Worker restarts. Never exceed the advertised window.
+      const jitter = attempt ? randomBytes(2).readUInt16BE() : this.sequence++;
+      const duration = expiry - second - jitter % Math.min(attempt ? 120 : 60, headroom);
+      const ark = await this.api('GetApiKey', { DurationSeconds: duration, ResourceType: 'presetendpoint',
+        ResourceIds: [model], ProjectName: this.project });
+      const arkExpiry = typeof ark.ExpiredTime === 'string'
+        ? Math.floor(Date.parse(ark.ExpiredTime) / 1000) : ark.ExpiredTime;
+      const expiresAt = Math.min(expiry, arkExpiry);
+      if (!ark.ApiKey || !Number.isSafeInteger(arkExpiry) || expiresAt <= now() + 150)
+        throw new IssuerFailure('ark', 'expiry');
+      const claimed = db.prepare(`INSERT INTO ark_owners VALUES (?,?,?)
+        ON CONFLICT(fingerprint) DO UPDATE SET expires=MAX(expires,excluded.expires)
+        WHERE device=excluded.device`).run(hash(ark.ApiKey), device, arkExpiry);
+      if (claimed.changes) return { seedKey: key, arkKey: ark.ApiKey, expiresAt };
+    }
+    throw new IssuerFailure('ark', 'duplicate');
   }
   async maintain() {
     await this.sweep();
@@ -158,6 +178,7 @@ export class DirectLeases {
   }
   async sweep() {
     const { db, now } = this.store;
+    db.prepare('DELETE FROM ark_owners WHERE expires<=?').run(now());
     const rows = db.prepare('SELECT * FROM direct_keys WHERE expires<=? ORDER BY expires').all(now());
     let failures = 0;
     for (const row of rows) {

@@ -52,6 +52,7 @@ async function main() {
   const leases = await Promise.all(devices.map(load => load({slot})));
   const seed = new Set(leases.map(r => r.seedKey));
   const ark = new Set(leases.map(r => r.arkKey));
+  if (ark.size !== devices.length) throw Error('Pool reuse crossed Ark owners');
   if (seed.size > 4 || (await devices[0]({slot})).seedKey !== leases[0].seedKey) throw Error('Pool reuse failed');
   const legacy = await devices[0]({});
   if (legacy.expiresAt > seconds() + 930) throw Error('Legacy expiry failed');

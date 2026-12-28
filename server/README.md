@@ -81,6 +81,9 @@ serve new clients.
 
 - Installation IDs map deterministically to four shards. Only speech keys
   are shared. Every lease calls Ark for a separate preset-scoped credential.
+  Durations are staggered by seconds. Store a fingerprint and installation
+  identifier until Ark expiry to reject cross-device duplicates. After three
+  unsuccessful attempts the request fails without returning a shared Ark key.
 - The minutely cron prepares the next set at 07:55 and 19:55 Beijing time,
   switches at 08:00 and 20:00 and removes old keys five minutes later.
   Missed jobs recover on demand. A new lease covers the remaining window plus

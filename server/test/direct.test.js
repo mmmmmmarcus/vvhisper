@@ -21,7 +21,7 @@ function fixture(t) {
       case 'GetApiKey':
         assert.deepEqual(input.ResourceIds, ['doubao-seed-2-0-mini-260428']);
         const expiry = now + input.DurationSeconds;
-        return { ApiKey: 'temp' + ++ark, ExpiredTime: state.iso ? new Date(expiry * 1000).toISOString() : expiry };
+        return { ApiKey: state.fixed || 'temp' + ++ark, ExpiredTime: state.iso ? new Date(expiry * 1000).toISOString() : expiry };
       case 'DeleteAPIKey':
         if (state.fail) throw Error('offline');
         assert.ok(input.ID > 1);
@@ -43,10 +43,10 @@ test('1000 devices use four stable speech keys, independent Ark keys and no stor
   assert.equal(new Set(responses.map(r => r.seedKey)).size, 4);
   assert.equal(new Set(responses.map(r => r.arkKey)).size, 1000);
   assert.equal(keys.length, 5);
-  assert.equal(responses[0].expiresAt, start + 43200);
+  assert.ok(responses.every(r => r.expiresAt <= start + 43200 && r.expiresAt > start + 43140));
   const restarted = new DirectLeases(leases.store, leases.project, leases.api);
   assert.equal((await restarted.issue('0', window)).seedKey, responses[0].seedKey);
-  assert.equal((await restarted.issue('0')).expiresAt, start + 900);
+  assert.ok((await restarted.issue('0')).expiresAt <= start + 900);
   assert.doesNotMatch(JSON.stringify(leases.store.db.prepare('SELECT * FROM direct_keys').all()), /token-|temp/);
 });
 
@@ -146,4 +146,20 @@ test('device quota applies across legacy and pooled requests without limiting pe
   await leases.issue('b', window);
   tick(60);
   await leases.issue('a', window);
+});
+
+test('provider duplicates cannot cross installations, even after restart', async t => {
+  const state = fixture(t);
+  state.fixed = 'synthetic-collision';
+  const { leases, tick } = state;
+  await leases.issue('a', window);
+  const restarted = new DirectLeases(leases.store, leases.project, leases.api);
+  await assert.rejects(restarted.issue('b', window), { status: 503 });
+  const db = leases.store.db;
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM ark_owners').all()), /synthetic-collision/);
+  state.fixed = null;
+  await restarted.issue('b', window);
+  tick(43201);
+  await restarted.sweep();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ark_owners').get().n, 0);
 });
