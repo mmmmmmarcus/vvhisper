@@ -13,7 +13,7 @@ export function volcAPI(env, send = fetch) {
     const ark = action === 'GetApiKey';
     const service = ark ? 'ark' : 'speech_saas_prod';
     const host = 'open.volcengineapi.com';
-    const query = 'Action=' + action + '&Version=' + (ark ? '2024-01-01' : '2025-05-20');
+    const query = 'Action=' + action + '&Version=' + (ark ? '2024-01-01' : action === 'UsageMonitoring' ? '2025-05-21' : '2025-05-20');
     const body = JSON.stringify(input), sha = hash(body);
     const date = new Date().toISOString().replace(/[:-]|[.]\d{3}/g, '');
     const scope = [date.slice(0, 8), 'cn-beijing', service, 'request'];
@@ -52,7 +52,8 @@ const boundary = now => now - now % halfDay;
 export const shardFor = device => createHash('sha256').update(device).digest()[0] % 4;
 
 export class DirectLeases {
-  constructor(store, project, api, rotations = '0,0,0,0') {
+  constructor(store, project, api, rotations = '0,0,0,0', budget = null) {
+    this.budget = budget;
     this.store = store;
     this.project = project;
     this.api = api;
@@ -133,6 +134,7 @@ export class DirectLeases {
     if (!legacy && (Object.keys(input).length !== 1 || !Number.isSafeInteger(input.slot) ||
         input.slot % 900 !== 0 || input.slot > now() + 30 || input.slot < now() - 13 * 3600)) throw new Denied(400);
     if (!this.project) throw new Denied(503);
+    if (this.budget?.blocked) throw new Denied(429); // Clients show their quota message.
     this.store.limit('leases:' + device, 1, 6, 60);
     const slot = boundary(now());
     const { row, key } = await this.current(slot, shardFor(device));
@@ -162,8 +164,20 @@ export class DirectLeases {
     throw new IssuerFailure('ark', 'duplicate');
   }
   async maintain() {
+    let unchecked = false;
+    if (this.project && this.budget) {
+      try { await this.budget.check(); this.budget.failure = null; } catch (error) { unchecked = true; this.budget.failure = error.stage ?? 'invalid_report'; }
+      // Retire every live key now. Deleting them at the provider also stops
+      // clients that still hold a lease, or a copied key.
+      if (this.budget.blocked) {
+        this.store.db.prepare('UPDATE direct_keys SET expires=? WHERE project=? AND expires>?')
+          .run(this.store.now(), this.project, this.store.now());
+        this.cache.clear();
+      }
+    }
     await this.sweep();
     if (!this.project) return;
+    if (this.budget?.blocked) return;
     const { now } = this.store;
     const slot = boundary(now());
     let failed = false;
@@ -174,7 +188,7 @@ export class DirectLeases {
         if (now() >= next - overlap && !this.row(next, shard)) await this.seed(next, shard);
       } catch { failed = true; }
     }
-    if (failed) throw new Denied(503);
+    if (failed || unchecked) throw new Denied(503);
   }
   async sweep() {
     const { db, now } = this.store;

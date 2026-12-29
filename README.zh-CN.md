@@ -34,7 +34,7 @@
 
 - **Learn My Words（学习用词）** 默认开启。逐字选出一个人名后，下次再输入相同的拼音，键盘就能把整个名字列为候选词。学习记录只保存在本机，可通过 **Clear Learned Words** 清除。
 - **Fuzzy Pinyin（模糊拼音）** 默认关闭。开启后，`z/zh`、`n/l`、`in/ing` 等相近读音可以互相匹配。
-- **Sentence Prediction（整句预测）** 仅在 iPhone 和 iPad 上提供，默认开启。键盘使用本机的万象语言模型，结合整句语境对候选词排序。关闭后按词排序。
+- **Sentence Prediction（整句预测）** 默认开启。键盘使用本机的万象语言模型，结合整句语境对候选词排序。关闭后按词排序。
 
 ## 启用键盘
 
@@ -67,7 +67,11 @@ iPhone、iPad 和 Android 键盘向 Cloudflare Worker 申请凭证，音频直�
 | [iOS 和 iPadOS](ios/README.md) | Apple 芯片 Mac、Xcode 27+、XcodeGen、Python 3.9+，以及应用和键盘扩展的 Apple 签名配置 | `./ios/build.sh` |
 | [Android](android/README.md) | JDK 17 或 21、Android SDK 35、Python 3.9+ | `(cd android && ./gradlew :app:assembleDebug)` |
 
-首次构建 iOS 版本时，脚本会下载 384 MB 的万象语言模型，并将其打包到键盘扩展中。关闭整句预测不会减小下载体积。
+首次构建时，脚本会下载 384 MB 的万象语言模型，并将其与键盘一起打包。关闭整句预测不会减小下载体积。
+
+### 自行构建的版本如何使用语音
+
+仓库不包含任何服务商密钥，自行构建的版本默认只有离线打字。作者的语音服务不接受这些版本：iOS 端只接受由作者签名并通过 TestFlight 或 App Store 安装的版本，Android 端每台设备都需要作者发放的一次性配对码。如需语音功能，请使用你自己的豆包语音和火山方舟账号。
 
 构建分发版本前，请按照[语音服务部署指南](server/README.md)配置服务，并将服务的 HTTPS 源地址导出为环境变量 `VV_SERVICE_URL`。两端均需要 [Worker 的临时凭证接口](server/README.md#direct-mobile-credentials)。iOS 使用 App Attest，Android 使用一次性配对码。
 
@@ -75,7 +79,7 @@ iPhone、iPad 和 Android 键盘向 Cloudflare Worker 申请凭证，音频直�
 
 ## Mac 版现状
 
-vvhisper 已停止开发和发布 macOS 版本。[Mac 源码](macos/)保留供参考。旧版 Mac 安装包不包含移动端键盘。
+vvhisper 已停止开发和发布 macOS 版本。[Mac 源码](macos/)保留供参考。旧版 Mac 安装包已下架。
 
 Siri Remote 和 Soundcore Work 的支持由独立的 Mac 工具 [VibeBridge](https://github.com/mmmmmmarcus/VibeBridge) 继续维护。它可以让其他应用将这些设备用作麦克风。VibeBridge 目前是私有仓库。
 

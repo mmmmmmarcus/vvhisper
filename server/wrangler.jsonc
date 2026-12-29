@@ -10,6 +10,8 @@
   "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "VoiceGate" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VoiceGate"] }],
   "vars": {
+    "SPEECH_HOURS_PER_DAY": "2",
+    "SPEECH_HOURS_PER_MONTH": "50",
     "AUDIO_SECONDS_PER_DAY": "3600",
     "AUDIO_SECONDS_PER_DEVICE_DAY": "1200",
     "POLISH_REQUESTS_PER_DAY": "200",

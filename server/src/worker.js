@@ -1,4 +1,5 @@
 import { DirectLeases, IssuerFailure, volcAPI } from './direct.js';
+import { SpeechBudget } from './budget.js';
 import { DurableObject } from 'cloudflare:workers';
 import { createHash, randomUUID } from 'node:crypto';
 import { verifyAttestation } from 'node-app-attest';
@@ -47,11 +48,18 @@ export class VoiceGate extends DurableObject {
     super(ctx, env);
     this.config = configuration(env);
     this.store = new SessionStore(new DurableDatabase(ctx.storage.sql), this.config.secret);
-    this.leases = new DirectLeases(this.store, env.VOLC_DIRECT_PROJECT, volcAPI(env), env.POOL_ROTATIONS);
+    const api = volcAPI(env);
+    this.budget = new SpeechBudget(this.store, env.VOLC_DIRECT_PROJECT, api,
+      { day: env.SPEECH_HOURS_PER_DAY, month: env.SPEECH_HOURS_PER_MONTH });
+    this.leases = new DirectLeases(this.store, env.VOLC_DIRECT_PROJECT, api, env.POOL_ROTATIONS, this.budget);
     this.connections = new Map();
     this.cleanupAt = 0;
   }
-  async sweepKeys() { await this.leases.maintain(); }
+  async sweepKeys() {
+    try { await this.leases.maintain(); }
+    // Aggregate hours only. Visible in wrangler tail, not stored.
+    finally { console.log(JSON.stringify({ speechBudget: { ...this.budget.state(), stopped: this.budget.blocked, failure: this.budget.failure } })); }
+  }
   async fetch(request) {
     try {
       const { store, config } = this;

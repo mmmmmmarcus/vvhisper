@@ -65,7 +65,7 @@ project with Seed streaming (both modes) and the Ark preset
 The old proxy counters cannot measure or limit direct usage. Any enrolled
 signed client can request a lease. Speech keys can use the project's enabled
 speech resources. Grant a dedicated IAM identity only CreateAPIKey, ListAPIKeys,
-DeleteAPIKey for speech and GetApiKey for Ark in that project. Add encrypted
+DeleteAPIKey and UsageMonitoring for speech and GetApiKey for Ark in that project. Add encrypted
 Worker secrets `VOLC_ACCESS_KEY_ID` and `VOLC_SECRET_ACCESS_KEY`. Set
 `VOLC_DIRECT_PROJECT` to the project name on the Worker. Keep these bindings
 during deploys. Never put values into source or logs.
@@ -76,6 +76,19 @@ chooses its own time window. Older local-time slots are accepted and empty
 requests keep the 15-minute response ceiling. Previously issued per-device
 speech keys drain on their recorded expiry. The standalone Node proxy cannot
 serve new clients.
+
+### Speech spending cap
+
+The owner's budget is 60 CNY a month (2026-12-29). The provider offers no cap for
+a formal speech instance, so the minutely cron reads its `UsageMonitoring` hours
+for the project. At `SPEECH_HOURS_PER_DAY` (2) or `SPEECH_HOURS_PER_MONTH` (50),
+in Beijing time, the Worker answers lease requests with 429 and deletes every
+pool key at the provider. Issuance resumes at the next day or month. At 1 CNY an
+hour this leaves about 10 CNY for reporting lag. Free hours count too. If usage
+cannot be read for six hours, issuance also stops. Both variables are required.
+The IAM identity needs `speech_saas_prod:UsageMonitoring`. The cap does not cover
+Ark, which relies on its own free-quota pause or model limit. Read the current
+totals with `npx wrangler tail`.
 
 ### Rotation and operations
 

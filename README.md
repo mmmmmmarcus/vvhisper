@@ -42,7 +42,7 @@ In **Typing Settings**, you can adjust how Pinyin candidates are ranked.
   stay on this device. Use **Clear Learned Words** to reset them.
 - **Fuzzy Pinyin** is off by default. Turn it on to match similar sounds such as
   `z/zh`, `n/l` and `in/ing`.
-- **Sentence Prediction** is on by default on iPhone and iPad. It uses the
+- **Sentence Prediction** is on by default. It uses the
   on-device Wanxiang language model to rank whole phrases. Turn it off for
   word-by-word ranking.
 
@@ -84,9 +84,16 @@ build lets you try offline typing without setting up a voice service.
 | [iOS and iPadOS](ios/README.md) | Apple silicon Mac, Xcode 27+, XcodeGen, Python 3.9+ and Apple signing for the app and keyboard extension | `./ios/build.sh` |
 | [Android](android/README.md) | JDK 17 or 21, Android SDK 35 and Python 3.9+ | `(cd android && ./gradlew :app:assembleDebug)` |
 
-The first iOS build downloads the 384 MB Wanxiang model and packages it in
-the keyboard extension. Turning off Sentence Prediction does not reduce the
+The first build downloads the 384 MB Wanxiang model and packages it with
+the keyboard. Turning off Sentence Prediction does not reduce the
 download size.
+
+### Voice in your own build
+
+This repository contains no provider keys. A build from source has offline typing
+only. The author's voice service rejects it: on iOS the service accepts only
+TestFlight and App Store copies signed by the author, and on Android each device
+needs a one-time code from the author. For voice, use your own Seed and Ark accounts.
 
 For distribution, follow the [voice service setup guide](server/README.md)
 and export `VV_SERVICE_URL` as the HTTPS origin before building. Both platforms require
@@ -99,7 +106,7 @@ without a service URL can use keys from an imported profile.
 ## What happened to the Mac app?
 
 Development and releases of vvhisper for macOS have ended. The [Mac source](macos/)
-remains available for reference. The older Mac downloads do not include the mobile keyboard.
+remains available for reference. The Mac downloads have been removed.
 
 Siri Remote and Soundcore Work support continues in [VibeBridge](https://github.com/mmmmmmarcus/VibeBridge),
 a separate Mac utility that lets other apps use those devices as microphones.

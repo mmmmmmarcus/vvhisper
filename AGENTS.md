@@ -8,7 +8,11 @@ The entire macos/ tree is a frozen archive. Do not modify, build, install, updat
 or release it during mobile work. Hardware bridging continues in the separate
 VibeBridge repository. The earlier Mac development, installation, release and
 cross-platform instructions below are historical. Preserve the existing installed
-development copy, system microphone selection, user data and release feeds.
+development copy, system microphone selection and user data.
+
+The Mac app is discontinued (owner, 2026-12-29). All Mac GitHub Releases, including
+the Sparkle feed, were deleted; do not recreate them. Never bundle provider keys in a public package.
+This supersedes the bundled-credentials section below.
 
 ---
 
