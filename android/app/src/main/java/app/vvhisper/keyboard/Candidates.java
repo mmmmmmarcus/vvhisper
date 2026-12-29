@@ -19,6 +19,7 @@ final class Candidates {
             RimeEngine engine = new RimeEngine();
             engine.open(context);
             rime = engine;
+            engine.setPersonalized(personalized); // The field may have changed while loading.
         } catch (Exception | LinkageError error) {
             throw new IOException("Pinyin engine unavailable", error);
         }
@@ -120,9 +121,9 @@ final class Candidates {
         for (int i = 0; i < a.length(); i++) if (a.charAt(i) != b.charAt(i)) differences++;
         return differences == 1;
     }
-    List<String> lookup(String spelling) {
+    List<String> lookup(String spelling, java.util.function.Supplier<String> before) {
         RimeEngine engine = rime;
-        return engine == null ? Collections.singletonList(spelling) : engine.lookup(spelling);
+        return engine == null ? Collections.singletonList(spelling) : engine.lookup(spelling, before);
     }
     String preedit(String fallback) {
         RimeEngine engine = rime;
@@ -133,6 +134,13 @@ final class Candidates {
         return engine == null ? new RimeEngine.Selection(word, "", "") : engine.choose(spelling, word);
     }
     List<String> morePinyin() { return rime == null ? List.of() : rime.more(); }
+    private volatile boolean personalized = true;
+    /** False in fields that ask keyboards not to learn, such as private browsing. */
+    void setPersonalized(boolean allowed) {
+        personalized = allowed;
+        RimeEngine engine = rime;
+        if (engine != null) engine.setPersonalized(allowed);
+    }
     void resetPinyin() { if (rime != null) rime.reset(); }
 
     List<String> completions(String prefix) {

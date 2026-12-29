@@ -2,6 +2,7 @@
 #include <rime_api.h>
 #include <string>
 #include <vector>
+#include "gram_asset.h"
 // Java serializes every JNI call on the RimeEngine class monitor.
 static RimeApi* api = nullptr;
 static std::string shared_path, user_path;
@@ -99,6 +100,18 @@ Java_app_vvhisper_keyboard_RimeEngine_select(JNIEnv* env, jclass, jlong handle, 
 extern "C" JNIEXPORT void JNICALL
 Java_app_vvhisper_keyboard_RimeEngine_destroy(JNIEnv*, jclass, jlong handle) {
   if(api && handle) api->destroy_session(static_cast<RimeSessionId>(handle));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_vvhisper_keyboard_RimeEngine_attachGrammar(JNIEnv*, jclass, jint fd, jlong offset, jlong length) {
+  return attach_grammar(fd, offset, static_cast<size_t>(length));
+}
+
+// An unhandled Return clears Rime's commit history, which the grammar reads as
+// preceding text. Only valid without a composition; nothing is committed.
+extern "C" JNIEXPORT void JNICALL
+Java_app_vvhisper_keyboard_RimeEngine_forget(JNIEnv*, jclass, jlong handle) {
+  if(api && handle) api->process_key(static_cast<RimeSessionId>(handle),0xff0d,0);
 }
 
 extern "C" JNIEXPORT void JNICALL

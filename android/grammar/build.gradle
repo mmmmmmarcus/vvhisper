@@ -1,0 +1,8 @@
+// Install-time asset pack for Google Play: keeps the 384 MB model out of the base module.
+plugins { id 'com.android.asset-pack' }
+assetPack {
+    packName = 'grammar'
+    dynamicDelivery { deliveryType = 'install-time' }
+}
+// app's prepareRimeAssets links the model into src/main/assets, which Git ignores.
+tasks.configureEach { dependsOn ':app:prepareRimeAssets' }

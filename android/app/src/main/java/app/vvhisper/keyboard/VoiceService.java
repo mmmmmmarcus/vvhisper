@@ -40,7 +40,9 @@ final class VoiceService {
         Request.Builder request = new Request.Builder().url(origin + path)
                 .post(RequestBody.create(body.toString(), MediaType.get("application/json")));
         try (Response reply = transport.newCall(request.build()).execute()) {
-            if (reply.code() != 200 || reply.body() == null) throw new IOException("Voice authorization unavailable");
+            if (path.endsWith("/renew")) DiagnosticLog.record(DiagnosticLog.Event.renewal, null, null, reply.code());
+            if (path.endsWith("/enroll")) DiagnosticLog.record(DiagnosticLog.Event.enrollment, null, null, reply.code());
+            if (reply.code() != 200 || reply.body() == null) throw new DictationFailure.Refused(reply.code());
             return new JSONObject(reply.peekBody(16384).string());
         }
     }
@@ -66,6 +68,18 @@ final class VoiceService {
             store().deleteEntry(alias);
             throw failure;
         }
+    }
+    private static long lastRejection = Long.MIN_VALUE / 2;
+    /** The server may forget a session before it expires. Renew once, not on every refusal:
+     *  a wrong device clock is refused too, and renewals are rate limited. */
+    private static synchronized boolean forget(String rejected) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!rejected.equals(token)) return token != null; // Another request already renewed it.
+        if (now - lastRejection < 600_000) return false;
+        lastRejection = now;
+        token = null; expiresAt = 0;
+        sessions.edit().remove(alias).remove(alias + ".expiry").apply();
+        return true;
     }
     private static synchronized String grant(KeyStore keys, PrivateKey key) throws Exception {
         if (token == null) {
@@ -99,15 +113,25 @@ final class VoiceService {
     // Application interceptors run on OkHttp's dispatch threads, including WebSocket handshakes.
     static final OkHttpClient client = transport.newBuilder().addInterceptor(chain -> {
         Request request = chain.request();
-        String authorization;
+        String authorization, session;
+        KeyStore keys; PrivateKey key;
         try {
             String path = request.url().encodedPath();
             if (!enabled || !request.url().toString().equals(origin + path)) throw new IOException();
-            KeyStore keys = store();
-            PrivateKey key = (PrivateKey) keys.getKey(alias, null);
-            if (key == null) throw new IOException();
-            authorization = sign(request, grant(keys, key), key);
+            keys = store();
+            key = (PrivateKey) keys.getKey(alias, null);
+            if (key == null) throw new DictationFailure.Refused(401);
+            session = grant(keys, key);
+            authorization = sign(request, session, key);
+        } catch (IOException error) { throw error; // Keep offline, refused and timed out apart.
         } catch (Exception error) { throw new IOException("Voice authorization unavailable"); }
+        if (chain.call().isCanceled()) throw new IOException("Cancelled");
+        Response reply = chain.proceed(request.newBuilder().header("Authorization","Bearer " + authorization).build());
+        if (reply.code() != 401 || !forget(session)) return reply;
+        reply.close();
+        try { authorization = sign(request, grant(keys, key), key); }
+        catch (IOException error) { throw error; }
+        catch (Exception error) { throw new IOException("Voice authorization unavailable"); }
         if (chain.call().isCanceled()) throw new IOException("Cancelled");
         return chain.proceed(request.newBuilder().header("Authorization","Bearer " + authorization).build());
     }).build();

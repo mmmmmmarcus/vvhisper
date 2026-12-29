@@ -28,6 +28,32 @@ a service URL keep their local configuration.
 
 vvhisper is a native Android input method and companion settings app for Android 10 and later. Enable it in **vvhisper → Enable vvhisper**, select it with **Choose keyboard**, then open **Try keyboard** or a text field in another app. Dictation runs in the active keyboard and keeps the current editor on screen. If microphone permission is missing, tap the keyboard’s **Settings** action to grant it, then retry. Typing works offline.
 
+### Dictation modes, recovery and diagnostics — 2026-12-28
+
+**Voice Input → Dictation Mode** replaces the polishing switch. The old Off setting
+becomes Balanced.
+
+| Mode | Recognition | Polishing |
+| --- | --- | --- |
+| Fastest | Live session only | Off |
+| Balanced | Live session plus the parallel accurate session | Off |
+| Slower, polished | Same as Balanced | Seed 2.0 Mini, including dictionary corrections |
+
+A hold's audio stays in memory until it ends. If the live session drops while you
+are speaking, the keyboard reopens it once and replays the hold. If both sessions
+fail, or both return nothing although speech was heard, the whole hold is sent once
+more after release. Rejected access and exhausted quota are never retried. A hold
+ends normally shortly before the two-minute limit.
+
+With **Learn My Words** on, choosing the same two Chinese words in a row twice makes
+the keyboard suggest the second one. Space still types a space. Pairs stay in
+no-backup storage, and **Clear Learned Words** erases them too. Neither pairs nor
+Pinyin words are learned in fields that set `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+
+**Diagnostics** records fixed event names, timing, error classes and HTTP statuses
+after you tap Start Recording. It never contains audio, typed text, transcripts or
+credentials. Export it as Markdown, JSON or plain text.
+
 ### Dictation targets and expanded Delete — 2026-12-02
 
 During dictation all key legends fade and the keys respond to voice level.
@@ -106,9 +132,18 @@ adb shell am instrument -w app.vvhisper.keyboard.test/androidx.test.runner.Andro
 
 The keyboard test injects taps into the actual IME and checks the text in the companion app. The Seed transport test uses synthetic PCM and scripted WebSocket replies to check live text, refinement and cancellation. Live recognition accuracy, autofill-provider integration and physical haptic feel require separate device checks.
 
+### Google Play bundle — 2026-12-29
+
+`VV_SERVICE_URL=https://… ./release-bundle.sh` builds the signed AAB. It targets API 36.
+The grammar model ships as the install-time asset pack `grammar`, so it does not count
+toward the base module; APK builds carry it inside the APK instead. The upload key is
+`~/Library/Application Support/vvhisper-release/android-upload.p12`, with its password
+in the login Keychain item `vvhisper-android-upload`. Neither belongs in Git. Raise
+`versionCode` for every upload.
+
 ### Dictionary
 
-Chinese candidates come from librime with the same compiled Rime Ice tables, glossaries and schemas as iOS (see the Rime section below). The Gradle build also generates a read-only SQLite asset from those dictionaries in [the iOS resource directory](../ios/Typing/Resources/Rime/); it serves only English/Pinyin disambiguation and emoji keyword lookup. Android omits the iOS grammar model, so sentence ranking can differ from iOS.
+Chinese candidates come from librime with the same compiled Rime Ice tables, glossaries and schemas as iOS (see the Rime section below). The Gradle build also generates a read-only SQLite asset from those dictionaries in [the iOS resource directory](../ios/Typing/Resources/Rime/); it serves only English/Pinyin disambiguation and emoji keyword lookup. Sentence ranking uses the same grammar model as iOS.
 
 The APK includes the dictionary provenance and full Rime Ice GPL-3.0 and vvhisper lexicon MIT license texts. Regenerate the database with [the dictionary compiler](scripts/dictionary.py). See the [shared dictionary attribution](../ios/THIRD_PARTY_NOTICES.md).
 
@@ -124,7 +159,7 @@ Typing or deleting during polishing cancels the pending request and preserves
 the visible transcript plus your edits. Late responses cannot replace the edited
 text. This applies to touch keys, direct editing actions and hardware key input.
 
-Import the Ark credential through your JSON profile. Polishing uses Seed 2.0 Mini with thinking disabled. Its key is stored separately from the Seed speech-recognition credential. Polish dictation defaults on. After release, a live final may start editing while refinement finishes; only an exact matching selected transcript can reuse that result. Polishing has a 3-second budget, and short ordinary replies skip it. Missing credentials, a failed request, or the budget expiry leave the recognition result in place. The keyboard keeps the draft in Android’s native composing range while polishing. Each host editor controls its underline appearance. Editors that cannot confirm the draft range keep the recognition result locally.
+Import the Ark credential through your JSON profile. Polishing uses Seed 2.0 Mini with thinking disabled. Its key is stored separately from the Seed speech-recognition credential. The default mode is Slower, polished. After release, a live final may start editing while refinement finishes; only an exact matching selected transcript can reuse that result. Polishing has a 3-second budget, and short ordinary replies skip it. Missing credentials, a failed request, or the budget expiry leave the recognition result in place. The keyboard keeps the draft in Android’s native composing range while polishing. Each host editor controls its underline appearance. Editors that cannot confirm the draft range keep the recognition result locally.
 
 **Sentence Punctuation** defaults on. For a short, single-sentence dictation, it preserves the spoken ending or adds a period (。 for text containing Han characters). Turning it off removes terminal sentence punctuation. The setting applies after optional polishing. Longer passages, multiple sentences and ambiguous dotted text keep their recognized or polished endings.
 
@@ -279,9 +314,12 @@ no-backup files directory and survive app updates. Repair probes use the static
 schema and never learn. **Fuzzy Pinyin** selects the fuzzy schema. **Clear
 Learned Words** erases the user dictionary before the next word. Its counter is
 device-local and is not part of profile export. The Rime Ice mixed-word table is
-copied into the user directory. The 384 MB grammar model used on iOS is not
-packaged: this librime build has no octagram plugin, so Android ranks sentences
-by word frequency only.
+copied into the user directory. **Sentence Prediction**
+(on by default, 2026-12-28) uses the same 384 MB grammar model and octagram plugin
+as iOS. The model is stored uncompressed in the APK and mapped in place by
+`gram_asset.cc`, so it is not copied to app storage. Turning the switch off selects
+the `_plain` schemas. The previous commit is context only while it is still directly
+before the caret. The APK is about 466 MB.
 
 Building requires the existing macOS/iOS Rime compiler dependency, Android NDK
 27.0.12077973 and CMake 3.22.1. This personal build targets arm64-v8a (phone 0072).
@@ -298,6 +336,6 @@ adb -s 23112154B000072 shell am instrument -w \
   app.vvhisper.keyboard.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The fixtures compare the first eight native candidates for 24 spellings against
+The fixtures compare the first eight native candidates for 32 spellings against
 the actual iOS XCFramework. Device tests also cover corrections, selection beyond
 the first page, partial phrase selection and reset.

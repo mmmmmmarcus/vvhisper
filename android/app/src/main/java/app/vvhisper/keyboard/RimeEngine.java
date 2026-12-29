@@ -17,13 +17,19 @@ final class RimeEngine {
     private PinyinRepair repair;
     private Context app;
     private File root, user;
-    private String schema = STATIC;
+    private String schema = STATIC, correctionSchema = STATIC;
+    private boolean grammarAvailable;
+    /** Rime's latest commit, which the grammar reads as preceding text. Empty when history is clear. */
+    private String contextTail = "";
     private static final String STATIC = "vvhisper_pinyin";
     private static synchronized native long create(String shared, String user, String schema);
     private static synchronized native byte[][] query(long session, String input, int limit);
     private static synchronized native byte[][] select(long session, String input, int index);
     private static synchronized native void clear(long session);
     private static synchronized native void destroy(long session);
+    private static synchronized native boolean attachGrammar(int fd, long offset, long length);
+    /** Drops the previous commit the grammar would use as context. Only without a composition. */
+    private static synchronized native void forget(long session);
     private static String text(byte[] bytes) { return new String(bytes, StandardCharsets.UTF_8); }
 
     synchronized void open(Context context) throws Exception {
@@ -52,19 +58,33 @@ final class RimeEngine {
         }
         repair=new PinyinRepair(new File(root,"PinyinSyllables.txt"),new File(root,"PinyinTypo.bin"));
         applyResetRequest();
-        schema=preferredSchema();
+        grammarAvailable=attachModel(context);
+        schema=preferredSchema(); correctionSchema=staticSchema();
         session=create(root.getPath(),user.getPath(),schema);
-        correction=create(root.getPath(),user.getPath(),STATIC);
+        correction=create(root.getPath(),user.getPath(),correctionSchema);
         if(session==0 || correction==0) { close(); throw new IOException("Rime unavailable"); }
+    }
+    /** The model is stored uncompressed and mapped inside the APK, never copied to app storage. */
+    private static boolean attachModel(Context context) {
+        try(var model=context.getAssets().openFd("grammar/wanxiang-lts-zh-hans.gram")) {
+            return attachGrammar(model.getParcelFileDescriptor().getFd(),model.getStartOffset(),model.getLength());
+        } catch(IOException error) { return false; } // Typing continues with word-frequency ranking.
     }
     private static void delete(File file) {
         File[] children=file.listFiles();
         if(children!=null) for(File child:children) delete(child);
         file.delete();
     }
+    private volatile boolean personalized = true;
+    void setPersonalized(boolean allowed) { personalized = allowed; }
+    private String grammarSuffix() {
+        return grammarAvailable && app.getSharedPreferences("keyboard",0).getBoolean("sentencePrediction",true)?"":"_plain";
+    }
+    /** Repair probes never learn; they follow only the Sentence Prediction choice. */
+    private String staticSchema() { return STATIC+grammarSuffix(); }
     private String preferredSchema() {
         var prefs=app.getSharedPreferences("keyboard",0);
-        return STATIC+(prefs.getBoolean("fuzzyPinyin",false)?"_fuzzy":"")+(prefs.getBoolean("pinyinLearning",true)?"_learn":"");
+        return STATIC+(prefs.getBoolean("fuzzyPinyin",false)?"_fuzzy":"")+(personalized && prefs.getBoolean("pinyinLearning",true)?"_learn":"")+grammarSuffix();
     }
     /** Settings raises the request counter; the database is erased while no session holds it.
      *  Device-local preferences: a profile import must never clear another device. */
@@ -81,12 +101,20 @@ final class RimeEngine {
     private void refreshConfiguration() {
         if(app==null || !input.isEmpty()) return;
         boolean erased=applyResetRequest();
-        String wanted=preferredSchema();
-        if(!erased && wanted.equals(schema)) return;
+        String wanted=preferredSchema(), probes=staticSchema();
+        if(!probes.equals(correctionSchema)) {
+            if(correction!=0) destroy(correction);
+            correction=0; correctionSchema=probes;
+        }
+        if(!erased && wanted.equals(schema)) {
+            if(correction==0) correction=create(root.getPath(),user.getPath(),correctionSchema);
+            return;
+        }
         if(session!=0) destroy(session);
         schema=wanted;
         session=create(root.getPath(),user.getPath(),schema);
-        if(correction==0) correction=create(root.getPath(),user.getPath(),STATIC);
+        contextTail="";
+        if(correction==0) correction=create(root.getPath(),user.getPath(),correctionSchema);
     }
     private static void copyStream(InputStream in, OutputStream out) throws IOException {
         byte[] buffer=new byte[65536]; for(int n;(n=in.read(buffer))!=-1;) out.write(buffer,0,n);
@@ -110,9 +138,15 @@ final class RimeEngine {
             try(InputStream in=context.getAssets().open(path); OutputStream out=new FileOutputStream(output)) { copyStream(in,out); }
         }
     }
-    synchronized List<String> lookup(String spelling) {
+    synchronized List<String> lookup(String spelling) { return lookup(spelling,()->""); }
+    /** `before` reads the document text before the caret. It is called only when a word
+     *  starts, to prove that the previous commit is still there to serve as context. */
+    synchronized List<String> lookup(String spelling, java.util.function.Supplier<String> before) {
         refreshConfiguration();
         if(session==0) return List.of(spelling);
+        if(input.isEmpty() && !contextTail.isEmpty() && !spelling.isEmpty() && !before.get().endsWith(contextTail)) {
+            clear(session); forget(session); contextTail="";
+        }
         input=spelling;
         byte[][] data=query(session,spelling,8);
         preedit=text(data[0]);
@@ -145,7 +179,7 @@ final class RimeEngine {
         ArrayList<String> result=new ArrayList<>();
         for(String spelling:spellings) for(int i=0;i<(two?2:1);i++) {
             if(System.nanoTime()>=deadline) { clear(correction); return List.of(); }
-            clear(correction);
+            clear(correction); forget(correction);
             byte[][] value=select(correction,spelling,i);
             String word=text(value[0]);
             if(text(value[1]).isEmpty() && word.codePointCount(0,word.length())>=2
@@ -161,6 +195,7 @@ final class RimeEngine {
         if(session!=0 && input.equals(spelling) && !correctionWords.contains(word) && nativeWords.contains(word)) {
             byte[][] result=select(session,spelling,nativeWords.indexOf(word));
             input=text(result[1]); preedit=text(result[2]);
+            if(result[0].length>0) contextTail=text(result[0]);
             return new Selection(text(result[0]),input,preedit);
         }
         reset(); return new Selection(word,"","");

@@ -88,7 +88,7 @@ public final class KeyboardService extends InputMethodService {
 
     private void paintVoiceZones() {
         if (!voiceZonesVisible) return;
-        for (int i=0; i<3; i++) {
+        for (int i=0; i<strip.getChildCount(); i++) {
             View icon = ((FrameLayout) strip.getChildAt(i)).getChildAt(0);
             float scale = i == activeZone ? 1.29f : 1f;
             icon.animate().cancel();
@@ -159,10 +159,13 @@ public final class KeyboardService extends InputMethodService {
     private final Runnable timeout =
             () -> {
                 if (voice != null) {
+                    DiagnosticLog.record(DiagnosticLog.Event.commitTimeout);
                     cancelVoice(true);
                     message("Dictation timed out");
                 }
             };
+    /** Two minutes is the service's limit. Finish normally instead of losing the hold. */
+    private final Runnable holdLimit = () -> stopVoice(false);
     private final Runnable clearNotice =
             () -> {
                 notice = "";
@@ -189,7 +192,9 @@ public final class KeyboardService extends InputMethodService {
     @Override
     public void onCreate() {
         super.onCreate();
+        DiagnosticLog.initialize(this);
         if (VoiceService.enabled) VoiceService.initialize(this);
+        wordPairs = new PersonalBigram.Store(this);
         clipboardHistory = new ClipboardHistory(this);
         snippets = new Snippets(this);
         clipListener = () -> {
@@ -289,6 +294,8 @@ public final class KeyboardService extends InputMethodService {
         shortcutsRevealed = false; snippetsOpen = false; clearRaw(); snippetList = Collections.emptyList();
         closeVoice();
         clearAutofill();
+        clearPairs();
+        dictionary.setPersonalized((info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0);
         dictionary.resetPinyin();
         spelling = "";
         choices = Collections.emptyList();
@@ -329,6 +336,8 @@ public final class KeyboardService extends InputMethodService {
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         DirectVoice.warmUp();
+        DiagnosticLog.record(DiagnosticLog.Event.keyboardOpened);
+        wordPairs.update(pairToken(), null, null, null); // Applies Clear Learned Words.
         if (!secure) loadSnippets();
         if (!secure && isSelectedKeyboard()) clipboardHistory.record(ClipboardHistory.textFrom(getSystemService(ClipboardManager.class).getPrimaryClip()));
         render();
@@ -336,6 +345,8 @@ public final class KeyboardService extends InputMethodService {
 
     @Override
     public void onFinishInputView(boolean finishing) {
+        DiagnosticLog.record(DiagnosticLog.Event.keyboardClosed);
+        clearPairs();
         typedEnglish=correctionResult="";typedDestination=correctionDestination=null;
         activeZone = -1;
         if (board != null) { board.clearPreview(); board.cancelModeGesture(); }
@@ -383,6 +394,7 @@ public final class KeyboardService extends InputMethodService {
             if (cs < 0 || ns != ne || ne != ce || !pending.owns(editor())) cancelVoice(true);
             return;
         }
+        if (pairAnchor != null && !pairAnchor.equals(observed)) { boolean shown = !nextWords.isEmpty(); clearPairs(); if (shown) refreshStrip(); }
         if (rawDestination != null && !rawDestination.equals(destination())) { clearRaw(); refreshStrip(); }
         else if (snippetsOpen || symbols) refreshStrip();
         if (os == ns && oe == ne) return;
@@ -441,6 +453,11 @@ public final class KeyboardService extends InputMethodService {
                 Build.VERSION.SDK_INT >= 30
                         ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom
                         : insets.getStableInsetBottom();
+        // A new keyboard window reports no insets on its first pass. Ask the display, so
+        // the keyboard does not open short and then jump up by the navigation bar.
+        if (bottom == 0 && Build.VERSION.SDK_INT >= 35)
+            bottom = getSystemService(android.view.WindowManager.class).getCurrentWindowMetrics()
+                    .getWindowInsets().getInsets(WindowInsets.Type.navigationBars()).bottom;
         board.setPadding(
                 dp(mini ? 8 : floating() ? 6 : 2),
                 dp(mini ? 8 : 0),
@@ -1040,6 +1057,7 @@ public final class KeyboardService extends InputMethodService {
         }
         if (letter && zh() && !shifted && !caps) {
             if (spelling.length() >= 256) finishSpelling(true);
+            if (spelling.isEmpty()) beginPairWord();
             spelling += label;
             compose();
         } else {
@@ -1064,10 +1082,65 @@ public final class KeyboardService extends InputMethodService {
         }
     }
 
+    private PersonalBigram.Store wordPairs;
+    private int pairRevision;
+    private Destination pairStart, pairAnchor;
+    private String previousWord;
+    private List<String> nextWords = Collections.emptyList();
+
+    private int pairToken() { return getSharedPreferences("typing-learning", 0).getInt("pinyinLearningReset", 0); }
+    private boolean canLearnPair() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        return zh() && !symbols && proseCorrectionAllowed() && prefs().getBoolean("pinyinLearning", true)
+                && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
+    }
+    private void clearPairs() {
+        ++pairRevision;
+        pairStart = pairAnchor = null; previousWord = null; nextWords = Collections.emptyList();
+    }
+    /** Only two consecutive keyboard commits with nothing changed between them form a pair. */
+    private void beginPairWord() {
+        Destination now = destination();
+        String prior = pairAnchor != null && pairAnchor.equals(now) ? previousWord : null;
+        clearPairs();
+        if (now == null || now.start != now.end || now.start > now.text.length() || !canLearnPair()) return;
+        pairStart = now; previousWord = prior;
+    }
+    private void finishPairWord(String word) {
+        Destination start = pairStart;
+        String prior = previousWord;
+        clearPairs();
+        if (start == null || !PersonalBigram.accepts(word) || !canLearnPair()) return;
+        int caret = start.start + word.length();
+        Destination anchor = new Destination(start.owner,
+                start.text.substring(0, start.start) + word + start.text.substring(start.end), caret, caret, start.offset);
+        // An editor that rewrote or refused the text did not take this word.
+        if (!anchor.equals(destination())) return;
+        pairAnchor = anchor; previousWord = word;
+        int revision = pairRevision;
+        wordPairs.update(pairToken(), prior, word, suggestions -> {
+            if (revision != pairRevision || suggestions.isEmpty() || !anchor.equals(destination())) return;
+            nextWords = suggestions; refreshStrip();
+        });
+    }
+    private void acceptNextWord(String word) {
+        if (pairAnchor == null || !pairAnchor.equals(destination())) { clearPairs(); refreshStrip(); return; }
+        beginPairWord();
+        if (editor() == null || !editor().commitText(word, 1)) { clearPairs(); refreshStrip(); return; }
+        finishPairWord(word);
+        refreshStrip();
+    }
+
+    private String textBeforeComposition() {
+        InputConnection owner = editor();
+        CharSequence before = owner == null ? null : owner.getTextBeforeCursor(64, 0);
+        return before == null ? "" : before.toString();
+    }
+
     private void compose() {
         ++pinyinRevision;
         if (editor() == null) return;
-        choices = spelling.isEmpty() ? Collections.emptyList() : dictionary.lookup(spelling);
+        choices = spelling.isEmpty() ? Collections.emptyList() : dictionary.lookup(spelling, this::textBeforeComposition);
         editor().setComposingText(dictionary.preedit(spelling), 1);
         if (!spelling.isEmpty() && prefs().getBoolean("mixedTyping", false) && !choices.contains(spelling)) {
             choices = new ArrayList<>(choices); choices.add(spelling);
@@ -1104,6 +1177,7 @@ public final class KeyboardService extends InputMethodService {
         String literal = spelling;
         dictionary.resetPinyin();
         spelling = ""; choices = Collections.emptyList();
+        clearPairs();
         if (editor() != null) editor().commitText(literal, 1);
         if (expanded) { expanded = false; render(); } else refreshStrip();
     }
@@ -1119,7 +1193,7 @@ public final class KeyboardService extends InputMethodService {
             if (!result.committed().isEmpty() || spelling.isEmpty()) editor().commitText(result.committed(), 1);
             if (!spelling.isEmpty()) compose();
         }
-        if (spelling.isEmpty()) dictionary.resetPinyin();
+        if (spelling.isEmpty()) { dictionary.resetPinyin(); finishPairWord(result.committed()); }
         if (redraw) render(); else refreshStrip();
     }
 
@@ -1341,6 +1415,21 @@ public final class KeyboardService extends InputMethodService {
         if (!secure && snippetsOpen) { showSnippets(snippetList, false); return; }
         if (!secure && rawToken.equals("@") && rawDestination != null && !contextEndsWith("@@")) {
             showSnippets(snippetList, true); return;
+        }
+        if (!nextWords.isEmpty() && zh() && !symbols && !emoji && !mini && !numericPage) {
+            shortcutsRevealed = false;
+            HorizontalScrollView scroller = new HorizontalScrollView(this);
+            scroller.setHorizontalScrollBarEnabled(false);
+            LinearLayout items = new LinearLayout(this);
+            // Nothing is highlighted: Space still types a space.
+            for (String word : nextWords) {
+                TextView candidate = candidateLabel(word, false);
+                candidate.setOnClickListener(v -> acceptNextWord(word));
+                items.addView(candidate, -2, dp(44));
+            }
+            scroller.addView(items, new FrameLayout.LayoutParams(-2, dp(44), Gravity.CENTER_VERTICAL));
+            strip.addView(scroller, new LinearLayout.LayoutParams(0, -1, 1));
+            return;
         }
         if (rawToken.isEmpty() && !englishWord.isEmpty()
                 && !zh()
@@ -1728,12 +1817,15 @@ public final class KeyboardService extends InputMethodService {
     private void beginVoice() {
         activeZone = -1;
         if (secure || editor() == null || voice != null) return;
+        DiagnosticLog.record(DiagnosticLog.Event.hold);
         if (VoiceService.enabled && !VoiceService.enrolled()) {
+            DiagnosticLog.record(DiagnosticLog.Event.activationRequired);
             message("Open vvhisper → Voice Access to pair this device.");
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
+            DiagnosticLog.record(DiagnosticLog.Event.microphoneDenied);
             message(MICROPHONE_PERMISSION_NOTICE);
             return;
         }
@@ -1764,7 +1856,14 @@ public final class KeyboardService extends InputMethodService {
         var dictionary = voiceDictionary;
         polishPipeline.cancel();
         polishPipeline = new DictationPolishPipeline((source, key, completion) -> DictationPolisher.start(source, key, dictionary, translateAfter, completion));
-        polishEnabled = prefs().getBoolean("polish", true);
+        DictationMode mode = DictationMode.load(prefs());
+        polishEnabled = mode == DictationMode.POLISHED;
+        DiagnosticLog.record(switch (mode) {
+            case FASTEST -> DiagnosticLog.Event.modeFastest;
+            case BALANCED -> DiagnosticLog.Event.modeBalanced;
+            case POLISHED -> DiagnosticLog.Event.modePolished;
+        });
+        clearPairs();
         try {
             voice =
                     Dictation.start(
@@ -1816,7 +1915,7 @@ public final class KeyboardService extends InputMethodService {
                                 }
                             });
             updateVoiceLevel(0); refreshStrip();
-            main.postDelayed(timeout, 90000);
+            main.postDelayed(holdLimit, 118000);
         } catch (Exception e) {
             closeVoice();
             message("Check the speech service and microphone in Settings");
@@ -1842,6 +1941,7 @@ public final class KeyboardService extends InputMethodService {
         if (!translateAfter && (!polishEnabled || (voiceDictionary.isEmpty() && DictationShortText.skipsPolishing(preview)))) {
             if (dictationTiming != null) { dictationTiming.put("polish", polishEnabled ? "skippedShort" : "disabled"); dictationTiming.mark("textReady"); }
             boolean committed = owner.commitText(SentencePunctuation.apply(preview, sentencePunctuation), 1);
+            if (committed) DiagnosticLog.record(DiagnosticLog.Event.commitAcknowledged);
             if (committed && dictationTiming != null) dictationTiming.mark("committed");
             boolean send = committed && sendAfter;
             closeVoice(); if (send) submitDictation(); return;
@@ -1883,6 +1983,7 @@ public final class KeyboardService extends InputMethodService {
         pending = draft;
         notice = translateAfter ? "Translating…" : "Polishing…";
         refreshStrip();
+        DiagnosticLog.record(DiagnosticLog.Event.polishStarted);
         boolean reused = polishPipeline.matches(preview);
         if (dictationTiming != null && speculativeAttempted) dictationTiming.put("speculation", reused ? "reused" : "discarded");
         polishPipeline.select(preview, key,
@@ -1893,6 +1994,8 @@ public final class KeyboardService extends InputMethodService {
         if (pending != draft) return;
         if (dictationTiming != null) { dictationTiming.put("polishDuration", polishPipeline.duration()); dictationTiming.mark("textReady"); }
         boolean committed = draft.complete(editor(), translateAfter && error == null && text != null ? text : SentencePunctuation.apply(text == null ? preview : text, sentencePunctuation));
+        DiagnosticLog.record(DiagnosticLog.Event.polishFinished, error == null ? null : DictationFailure.OTHER, null, 0);
+        if (committed) DiagnosticLog.record(DiagnosticLog.Event.commitAcknowledged);
         if (committed && dictationTiming != null) dictationTiming.mark("committed");
         boolean send = committed && sendAfter;
         closeVoice();
@@ -1931,13 +2034,17 @@ public final class KeyboardService extends InputMethodService {
         sendAfter = send;
         translateAfter = translate;
         voiceReleased = true;
+        DiagnosticLog.record(DiagnosticLog.Event.released);
+        if (translate) DiagnosticLog.record(DiagnosticLog.Event.translate);
         if (dictationTiming != null) { dictationTiming.released = SystemClock.elapsedRealtime(); dictationTiming.duration("hold", dictationTiming.started); }
         voice.stop();
         speculatePolish();
         notice = "Finishing…"; updateVoiceLevel(0);
         refreshStrip();
+        main.removeCallbacks(holdLimit);
         main.removeCallbacks(timeout);
-        main.postDelayed(timeout, 12000);
+        // SeedStreams owns the real budgets: up to 12 s while connecting, then a 6 s resend.
+        main.postDelayed(timeout, 20000);
     }
 
     private void closeVoice() {
@@ -1945,6 +2052,7 @@ public final class KeyboardService extends InputMethodService {
         polishPipeline.cancel();
         if (dictationTiming != null) { dictationTiming.save(this); dictationTiming = null; }
         pending = null;
+        main.removeCallbacks(holdLimit);
         main.removeCallbacks(timeout);
         if (voice != null) voice.cancel();
         voice = null;
@@ -1958,6 +2066,7 @@ public final class KeyboardService extends InputMethodService {
 
     private void cancelVoice(boolean keep) {
         if (voice == null && pending == null) return;
+        DiagnosticLog.record(DiagnosticLog.Event.cancelled);
         if (pending != null) pending.cancel(editor());
         else if (!preview.isEmpty() && editor() != null) {
             if (keep) editor().finishComposingText();

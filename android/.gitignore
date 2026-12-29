@@ -4,3 +4,6 @@ local.properties
 
 # Native intermediates are regenerated from pinned sources
 .cxx/
+
+# The pinned grammar model, linked here at build time
+grammar/src/

@@ -25,13 +25,16 @@ configure_file(${RIME}/src/rime/build_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/ri
 file(GLOB RIME_SOURCES ${RIME}/src/*.cc ${RIME}/src/rime/*.cc
  ${RIME}/src/rime/algo/*.cc ${RIME}/src/rime/config/*.cc
  ${RIME}/src/rime/dict/*.cc ${RIME}/src/rime/gear/*.cc ${RIME}/src/rime/lever/*.cc)
-add_library(vvhisper_rime SHARED ${RIME_SOURCES} rime_jni.cpp)
-target_include_directories(vvhisper_rime PRIVATE ${RIME}/src ${RIME}/include
+# Grammar plugin, as in the iOS XCFramework. gram_asset.cc replaces its file loader.
+set(OCTAGRAM ${DEPS}/librime-octagram/src)
+add_library(vvhisper_rime SHARED ${RIME_SOURCES} rime_jni.cpp gram_asset.cc
+ ${OCTAGRAM}/grammar_module.cc ${OCTAGRAM}/octagram.cc ${OCTAGRAM}/gram_encoding.cc)
+target_include_directories(vvhisper_rime PRIVATE ${RIME}/src ${RIME}/include ${OCTAGRAM}
  ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/include ${DEPS}/boost ${DEPS}/yaml-cpp/include
  ${DEPS}/leveldb/include ${DEPS}/opencc/src ${CMAKE_CURRENT_BINARY_DIR}/opencc/src
  ${DEPS}/opencc/deps/marisa-0.2.6/include)
 target_compile_definitions(vvhisper_rime PRIVATE RIME_VERSION="1.17.0" RIME_EXPORTS
- RIME_EXTRA_MODULES= BOOST_DLL_USE_STD_FS YAML_CPP_STATIC_DEFINE Opencc_BUILT_AS_STATIC)
+ "RIME_EXTRA_MODULES=,\"octagram\"" BOOST_DLL_USE_STD_FS YAML_CPP_STATIC_DEFINE Opencc_BUILT_AS_STATIC)
 target_link_libraries(vvhisper_rime PRIVATE yaml-cpp leveldb libopencc marisa log)
 target_link_options(vvhisper_rime PRIVATE "-Wl,-z,max-page-size=16384")
 target_compile_options(vvhisper_rime PRIVATE -Wno-error=deprecated-declarations)

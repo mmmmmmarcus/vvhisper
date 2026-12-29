@@ -57,14 +57,15 @@ dictionary on the device; it is never uploaded, synced or backed up.
 
 ## Grammar model
 
-Sentence ranking on iOS uses the Wanxiang n-gram model `wanxiang-lts-zh-hans.gram`
+Sentence ranking on iOS and Android uses the Wanxiang n-gram model `wanxiang-lts-zh-hans.gram`
 from [amzxyz/RIME-LMDG](https://github.com/amzxyz/RIME-LMDG) (release `LTS`, asset
 dated 2026-12-22), by amzxyz, licensed CC BY 4.0, unmodified. The full license is
 bundled as `Typing/Resources/Rime/Wanxiang-LICENSE.txt`. `scripts/prepare-grammar.py`
 downloads it at build time and verifies SHA-256
 `f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b`; the file is not
 committed. It is read by the bundled librime-octagram plugin (BSD-3-Clause, listed in
-`Licenses/`). The Android package omits the model.
+`Licenses/`). The Android package
+includes the same file and plugin.
 
 ## Local keyboard-return experiment
 

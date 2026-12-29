@@ -56,17 +56,51 @@ public class SetupActivityTest {
             SetupActivity activity = controller.get(); View root = activity.getWindow().getDecorView();
             labeled(root, "Haptics").performClick();
             assertNotNull(labeled(root, "Test tap")); assertNull(labeled(root, "Customize haptics"));
-            activity.onBackPressed();
+            activity.getOnBackPressedDispatcher().onBackPressed();
             labeled(root, "Snippet").performClick();
             assertNotNull(labeled(root, "Saved snippets"));
             assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());
-            activity.onBackPressed();
+            activity.getOnBackPressedDispatcher().onBackPressed();
             labeled(root, "Dictionary").performClick();
             assertNotNull(labeled(root, "Words and names"));
-            activity.onBackPressed();
+            activity.getOnBackPressedDispatcher().onBackPressed();
             labeled(root, "System Keyboard Settings").performClick();
             assertEquals(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS,
                 org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity().getAction());
         }
+    }
+
+    @Test public void dictationModeKeepsTheOldPolishingChoice() throws Exception {
+        try (var controller = Robolectric.buildActivity(SetupActivity.class).setup()) {
+            SetupActivity activity = controller.get(); View root = activity.getWindow().getDecorView();
+            var prefs = activity.getSharedPreferences("keyboard", 0);
+            assertEquals(DictationMode.POLISHED, DictationMode.load(prefs));
+            prefs.edit().putBoolean("polish", false).commit();
+            assertEquals(DictationMode.BALANCED, DictationMode.load(prefs));
+            labeled(root, "Dictation Mode").performClick();
+            var fastest = (android.widget.RadioButton) labeled(root, DictationMode.FASTEST.title + "\n" + DictationMode.FASTEST.detail);
+            assertFalse(fastest.isChecked());
+            fastest.performClick();
+            assertEquals(DictationMode.FASTEST, DictationMode.load(prefs));
+            assertFalse(prefs.getBoolean("polish", true));
+        }
+    }
+    @Test public void diagnosticsRecordStopAndOfferExport() throws Exception {
+        try (var controller = Robolectric.buildActivity(SetupActivity.class).setup()) {
+            SetupActivity activity = controller.get(); View root = activity.getWindow().getDecorView();
+            DiagnosticLog.delete(report -> { });
+            labeled(root, "Diagnostics").performClick(); settle();
+            assertNull(labeled(root, "Delete Recording"));
+            labeled(root, "Start Recording").performClick(); settle();
+            labeled(root, "Stop Recording").performClick(); settle();
+            assertNotNull(labeled(root, "Delete Recording"));
+            labeled(root, "JSON (.json)").performClick();
+            assertEquals(android.content.Intent.ACTION_CHOOSER,
+                org.robolectric.Shadows.shadowOf(activity).getNextStartedActivity().getAction());
+            DiagnosticLog.delete(report -> { }); settle();
+        }
+    }
+    private void settle() throws Exception {
+        DiagnosticLog.flush(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     }
 }

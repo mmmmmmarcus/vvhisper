@@ -9,7 +9,18 @@ import java.util.*;
 
 public class RimeParityTest {
     /** Fixture order must not depend on words an earlier test chose. */
-    @org.junit.Before public void staticTyping() { configure(false, false); }
+    @org.junit.Before public void staticTyping() {
+        var prefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("keyboard",0);
+        savedLearning=prefs.getBoolean("pinyinLearning",true); savedFuzzy=prefs.getBoolean("fuzzyPinyin",false);
+        savedGrammar=prefs.getBoolean("sentencePrediction",true);
+        configure(false, false); grammar(true);
+    }
+    private boolean savedLearning, savedFuzzy, savedGrammar;
+    @org.junit.After public void restoreTyping() { configure(savedLearning, savedFuzzy); grammar(savedGrammar); }
+    private static void grammar(boolean on) {
+        InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("keyboard",0).edit()
+                .putBoolean("sentencePrediction",on).commit();
+    }
     private static void configure(boolean learning, boolean fuzzy) {
         InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("keyboard",0).edit()
                 .putBoolean("pinyinLearning",learning).putBoolean("fuzzyPinyin",fuzzy).commit();
@@ -58,6 +69,52 @@ public class RimeParityTest {
             assertTrue(engine.lookup("zisi").contains("只是"));
         } finally { engine.close(); requestClear(); configure(false,false); }
     }
+    @Test public void sentencePredictionRanksByContextAndTurnsOff() throws Exception {
+        RimeEngine engine=new RimeEngine(); engine.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        try {
+            for(String[] pair:new String[][]{{"chengdukejiguan","成都科技馆"},{"woyounengshuohuale","我又能说话了"},{"dangnongduguogaoshi","当浓度过高时"}}) {
+                engine.reset(); assertEquals(pair[0],pair[1],engine.lookup(pair[0]).get(0));
+            }
+            engine.reset(); grammar(false);
+            assertNotEquals("成都科技馆",engine.lookup("chengdukejiguan").get(0));
+            engine.reset(); grammar(true);
+            assertEquals("成都科技馆",engine.lookup("chengdukejiguan").get(0));
+        } finally { engine.close(); }
+    }
+    @Test public void previousCommitIsContextOnlyWhenStillBeforeCaret() throws Exception {
+        RimeEngine engine=new RimeEngine(); engine.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        try {
+            String fresh=engine.lookup("nage").get(0); assertNotEquals("哪个",fresh);
+            for(String before:new String[]{"我想请你推荐","别处的文字",""}) {
+                engine.reset(); assertEquals("推荐",engine.lookup("tuijian").get(0));
+                assertEquals("推荐",engine.choose("tuijian","推荐").committed());
+                String next=null;
+                for(int i=1;i<=4;i++) next=engine.lookup("nage".substring(0,i),()->before).get(0);
+                assertEquals(before,before.endsWith("推荐")?"哪个":fresh,next);
+            }
+        } finally { engine.close(); }
+    }
+    /** Key-by-key timing on this device, as typed. Reported, with a loose bound for hangs. */
+    @Test public void typingLatencyWithGrammarModel() throws Exception {
+        RimeEngine engine=new RimeEngine();
+        long opened=System.nanoTime(); engine.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        opened=System.nanoTime()-opened;
+        try {
+            for(boolean on:new boolean[]{true,false,true}) {
+                engine.reset(); grammar(on);
+                ArrayList<Long> times=new ArrayList<>();
+                for(String text:new String[]{"woxiangbazhegewenjianfageini","mingtianxiawusandiankaihui","zhegegongnengyijingzuohaole","womenkeyishiyixia","tashuodehuawotingbudong"}) {
+                    engine.reset();
+                    for(int i=1;i<=text.length();i++) { long t=System.nanoTime(); engine.lookup(text.substring(0,i)); times.add(System.nanoTime()-t); }
+                }
+                Collections.sort(times);
+                android.os.Debug.MemoryInfo memory=new android.os.Debug.MemoryInfo(); android.os.Debug.getMemoryInfo(memory);
+                android.util.Log.i("VvhisperRimeTest","grammar="+on+" openMs="+opened/1_000_000+" keys="+times.size()+" medianMs="+times.get(times.size()/2)/1e6
+                        +" p95Ms="+times.get(times.size()*95/100)/1e6+" maxMs="+times.get(times.size()-1)/1e6+" "+memory.getMemoryStats());
+                assertTrue(times.get(times.size()*95/100)<1_000_000_000L);
+            }
+        } finally { engine.close(); }
+    }
     @Test public void candidateOrderMatchesActualIosLibrary() throws Exception {
         Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
         RimeEngine engine=new RimeEngine(); engine.open(app);
@@ -71,7 +128,7 @@ public class RimeParityTest {
                 List<String> expected=Arrays.asList(fields).subList(1,fields.length);
                 assertEquals(fields[0],expected,engine.nativeCandidates().subList(0,expected.size())); count++;
             }
-            assertEquals(24,count);
+            assertEquals(32,count);
         } finally { engine.close(); }
         android.util.Log.i("VvhisperRimeTest","worstFixtureMilliseconds="+worst/1_000_000);
     }

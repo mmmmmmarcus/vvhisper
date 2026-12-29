@@ -599,6 +599,31 @@ public class KeyboardSmokeTest {
             prefs.edit().putBoolean("chinese", wasChinese).putBoolean("mini", wasMini).commit();
         }
     }
+    @Test public void repeatedChinesePairIsSuggestedOnDevice() throws Exception {
+        var info=automation.getServiceInfo();info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;automation.setServiceInfo(info);
+        var context=runner.getTargetContext();
+        var prefs=context.getSharedPreferences("keyboard",0);
+        // Never touch words a person taught this keyboard: skip when any pairs exist.
+        org.junit.Assume.assumeFalse(new java.io.File(context.getNoBackupFilesDir(),"word-pairs.json").exists());
+        boolean mini=prefs.getBoolean("mini",false), chinese=prefs.getBoolean("chinese",false),learning=prefs.getBoolean("pinyinLearning",true);
+        prefs.edit().putBoolean("mini",false).putBoolean("chinese",true).putBoolean("pinyinLearning",true).commit();
+        SetupActivity activity=(SetupActivity)runner.startActivitySync(new Intent(context,SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        try {
+            assertTrue(find("Keyboard Playground").performAction(AccessibilityNodeInfo.ACTION_CLICK));tap("Type here, or hold a letter to dictate");find("Space");SystemClock.sleep(600);
+            for(String word:new String[]{"nihao","shijie","nihao","shijie","nihao"}) {
+                for(char c:word.toCharArray())tap(String.valueOf(c));
+                tap("Space");SystemClock.sleep(150);
+            }
+            runner.runOnMainSync(()->assertEquals("你好世界你好世界你好",((android.widget.EditText)activity.getCurrentFocus()).getText().toString()));
+            tap("世界");SystemClock.sleep(150);
+            runner.runOnMainSync(()->assertEquals("你好世界你好世界你好世界",((android.widget.EditText)activity.getCurrentFocus()).getText().toString()));
+            tap("Space");SystemClock.sleep(150);
+            runner.runOnMainSync(()->assertEquals("你好世界你好世界你好世界 ",((android.widget.EditText)activity.getCurrentFocus()).getText().toString()));
+        } finally {
+            runner.runOnMainSync(activity::finish);prefs.edit().putBoolean("mini",mini).putBoolean("chinese",chinese).putBoolean("pinyinLearning",learning).commit();
+            new java.io.File(context.getNoBackupFilesDir(),"word-pairs.json").delete();
+        }
+    }
     @Test public void automaticEnglishCorrectionAndUndoOnDevice() throws Exception {
         var info=automation.getServiceInfo();info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;automation.setServiceInfo(info);
         var prefs=runner.getTargetContext().getSharedPreferences("keyboard",0);
@@ -635,7 +660,7 @@ public class KeyboardSmokeTest {
                 int groups=0;
                 for(int n=0;n<form.getChildCount();n++)if(form.getChildAt(n) instanceof com.google.android.material.card.MaterialCardView)groups++;
                 assertEquals("Four iOS settings groups",4,groups);
-                for(String label:new String[]{"Polishing","Sentence Punctuation","Dictionary","System Keyboard Settings","Typing Settings","Snippet","Haptics","Keyboard Playground","Sync"})
+                for(String label:new String[]{"Dictation Mode","Sentence Punctuation","Dictionary","System Keyboard Settings","Typing Settings","Snippet","Haptics","Keyboard Playground","Sync","Diagnostics"})
                     assertNotNull(label,findText(form,label));
                 invoke(activity,"showPage",String.class,"Sync");
                 for(String label:new String[]{"Syncing States","Syncing Options","Choose Profile","Create New Profile","Sync Now"})

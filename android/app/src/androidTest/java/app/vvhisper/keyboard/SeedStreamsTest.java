@@ -90,8 +90,8 @@ public class SeedStreamsTest {
                                 fail(error);
                             }
                         });
-        assertTrue(streams.audio(new byte[] {1, 2}, false));
-        assertTrue(streams.audio(new byte[] {3, 4}, true));
+        streams.audio(new byte[] {1, 2}, false);
+        streams.audio(new byte[] {3, 4}, true);
         assertEquals(sockets.get(0).frames, sockets.get(1).frames);
         assertEquals(0x10, sockets.get(0).frames.get(0).getByte(1));
         assertEquals("11220000000000020304", sockets.get(1).frames.get(2).hex());

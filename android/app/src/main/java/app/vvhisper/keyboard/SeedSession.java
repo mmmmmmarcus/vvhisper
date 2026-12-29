@@ -16,10 +16,10 @@ final class SeedSession extends Dictation {
     private long lastLevel;
     private volatile boolean closed, stopping;
 
-    SeedSession(android.content.Context context, String key, Listener listener, int packetMilliseconds) {
+    SeedSession(android.content.Context context, String key, Listener listener, int packetMilliseconds, boolean accurate) {
         packet = packetMilliseconds == 200 ? 6400 : 3200;
         this.listener = listener;
-        streams = new SeedStreams(VoiceService.enabled ? DirectVoice.client : CLIENT, key, listener, null);
+        streams = new SeedStreams(VoiceService.enabled ? DirectVoice.client : CLIENT, key, listener, null, accurate);
         new Thread(this::capture, "vvhisper-seed").start();
     }
 
@@ -40,10 +40,11 @@ final class SeedSession extends Dictation {
             byte[] data = new byte[packet];
             int used = 0;
             boolean first = true;
+            DiagnosticLog.record(DiagnosticLog.Event.captureStarted);
             while (!closed && !stopping) {
                 int n = mic.read(data, used, Math.min(640, packet - used));
                 if (n <= 0) throw new IOException();
-                if (first) { first = false; listener.timing("micLive"); }
+                if (first) { first = false; DiagnosticLog.record(DiagnosticLog.Event.firstAudio); listener.timing("micLive"); }
                 long now = android.os.SystemClock.uptimeMillis();
                 if (now - lastLevel >= 50) {
                     double sum = 0;
@@ -52,15 +53,17 @@ final class SeedSession extends Dictation {
                 }
                 used += n;
                 if (used == packet) {
-                    if (!streams.audio(data, false)) throw new IOException();
+                    streams.audio(data, false);
+                    // The session keeps this packet for a possible resend.
+                    data = new byte[packet];
                     used = 0;
                 }
             }
-            if (!closed && !streams.audio(Arrays.copyOf(data, used), true)) throw new IOException();
+            if (!closed) streams.audio(Arrays.copyOf(data, used), true);
         } catch (SecurityException denied) {
             streams.fail("Microphone permission was revoked");
         } catch (Exception e) {
-            streams.fail("Seed could not capture or send audio");
+            streams.fail("The microphone stopped. Try again.");
         } finally {
             if (mic != null) mic.release();
             if (!closed) listener.timing("captureStopped");

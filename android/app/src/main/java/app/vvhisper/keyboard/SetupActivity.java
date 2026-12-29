@@ -44,6 +44,7 @@ public final class SetupActivity extends AppCompatActivity {
     public void onCreate(Bundle state) {
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(state);
+        DiagnosticLog.initialize(this);
         if (VoiceService.enabled) VoiceService.initialize(this);
         configurationTransfer = new ConfigurationTransfer(this, state);
         ScrollView scroll = new ScrollView(this);
@@ -61,6 +62,7 @@ public final class SetupActivity extends AppCompatActivity {
                     v.setPadding(0, i.getSystemWindowInsetTop(), 0, i.getSystemWindowInsetBottom());
                     return i.consumeSystemWindowInsets();
                 });
+        getOnBackPressedDispatcher().addCallback(this, toHome);
         showPage(state == null ? "vvhisper" : state.getString("page", "vvhisper"));
     }
 
@@ -69,11 +71,12 @@ public final class SetupActivity extends AppCompatActivity {
         toolbar.setTitle(name); toolbar.getMenu().clear();
         toolbar.setNavigationIcon(name.equals("vvhisper") ? null : androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.settings_back));
         toolbar.setNavigationIconTint(MaterialColors.getColor(form, com.google.android.material.R.attr.colorOnSurface));
-        toolbar.setNavigationContentDescription("Back"); toolbar.setNavigationOnClickListener(v -> onBackPressed());
+        toolbar.setNavigationContentDescription("Back"); toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        toHome.setEnabled(!name.equals("vvhisper"));
         switch (name) {
             case "vvhisper":
                 heading("Voice Input");
-                navigationRow("Polishing", v -> showPage("Polishing"));
+                navigationRow("Dictation Mode", v -> showPage("Dictation Mode"));
                 toggle("Sentence Punctuation", "sentencePunctuation", true);
                 navigationRow("Dictionary", v -> showPage("Dictionary"));
                 if (VoiceService.enabled) navigationRow("Voice Access", v -> showPage("Voice Access"));
@@ -87,14 +90,14 @@ public final class SetupActivity extends AppCompatActivity {
                 navigationRow("Keyboard Playground", v -> showPage("Keyboard Playground"));
                 heading(" ");
                 navigationRow("Sync", v -> showPage("Sync"));
+                navigationRow("Diagnostics", v -> showPage("Diagnostics"));
                 break;
-            case "Polishing":
-                heading("Voice Input"); toggle("Polish dictation", "polish", true);
+            case "Dictation Mode":
+                heading("Voice Input"); dictationModes();
                 try {
                     if (!VoiceService.enabled && ProviderKey.ARK.read(this).isEmpty()) description("Enter a polishing key in API Keys, or choose a profile in Sync.");
                 } catch (Exception e) { description("The local profile could not be read. Choose it again in Sync."); }
-                description("Model · Seed 2.0 Mini");
-                description("Correct grammar and phrasing while preserving your meaning and languages.");
+                description("Translation works in every mode.");
                 break;
             case "System Keyboard Settings":
                 heading("Keyboard");
@@ -108,18 +111,20 @@ public final class SetupActivity extends AppCompatActivity {
                 toggle("Auto-Correction", "automaticCorrection", true);
                 description("Auto-Correction fixes likely English typos on Space or punctuation. Backspace immediately restores the original word. Suggestions can also be selected manually.");
                 heading("Chinese");
+                toggle("Sentence Prediction", "sentencePrediction", true);
                 toggle("Learn My Words", "pinyinLearning", true);
                 toggle("Fuzzy Pinyin", "fuzzyPinyin", false);
                 button("Clear Learned Words", v -> new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                         .setTitle("Clear Learned Words?")
-                        .setMessage("The keyboard forgets every Chinese word it learned from your typing. This cannot be undone.")
+                        .setMessage("The keyboard forgets every Chinese word and word pair it learned from your typing. This cannot be undone.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Clear", (dialog, which) -> {
                             var prefs = getSharedPreferences("typing-learning", 0);
                             prefs.edit().putInt("pinyinLearningReset", prefs.getInt("pinyinLearningReset", 0) + 1).apply();
                         }).show());
-                description("Learn My Words remembers the Chinese words and names you choose and ranks them higher. Learned words stay on this device and are never uploaded or backed up. Fuzzy Pinyin treats z/zh, c/ch, s/sh, n/l, en/eng and in/ing as the same sound.");
+                description("Sentence Prediction ranks whole Chinese sentences with an on-device language model and the text you just typed. Turn it off to compare with word-by-word ranking. Learn My Words remembers the Chinese words and names you choose and ranks them higher. After you choose the same two words in a row twice, the keyboard suggests the second one. Learned words stay on this device and are never uploaded or backed up. Fuzzy Pinyin treats z/zh, c/ch, s/sh, n/l, en/eng and in/ing as the same sound.");
                 break;
+            case "Diagnostics": DiagnosticLog.load(this::showDiagnostics); break;
             case "Snippet": showSnippets(); break;
             case "Haptics": showHaptics(); break;
             case "Dictionary": showDictionary(); break;
@@ -170,14 +175,74 @@ public final class SetupActivity extends AppCompatActivity {
         update();
     }
 
-    @Override public void onBackPressed() {
-        if (!page.equals("vvhisper")) showPage("vvhisper"); else super.onBackPressed();
-    }
+    /** Predictive back: only subpages intercept, so Home can animate away normally. */
+    private final androidx.activity.OnBackPressedCallback toHome = new androidx.activity.OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { showPage("vvhisper"); }
+    };
 
     private void description(String text) {
         TextView view = new TextView(this); view.setText(text);
         view.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
         section.addView(view);
+    }
+
+    private void dictationModes() {
+        android.content.SharedPreferences prefs = getSharedPreferences("keyboard", 0);
+        RadioGroup group = new RadioGroup(this);
+        DictationMode current = DictationMode.load(prefs);
+        for (DictationMode mode : DictationMode.values()) {
+            var button = new com.google.android.material.radiobutton.MaterialRadioButton(this);
+            button.setId(View.generateViewId());
+            android.text.SpannableString label = new android.text.SpannableString(mode.title + "\n" + mode.detail);
+            label.setSpan(new android.text.style.TextAppearanceSpan(this, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium),
+                    mode.title.length() + 1, label.length(), 0);
+            button.setText(label);
+            button.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+            button.setMinHeight(dp(56)); button.setPadding(dp(8), dp(8), 0, dp(8));
+            group.addView(button, new RadioGroup.LayoutParams(-1, -2));
+            if (mode == current) group.check(button.getId());
+            button.setOnCheckedChangeListener((view, on) -> { if (on) mode.save(prefs); });
+        }
+        section.addView(group);
+    }
+
+    private void showDiagnostics(DiagnosticLog.Report report) {
+        // The log loads off the main thread; the user may have left the page.
+        if (isFinishing() || isDestroyed() || !page.equals("Diagnostics")) return;
+        form.removeAllViews();
+        heading("Recording");
+        boolean recording = report != null && report.recording();
+        description(report == null ? "Ready to capture diagnostic events."
+                : recording ? "Recording since " + java.text.DateFormat.getTimeInstance().format(new java.util.Date(report.started)) + "."
+                : report.entries.size() + " events · Recording stopped");
+        if (recording) button("Stop Recording", v -> DiagnosticLog.stop(this::showDiagnostics));
+        else button("Start Recording", v -> {
+            if (report == null) DiagnosticLog.start(this::showDiagnostics);
+            else confirmDiagnostics("Replace previous recording?", "Replace", () -> DiagnosticLog.start(this::showDiagnostics));
+        });
+        description("Start recording, switch to any app and reproduce the issue with vvhisper. Return here to stop and export. Only vvhisper events, timing and error categories are saved on this device. No audio, typed text, transcripts or credentials. The latest 2,000 events are kept.");
+        if (report == null || recording) return;
+        heading("Export log");
+        for (DiagnosticLog.Format format : DiagnosticLog.Format.values()) button(format.title, v -> shareDiagnostics(report, format));
+        button("Delete Recording", v -> confirmDiagnostics("Delete recording?", "Delete", () -> DiagnosticLog.delete(this::showDiagnostics)));
+    }
+    private void confirmDiagnostics(String title, String action, Runnable confirmed) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(title)
+                .setMessage("The previous log will be deleted from vvhisper.").setNegativeButton("Cancel", null)
+                .setPositiveButton(action, (dialog, which) -> confirmed.run()).show();
+    }
+    private void shareDiagnostics(DiagnosticLog.Report report, DiagnosticLog.Format format) {
+        try {
+            java.io.File folder = new java.io.File(getCacheDir(), "diagnostics");
+            if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException();
+            java.io.File file = new java.io.File(folder, "vvhisper-diagnostics." + format.name());
+            java.nio.file.Files.write(file.toPath(), report.export(format).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".diagnostics", file);
+            Intent send = new Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newRawUri("", uri));
+            startActivity(Intent.createChooser(send, "Export log"));
+        } catch (Exception error) { Toast.makeText(this, "Couldn’t export the log. Try again.", Toast.LENGTH_LONG).show(); }
     }
 
     private void showAPIKeys() {

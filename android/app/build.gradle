@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' version '8.7.3' }
+plugins { id 'com.android.application' }
 
 def rime = file('../../ios/Typing/Resources/Rime')
 def dictionaries = layout.buildDirectory.dir('generated/dictionaries')
@@ -28,13 +28,15 @@ tasks.register('prepareRimeNative', Exec) {
     commandLine 'python3', '../scripts/prepare-rime.py'
 }
 def rimeAssets = layout.buildDirectory.dir('generated/rime')
+def grammarAssets = rootProject.layout.projectDirectory.dir('grammar/src/main/assets')
+def playBundle = gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') }
 tasks.register('prepareRimeAssets', Exec) {
     dependsOn 'prepareRimeNative'
     inputs.dir(rime)
-    inputs.files(fileTree('../../ios/scripts') { include '*rime*', '*typo*' })
+    inputs.files(fileTree('../../ios/scripts') { include '*rime*', '*typo*', 'prepare-grammar.py' })
     inputs.file('../scripts/prepare-rime-assets.py')
-    outputs.dir(rimeAssets)
-    commandLine 'python3', '../scripts/prepare-rime-assets.py', rimeAssets.get().asFile
+    outputs.dirs(rimeAssets, grammarAssets)
+    commandLine 'python3', '../scripts/prepare-rime-assets.py', rimeAssets.get().asFile, grammarAssets.asFile
 }
 
 def voiceOrigin = System.getenv('VV_SERVICE_URL') ?: ''
@@ -45,9 +47,11 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
 
 android {
     buildFeatures { buildConfig true }
+    // The grammar model is mapped straight from the APK, so it must stay uncompressed.
+    androidResources { noCompress 'gram' }
     testOptions { unitTests.includeAndroidResources = true }
     namespace 'app.vvhisper.keyboard'
-    compileSdk 35
+    compileSdk 36
     ndkVersion '27.0.12077973'
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
     compileOptions {
@@ -60,14 +64,30 @@ android {
         minSdk 29
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static' } }
-        targetSdk 35
+        targetSdk 36
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        versionCode 10
-        versionName '0.1.8'
+        versionCode 11
+        versionName '0.1.9'
     }
     sourceSets.main.assets.srcDir(dictionaries)
     sourceSets.main.assets.srcDir(emojiAssets)
     sourceSets.main.assets.srcDir(rimeAssets)
+    // APKs carry the grammar model themselves; Play bundles deliver it as an
+    // install-time asset pack. Both are read through the same AssetManager path.
+    if (!playBundle) sourceSets.main.assets.srcDir(grammarAssets)
+    assetPacks = [':grammar']
+    signingConfigs {
+        upload {
+            def store = System.getenv('VV_UPLOAD_STORE')
+            if (store) {
+                storeFile file(store)
+                storePassword System.getenv('VV_UPLOAD_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('VV_UPLOAD_PASSWORD')
+            }
+        }
+    }
+    buildTypes { release { if (System.getenv('VV_UPLOAD_STORE')) signingConfig signingConfigs.upload } }
 }
 tasks.named('preBuild').configure { dependsOn 'prepareDictionaries', 'prepareEmoji', 'prepareRimeNative', 'prepareRimeAssets' }
 dependencies {

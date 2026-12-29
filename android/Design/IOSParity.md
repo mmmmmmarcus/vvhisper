@@ -1,22 +1,31 @@
-# iOS → Android parity, 2026-12-02
+# iOS → Android parity, 2026-12-28
 
-This audit covers the current shipping keyboard direction, including the latest
-Return-key and dictation-translation removals. The paused public-service/backend
-work is excluded. Platform-native behavior remains native.
+Compared with the iOS working tree at build 40. The table below lists what matches;
+the next section lists what still differs. Platform-native behavior remains native.
 
 | Area | Android implementation |
 |---|---|
-| Settings | Voice Input: Polishing, Sentence Punctuation, Dictionary. On-screen Keyboard: System Keyboard Settings, Typing Settings, Snippet, Haptics. Keyboard Playground and Sync. Haptics and typing have separate pages. |
+| Settings | Voice Input: Dictation Mode, Sentence Punctuation, Dictionary. On-screen Keyboard: System Keyboard Settings, Typing Settings, Snippet, Haptics. Keyboard Playground, Sync and Diagnostics. Haptics and typing have separate pages. |
 | Language key | Flat 120 ms carousel, selected language centered, inactive language 23.1 dp to one side, equal 14 dp labels and 45% inactive opacity; original hit target/width. Long hold opens Android's IME picker. |
 | Key type | Letter, number and symbol keys share 21 sp. Function icons keep their own size. |
 | Return | Both mini and full modes show paper plane for Send, return arrow otherwise. Field-specific accessibility labels/actions and action-key contrast remain. |
-| Dictation | Original-language polishing only. No translation flag, prompt, extra timeout, hover highlight or translation haptic. Delete cancel and Return submission retain ownership guards. |
+| Dictation | Fastest, Balanced and Slower, polished. The candidate strip offers Translate and Cancel while holding. A dropped live session reconnects once during the hold, and the buffered hold is resent once after release. Holds end normally at two minutes. |
+| Next words | A Chinese word pair chosen twice in a row is suggested after the first word. Follows Learn My Words and is off in fields that request no personalized learning. |
+| Diagnostics | Opt-in recording of fixed event names, timing and error classes, exported as Markdown, JSON or text. |
 | English suggestions | Explicit selection only; Space and punctuation preserve typed spelling. Corrections/completions follow English Word Suggestions; Smart Spacing remains separate. |
 | Snippets | Single owned `@` opens snippets; email/mention continuation stays literal. Exact case-insensitive abbreviation matches appear after the default candidate in English and Chinese. Selecting revalidates the record, field, context and composing revision, then inserts the entire content. Space never chooses a snippet. |
 | Shortcut strip | Clips and snippets share the same pill renderer. No history/snippet launcher buttons. Clipboard items retain Android's existing unlimited local history. |
-| Chinese engine | Shared pinned librime and iOS schema/dictionaries, native ordering, repairs, paging, phrase selection and reset. |
+| Chinese engine | Shared pinned librime, iOS schema/dictionaries and grammar model with a Sentence Prediction switch, native ordering, repairs, paging, phrase selection and reset. |
 | Gestures | Mini/full pinch, held-space caret movement, Delete word/clear gesture, Return line break, symbol alternatives, candidate expansion and quiet voice lighting retained. |
 | Privacy | No bundled provider keys or user profiles. Imported local profile supplies credentials; existing encrypted snippet/clipboard stores and legacy credentials preserved. |
+
+## Remaining differences
+
+- **Recognition route.** Both platforms connect directly to Seed ASR 2.0.
+  Android retains its parallel refinement strategy.
+- **Access.** Android pairs with a one-time code. iOS enrolls with App Attest.
+- **Sync.** Android has no automatic sync or three-way merge.
+- **Tablets.** Android splits the keys. It has no iPad layout or downward flicks.
 
 ## Platform adaptations
 

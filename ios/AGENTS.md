@@ -45,9 +45,9 @@ Pinyin below; English suggestions stay ephemeral and unlearned.
 - Sentence Prediction (`pinyinGrammarEnabled`, default on) selects each schema's
   `_plain` twin, which omits the `grammar` section and contextual suggestions.
   Correction probes follow the same choice, so off leaves the model unopened.
-  The model still ships; the switch exists for on-device comparison. iOS only.
-- Android packages the same compiled data without the model (its librime has no
-  octagram plugin) and supports learning, fuzzy and clearing.
+  The model still ships; the switch exists for on-device comparison.
+- Android packages the same compiled data and, since 2026-12-28, the same model and
+  octagram plugin. It maps the model inside the APK; do not copy it to app storage.
 
 ## Cloud-only iOS recognition (2026-12-06)
 
