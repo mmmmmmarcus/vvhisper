@@ -87,8 +87,14 @@ pool key at the provider. Issuance resumes at the next day or month. At 1 CNY an
 hour this leaves about 10 CNY for reporting lag. Free hours count too. If usage
 cannot be read for six hours, issuance also stops. Both variables are required.
 The IAM identity needs `speech_saas_prod:UsageMonitoring`. The cap does not cover
-Ark, which relies on its own free-quota pause or model limit. Read the current
-totals with `npx wrangler tail`.
+Ark. Read the current totals with `npx wrangler tail`.
+
+Ark polishing is billed since 2026-12-29. The account's free-only mode is off and
+cannot be turned back on. `Doubao-Seed-2.0-mini` has a provider model limit of
+2,500,000 tokens, at most about 5 CNY at the base output price. The limit is
+cumulative, not monthly. At the limit Ark pauses the model until the owner raises
+it on the console's 开通管理 page. Changes need two hours between them. Other enabled
+models have no limit, so issue only keys restricted to this model.
 
 ### Rotation and operations
 
