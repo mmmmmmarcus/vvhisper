@@ -318,7 +318,11 @@ final class KeyboardLanguageTests: XCTestCase {
     func testSwitchPreservesVisibleSpellingAndAllowsChineseAgain() async throws {
         try await withKeyboard(.chinese) { keyboard, proxy in
             try type("nihao", in: keyboard)
-            try await waitUntil { control("candidate.0", in: keyboard)?.accessibilityLabel == "你好" }
+            // The abbreviated "ni h" can already suggest 你好 while a and o are queued.
+            try await waitUntil {
+                proxy.editor.text.filter(\.isLetter) == "nihao" &&
+                    control("candidate.0", in: keyboard)?.accessibilityLabel == "你好"
+            }
             let visibleSpelling = proxy.editor.text!
             try tap("language", in: keyboard)
             XCTAssertEqual(control("keyboard.key.language", in: keyboard)?.accessibilityLabel, "English")

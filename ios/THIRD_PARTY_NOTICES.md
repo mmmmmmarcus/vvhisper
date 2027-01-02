@@ -14,46 +14,29 @@ Upstream: https://github.com/rime/librime/tree/1.17.0
 Full engine/dependency notices and build metadata are retained and bundled in
 `Typing/Resources/Rime/Licenses/`.
 
-## Dictionary
+## iOS dictionary
 
-Chinese conversion uses the unchanged `8105`, `41448`, `base`, `ext`, `tencent` and `others`
-dictionaries and the `en_dicts/cn_en.txt` mixed-word table from
-[Rime Ice](https://github.com/iDvel/rime-ice/tree/1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9),
-commit `1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9` (GPL-3.0).
-Their complete sources and upstream attribution comments are retained under
-`Typing/Resources/Rime/cn_dicts/` and `en_dicts/`; the full license is `RimeIce-LICENSE.txt`.
-`dictionary-provenance.json` records per-file SHA-256 checksums and entry counts.
-`scripts/compile-rime.py` verifies those sources and compiles the tables locally.
-It also invokes `scripts/compile-typo-index.py` to derive `PinyinTypo.bin`: a bounded
-spelling/frequency trie for optional multi-error suggestions. It keeps the maximum
-original weight for each eligible full-syllable spelling, selects up to 80,000 by
-weight (deterministic lexical ties), and stores no Han text. This derived index uses
-the same dictionary sources, license and provenance; original sources and full
-Rime conversion tables remain unchanged. Reproduce it through `compile-rime.py`.
-Both app bundles include the compiled tables, provenance and license; they omit
-the build-time source YAML. Rebuild or modify the data from these retained sources
-using the same script. The upstream weights are preserved. This data is separately licensed
-from vvhisper's application code.
+The iOS compiler stages only the tables named in
+`Typing/Resources/Store/dictionary-provenance.json`. The base dictionary is
+[Rime pinyin_simp](https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d4101049d0)
+from Android PinyinIME (Apache 2.0). The source is unmodified. The syllable
+list, compiled tables and spelling trie are generated resources.
 
-The supplemental `cn_dicts/vvhisper_design.dict.yaml` design glossary,
-`cn_dicts/vvhisper_tech.dict.yaml` technology glossary and
-`EnglishWords.txt` English hints are authored for vvhisper under MIT, with the
-full license in `VvhisperLexicon-LICENSE.txt`. The glossaries are imported last so
-duplicate words retain upstream weights. Their checksums and entry counts live
-in `local_tables` and `local_resources` in the same provenance file and are
-verified by the compiler script. No per-phrase runtime replacement is used.
+`supplemental.dict.yaml` uses
+[Jieba](https://github.com/fxsjy/jieba/blob/67fa2e36e72f69d9134b8a1037b83fbb070b9775/jieba/dict.txt)
+(MIT, copyright 2013 Sun Junyi). To reproduce, download that exact dict.txt
+and run `python3 scripts/prepare-store-words.py /path/to/dict.txt`.
+The script checks both upstream hashes, filters duplicate entries, derives
+syllables from PinyinIME and scales word frequencies. Mixed text, everyday
+phrases, design and technical glossaries and English hints are authored for
+vvhisper (MIT). The extension carries the applicable notices and licenses
+alongside the compiled data. Android has a separate legacy build directory.
 
-The former minimal `Typing/Resources/Rime/pinyin_simp.dict.yaml` is retained as
-the source of the syllable list only, unchanged from
-https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d4101049d0
-(Apache-2.0, derived upstream from Android PinyinIME).
-The full license is bundled as `Typing/Resources/Rime/Pinyin-LICENSE.txt`.
-`Typing/Resources/Rime/PinyinSyllables.txt` contains the 415 unique syllables
-extracted from that same pinned dictionary for bilingual candidate ranking.
-The `vvhisper_pinyin*.schema.yaml`, `vvhisper_lexicon.dict.yaml` and `default.yaml`
-files are vvhisper's configuration. Typing uses no cloud service, telemetry or
-runtime downloads. Words the user chooses may be stored in a local Rime user
-dictionary on the device; it is never uploaded, synced or backed up.
+English frequencies are an adapted ASCII and contraction subset of
+[FrequencyWords](https://github.com/hermitdave/FrequencyWords), Hermit Dave
+and contributors, derived from OpenSubtitles2018. The data adaptation is
+distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+See `Shared/EnglishFrequencies-LICENSE.txt`.
 
 ## Grammar model
 
@@ -76,24 +59,11 @@ handoff coordinator; no OpenWhispr source is bundled. The unsuccessful
 KeyboardHostBundleID extension hook was removed. Release excludes the observer
 and private app-return implementation.
 
-## Keyboard design reference
+## Keyboard artwork
 
-The iOS 27 keyboard appearance is based on the user-supplied
-[iOS and iPadOS 27 community design](https://www.figma.com/design/hJpZ9njDa75F3aO9huKPUw?node-id=0-3329).
-Reference nodes: `12890:27040` (Duo outer portrait), `12890:31610` (inner
-portrait), `12890:31654` (inner landscape), `12890:30558` (outer landscape),
-and `12740:24279` (standard iPhone). The five keyboard-switcher SVG assets in
-`Keyboard/Assets.xcassets` are exports from those reference components, retained
-without path edits and rendered as template images. System symbols and system
-fonts are resolved on iOS; no Apple font binaries are bundled.
-
-## 1Password shortcut mark
-
-`Shared/Assets.xcassets/OnePassword.imageset/OnePassword.svg` is the unmodified
-monochrome 1Password SVG from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/1password.svg),
-whose icons are distributed under [CC0-1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md).
-The 1Password name and mark belong to 1Password. It identifies an app-opening
-shortcut, not an endorsement or embedded credential-provider integration.
+The emoji key uses an original monochrome vvhisper face. Fonts and system
+symbols resolve at runtime on iOS. No community keyboard SVG or password
+manager mark ships in the iOS asset catalogs.
 
 ## Unicode emoji data
 

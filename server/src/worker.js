@@ -1,3 +1,6 @@
+import { publicPage } from "./public.js";
+import { WeeklyQuota } from './weekly.js';
+import { appleIdentity } from './apple.js';
 import { DirectLeases, IssuerFailure, volcAPI } from './direct.js';
 import { SpeechBudget } from './budget.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -9,7 +12,7 @@ import { MeteredAudio, failureFrame } from './protocol.js';
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const unavailable = error => json({ error: 'Service unavailable' }, error instanceof Denied ? error.status : 503);
-const paths = new Set(['/v1/direct-keys', '/v1/android/invite', '/v1/challenge', '/v1/enroll', '/v1/android/enroll', '/v1/session/renew', '/v1/ticket', '/v1/polish']);
+const paths = new Set(['/v1/quota', '/v1/direct-keys', '/v1/android/invite', '/v1/challenge', '/v1/enroll', '/v1/android/enroll', '/v1/session/renew', '/v1/ticket', '/v1/polish']);
 export default {
   async scheduled(_event, env) {
     await env.GATE.getByName('voice-v1').sweepKeys();
@@ -17,6 +20,10 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
+      if (request.method === "GET" && url.protocol === "https:") {
+        const page = publicPage(url.pathname);
+        if (page) return page;
+      }
       if (url.search || (url.protocol !== 'https:' && url.hostname !== '127.0.0.1')) throw new Denied(400);
       if (url.pathname === '/health') {
         configuration(env);
@@ -32,7 +39,8 @@ export default {
 
 // One SQLite authority for atomic redemption across all edges, including concurrent upgrades.
 class DurableDatabase {
-  constructor(sql) { this.sql = sql; }
+  constructor(storage) { this.storage = storage; this.sql = storage.sql; }
+  transactionSync(fn) { return this.storage.transactionSync(fn); }
   exec(sql) { this.sql.exec(sql); }
   prepare(sql) {
     return {
@@ -47,7 +55,8 @@ export class VoiceGate extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.config = configuration(env);
-    this.store = new SessionStore(new DurableDatabase(ctx.storage.sql), this.config.secret);
+    this.store = new SessionStore(new DurableDatabase(ctx.storage), this.config.secret);
+    this.quota = new WeeklyQuota(this.store);
     const api = volcAPI(env);
     this.budget = new SpeechBudget(this.store, env.VOLC_DIRECT_PROJECT, api,
       { day: env.SPEECH_HOURS_PER_DAY, month: env.SPEECH_HOURS_PER_MONTH });
@@ -56,6 +65,8 @@ export class VoiceGate extends DurableObject {
     this.cleanupAt = 0;
   }
   async sweepKeys() {
+    this.store.cleanup();
+    this.quota.cleanup();
     try { await this.leases.maintain(); }
     // Aggregate hours only. Visible in wrangler tail, not stored.
     finally { console.log(JSON.stringify({ speechBudget: { ...this.budget.state(), stopped: this.budget.blocked, failure: this.budget.failure } })); }
@@ -64,7 +75,7 @@ export class VoiceGate extends DurableObject {
     try {
       const { store, config } = this;
       if (Date.now() >= this.cleanupAt) {
-        store.cleanup();
+        store.cleanup(); this.quota.cleanup();
         this.cleanupAt = Date.now() + 60000;
       }
       const peer = digest(request.headers.get('CF-Connecting-IP') || 'shared', config.secret);
@@ -92,15 +103,24 @@ export class VoiceGate extends DurableObject {
       try { input = JSON.parse(data); } catch { throw new Denied(400); }
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Denied(400);
       const bodyHash = createHash('sha256').update(data).digest('hex');
+      if (url === '/v1/quota') {
+        const device = store.authorizeSigned(authorization, url, bodyHash);
+        if (input.action === 'bind') {
+          store.limit('bind:' + device, 1, 15, 60);
+          return json(this.quota.bind(device, await appleIdentity(input)));
+        }
+        return json(this.quota.apply(device, input));
+      }
       if (url === '/v1/direct-keys') {
         const device = store.authorizeSigned(authorization, url, bodyHash);
+        this.quota.check(device);
         try { return json(await this.leases.issue(device, input)); }
         catch (error) {
           if (error instanceof IssuerFailure) return json({ error: 'Service unavailable', stage: error.stage }, 503);
           throw error;
         }
       }
-      return json(await handlePost({ config, store, request: { url, headers: { authorization }, bodyHash },
+      return json(await handlePost({ config, store, quota: this.quota, request: { url, headers: { authorization }, bodyHash },
         input, peer, attest: verifyAttestation, fetchProvider: fetch }));
     } catch (error) {
       return unavailable(error);
@@ -110,6 +130,7 @@ export class VoiceGate extends DurableObject {
     if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') throw new Denied(400);
     const { store, config, connections } = this;
     const device = store.authorize(authorization, path);
+    this.quota.check(device);
     if (connections.size >= config.concurrency || [...connections.values()].filter(d => d === device).length >= 4) throw new Denied(429);
     const protocol = new MeteredAudio(store, config, device);
     const id = randomUUID();

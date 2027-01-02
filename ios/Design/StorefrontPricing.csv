@@ -1,0 +1,176 @@
+Storefront,Currency,Monthly,Yearly
+"Canada",CAD,1.29,12.99
+"United States",USD,0.99,9.99
+"Albania",USD,1.19,11.99
+"Austria",EUR,0.99,9.99
+"Belarus",USD,1.19,11.99
+"Belgium",EUR,0.99,9.99
+"Bosnia and Herzegovina",EUR,0.99,9.99
+"Bulgaria",EUR,0.99,9.99
+"Croatia",EUR,0.99,9.99
+"Cyprus",EUR,0.99,9.99
+"Czech Republic",CZK,25,249
+"Denmark",DKK,9,89
+"Estonia",EUR,0.99,9.99
+"Finland",EUR,0.99,9.99
+"France",EUR,0.99,9.99
+"Germany",EUR,0.99,9.99
+"Greece",EUR,0.99,9.99
+"Hungary",HUF,399,3990
+"Iceland",USD,1.19,11.99
+"Ireland",EUR,0.99,9.99
+"Italy",EUR,0.99,9.99
+"Kosovo",EUR,0.99,9.99
+"Latvia",EUR,0.99,9.99
+"Lithuania",EUR,0.99,9.99
+"Luxembourg",EUR,0.99,9.99
+"Malta",EUR,0.99,9.99
+"Moldova",USD,0.99,9.99
+"Montenegro",EUR,0.99,9.99
+"Netherlands",EUR,0.99,9.99
+"North Macedonia",USD,0.99,9.99
+"Norway",NOK,12,120
+"Poland",PLN,4.99,49.99
+"Portugal",EUR,0.99,9.99
+"Romania",RON,4.99,49.99
+"Russia",RUB,59,590
+"Serbia",EUR,0.99,9.99
+"Slovakia",EUR,0.99,9.99
+"Slovenia",EUR,0.99,9.99
+"Spain",EUR,0.99,9.99
+"Sweden",SEK,12,120
+"Switzerland",CHF,1,10
+"Türkiye",TRY,49.99,499.9
+"Ukraine",USD,0.99,9.99
+"United Kingdom",GBP,0.99,9.99
+"Afghanistan",USD,0.99,9.99
+"Algeria",USD,0.99,9.99
+"Angola",USD,0.99,9.99
+"Armenia",USD,1.19,11.99
+"Azerbaijan",USD,0.99,9.99
+"Bahrain",USD,0.99,9.99
+"Benin",USD,0.99,9.99
+"Botswana",USD,0.99,9.99
+"Burkina Faso",USD,0.99,9.99
+"Cameroon",USD,0.99,9.99
+"Cape Verde",USD,0.99,9.99
+"Chad",USD,0.99,9.99
+"Congo, Democratic Republic of the",USD,0.99,9.99
+"Congo, Republic of the",USD,1.19,11.99
+"Côte d’Ivoire",USD,0.99,9.99
+"Egypt",EGP,49.99,499.9
+"Eswatini",USD,0.99,9.99
+"Gabon",USD,0.99,9.99
+"Gambia",USD,0.99,9.99
+"Georgia",USD,0.99,9.99
+"Ghana",USD,0.99,9.99
+"Guinea-Bissau",USD,0.99,9.99
+"India",INR,75,750
+"Iraq",USD,0.99,9.99
+"Israel",ILS,3.9,39
+"Jordan",USD,0.99,9.99
+"Kenya",USD,0.99,9.99
+"Kuwait",USD,0.99,9.99
+"Lebanon",USD,0.99,9.99
+"Liberia",USD,0.99,9.99
+"Libya",USD,0.99,9.99
+"Madagascar",USD,0.99,9.99
+"Malawi",USD,0.99,9.99
+"Mali",USD,0.99,9.99
+"Mauritania",USD,0.99,9.99
+"Mauritius",USD,1.19,11.99
+"Morocco",USD,0.99,9.99
+"Mozambique",USD,0.99,9.99
+"Namibia",USD,0.99,9.99
+"Niger",USD,0.99,9.99
+"Nigeria",NGN,1300,13000
+"Oman",USD,0.99,9.99
+"Qatar",QAR,3.49,36.99
+"Rwanda",USD,0.99,9.99
+"São Tomé and Príncipe",USD,0.99,9.99
+"Saudi Arabia",SAR,3.99,39.99
+"Senegal",USD,0.99,9.99
+"Seychelles",USD,0.99,9.99
+"Sierra Leone",USD,0.99,9.99
+"South Africa",ZAR,14.99,149.99
+"Tanzania",TZS,2500,25000
+"Tunisia",USD,0.99,9.99
+"Uganda",USD,0.99,9.99
+"United Arab Emirates",AED,3.99,39.99
+"Yemen",USD,0.99,9.99
+"Zambia",USD,0.99,9.99
+"Zimbabwe",USD,0.99,9.99
+"Anguilla",USD,0.99,9.99
+"Antigua and Barbuda",USD,0.99,9.99
+"Argentina",USD,0.99,9.99
+"Bahamas",USD,0.99,9.99
+"Barbados",USD,0.99,9.99
+"Belize",USD,0.99,9.99
+"Bermuda",USD,0.99,9.99
+"Bolivia",USD,0.99,9.99
+"Brazil",BRL,5.9,59.9
+"British Virgin Islands",USD,0.99,9.99
+"Cayman Islands",USD,0.99,9.99
+"Chile",CLP,990,9990
+"Colombia",COP,3900,39000
+"Costa Rica",USD,0.99,9.99
+"Dominica",USD,0.99,9.99
+"Dominican Republic",USD,0.99,9.99
+"Ecuador",USD,0.99,9.99
+"El Salvador",USD,0.99,9.99
+"Grenada",USD,0.99,9.99
+"Guatemala",USD,0.99,9.99
+"Guyana",USD,0.99,9.99
+"Honduras",USD,0.99,9.99
+"Jamaica",USD,0.99,9.99
+"Mexico",MXN,17,170
+"Montserrat",USD,0.99,9.99
+"Nicaragua",USD,0.99,9.99
+"Panama",USD,0.99,9.99
+"Paraguay",USD,0.99,9.99
+"Peru",PEN,3.9,39
+"St. Kitts and Nevis",USD,0.99,9.99
+"St. Lucia",USD,0.99,9.99
+"St. Vincent and the Grenadines",USD,0.99,9.99
+"Suriname",USD,0.99,9.99
+"Trinidad and Tobago",USD,0.99,9.99
+"Turks and Caicos Islands",USD,0.99,9.99
+"Uruguay",USD,0.99,9.99
+"Venezuela",USD,0.99,9.99
+"Australia",AUD,1.49,14.99
+"Bhutan",USD,0.99,9.99
+"Brunei",USD,0.99,9.99
+"Cambodia",USD,0.99,9.99
+"China mainland",CNY,6,60
+"Fiji",USD,0.99,9.99
+"Hong Kong",HKD,8,80
+"Indonesia",IDR,15000,150000
+"Japan",JPY,180,1800
+"Kazakhstan",KZT,499,4990
+"Korea, Republic of",KRW,1100,11000
+"Kyrgyzstan",USD,0.99,9.99
+"Laos",USD,0.99,9.99
+"Macau",USD,0.99,9.99
+"Malaysia",MYR,3.9,39
+"Maldives",USD,0.99,9.99
+"Micronesia",USD,0.99,9.99
+"Mongolia",USD,0.99,9.99
+"Myanmar",USD,0.99,9.99
+"Naoero",USD,0.99,9.99
+"Nepal",USD,0.99,9.99
+"New Zealand",NZD,1.99,19.99
+"Pakistan",PKR,200,2000
+"Palau",USD,0.99,9.99
+"Papua New Guinea",USD,0.99,9.99
+"Philippines",PHP,59,599
+"Singapore",SGD,1.48,14.98
+"Solomon Islands",USD,0.99,9.99
+"Sri Lanka",USD,0.99,9.99
+"Taiwan",TWD,30,300
+"Tajikistan",USD,0.99,9.99
+"Thailand",THB,35,350
+"Tonga",USD,0.99,9.99
+"Turkmenistan",USD,0.99,9.99
+"Uzbekistan",USD,0.99,9.99
+"Vanuatu",USD,0.99,9.99
+"Vietnam",VND,25000,250000

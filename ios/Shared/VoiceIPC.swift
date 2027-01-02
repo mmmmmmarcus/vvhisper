@@ -18,6 +18,7 @@ struct VoiceReply: Codable {
     var requiresActivation: Bool?
     var polishing: Bool?
     var notice: String?
+    var sourceUnits: Int?
 }
 struct VoiceReadiness: Codable {
     var ready: Bool

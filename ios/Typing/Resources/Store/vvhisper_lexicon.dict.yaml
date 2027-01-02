@@ -1,0 +1,11 @@
+---
+name: vvhisper_lexicon
+version: "3.0"
+sort: by_weight
+import_tables:
+  - everyday
+  - cn_dicts/vvhisper_design
+  - cn_dicts/vvhisper_tech
+  - pinyin_simp
+  - supplemental
+...

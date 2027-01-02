@@ -64,6 +64,38 @@ final class DictationGestureTests: XCTestCase {
         keyboard.receiveVoiceReply(reply(id, "spoken text", step: 1))
     }
 
+    func testLastDictationCommitsInFullAndOnlyNextHoldIsBlocked() throws {
+        try withKeyboard { keyboard, proxy in
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let name = UUID().uuidString
+            let defaults = UserDefaults(suiteName: name)!
+            defer { defaults.removePersistentDomain(forName: name) }
+            let meter = WeeklyDictation(root: root, defaults: defaults)
+            keyboard.weeklyDictation = meter
+            try meter.commit(id: UUID(), units: 499)
+            let (source, id) = try start(keyboard)
+            preview(id, keyboard: keyboard)
+            XCTAssertEqual(try meter.status().used, 499)
+            source.releasePress()
+            var final = reply(id, "Full final text.", step: 3, final: true)
+            final.sourceUnits = 8
+            XCTAssertTrue(keyboard.receiveVoiceReply(final))
+            XCTAssertEqual(proxy.editor.text, "keep Full final text.")
+            XCTAssertFalse(try meter.status().allowed)
+            let count = keyboard.testingVoiceCommands.count
+            let point = CGPoint(x: source.bounds.midX, y: source.bounds.midY)
+            XCTAssertTrue(source.press(at: 1, point: point))
+            source.advancePress(to: 1.4)
+            source.releasePress()
+            XCTAssertEqual(keyboard.testingVoiceCommands.count, count)
+            XCTAssertTrue(source.press(at: 2, point: point))
+            source.releasePress()
+            XCTAssertTrue(proxy.editor.text.hasSuffix("a"))
+        }
+    }
+
     func testTypingPressCancelsPolishBeforeReleaseAndKeepsEdit() throws {
         try withKeyboard { keyboard, proxy in
             let (source, id) = try start(keyboard)

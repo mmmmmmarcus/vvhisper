@@ -69,7 +69,7 @@ final class KeyboardPreferencesTests: XCTestCase {
             settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: row, section: 1)).accessibilityIdentifier
         }
         XCTAssertEqual(identifiers, ["settings.keyboard-settings", "settings.typing-assistance", "settings.snippets", "settings.haptics"])
-        XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 4)
+        XCTAssertEqual(settings.tableView(settings.tableView, numberOfRowsInSection: 0), 5)
         let cell = settings.tableView(settings.tableView, cellForRowAt: IndexPath(row: 0, section: 0))
         XCTAssertEqual(cell.accessibilityIdentifier, "settings.polishing")
         for row in 0..<4 {

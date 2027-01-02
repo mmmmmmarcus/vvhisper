@@ -4,6 +4,9 @@ import BackgroundTasks
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            ProSubscription.shared.start()
+        }
         VoiceRefresh.shared.register()
         RetiredModelCleanup.shared.start()
         try? VoiceConfiguration.migrateHostConfiguration()
@@ -53,6 +56,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     func sceneDidBecomeActive(_ scene: UIScene) {
         setPrivacyCovered(false)
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            Task { await ProSubscription.shared.refresh() }
+        }
         RetiredModelCleanup.shared.start()
         MobileConfiguration.sync.refresh()
         // Retry after protected storage becomes available on unlock/foreground.
@@ -61,6 +67,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if ProcessInfo.processInfo.arguments.contains("--verify-cursor") || ProcessInfo.processInfo.arguments.contains("--verify-haptics") || ProcessInfo.processInfo.arguments.contains("--verify-dictation") { return }
         #endif
         // Setup grants permission and migrates settings, without activating audio.
+        guard ServiceSession.baseURL == nil || VoiceConfiguration.cloudConsent else { return }
         VoiceRefresh.shared.schedule()
         VoiceHost.shared.enable()
     }
@@ -68,7 +75,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 /// The system can delay background refresh. Foreground activation and keyboard
 /// appearance also check the current local slot, sharing the Keychain result.
-@MainActor private final class VoiceRefresh {
+@MainActor final class VoiceRefresh {
     static let shared = VoiceRefresh()
     private let identifier = "com.vvhisper.ios.voice-refresh"
     private var timer: Timer?
@@ -84,12 +91,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     @objc private func timeChanged() {
+        guard VoiceConfiguration.cloudConsent else { return }
         schedule()
         Task { await ServiceSession.shared.warmUp() }
     }
 
     func schedule() {
-        guard ServiceSession.baseURL != nil else { return }
+        guard VoiceConfiguration.cloudConsent, ServiceSession.baseURL != nil else { return }
         let next = VoiceRefreshSchedule.window(at: Date()).next
         timer?.invalidate()
         let timer = Timer(fire: next, interval: 0, repeats: false) { _ in
@@ -118,6 +126,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func run(_ task: BGTask) {
+        guard VoiceConfiguration.cloudConsent else { task.setTaskCompleted(success: true); return }
         schedule()
         DiagnosticLog.record(.refreshStarted)
         let completion = Completion(task)

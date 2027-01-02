@@ -1,0 +1,53 @@
+{
+  "sources": {
+    "PinyinIME": "https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d4101049d0",
+    "Jieba": "https://github.com/fxsjy/jieba/blob/67fa2e36e72f69d9134b8a1037b83fbb070b9775/jieba/dict.txt",
+    "Jieba_sha256": "7197c3211ddd98962b036cdf40324d1ea2bfaa12bd028e68faa70111a88e12a8"
+  },
+  "grammar": {
+    "file": "wanxiang-lts-zh-hans.gram",
+    "repository": "https://github.com/amzxyz/RIME-LMDG",
+    "release": "LTS (asset dated 2026-12-22)",
+    "sha256": "f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b",
+    "bytes": 383997996,
+    "license": "CC-BY-4.0"
+  },
+  "files": {
+    "Rime/pinyin_simp.dict.yaml": {
+      "sha256": "e341598343a0f0f2035bb1aafc34a7f3bb7887deeecb3f60796262aaa2983e6b",
+      "license": "Apache-2.0"
+    },
+    "Store/supplemental.dict.yaml": {
+      "sha256": "17e05c4c3ef9f030ba0431994eee8cd62a07df8fe1a1a22afc09d02e5215389e",
+      "license": "MIT and Apache-2.0"
+    },
+    "Store/mixed.txt": {
+      "sha256": "014b907b3d34f5bd278cb35ae61d4bede7f66c3c26a159ae2479b574b4b23102",
+      "license": "MIT"
+    },
+    "Rime/PinyinSyllables.txt": {
+      "sha256": "1506f90757fbe666cd41edabe0cfab31e31e61730c36e7fc0baddaa26d5b192d",
+      "license": "Apache-2.0"
+    },
+    "Rime/EnglishWords.txt": {
+      "sha256": "9e84de72aec1cdb0025006c11a7f9df7fac9094900de7e00a2f269971710e312",
+      "license": "MIT"
+    },
+    "Store/vvhisper_lexicon.dict.yaml": {
+      "sha256": "2a6e7fa84e3bf516d20a47ff0756232ae5f67c131dbf7828c324d37c1e2c90d7",
+      "license": "MIT"
+    },
+    "Store/everyday.dict.yaml": {
+      "sha256": "4ab3707f46d253a3848561a734c9d2d4b7015285a892d09774f3cdf2ef9749c5",
+      "license": "MIT"
+    },
+    "Rime/cn_dicts/vvhisper_design.dict.yaml": {
+      "sha256": "d56b638f1f763e52d01184197996aa7ccf06ad2a72a93891cddd693d7d8adabe",
+      "license": "MIT"
+    },
+    "Rime/cn_dicts/vvhisper_tech.dict.yaml": {
+      "sha256": "5e9b2d818b9dca0fec7c3c02e7a3afd1538294ea1e5e697986b8165072bb2263",
+      "license": "MIT"
+    }
+  }
+}

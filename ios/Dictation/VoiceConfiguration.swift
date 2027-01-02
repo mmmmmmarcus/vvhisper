@@ -4,7 +4,13 @@ import Security
 /// Only non-secret preferences use the App Group. Bundled private credentials never enter WebKit.
 enum VoiceConfiguration {
     static var defaults: UserDefaults { UserDefaults(suiteName: VoiceIPC.group) ?? .standard }
-    static var microphoneAllowed: Bool { defaults.bool(forKey: "voiceMicrophoneAllowed") }
+    static var cloudConsent: Bool {
+        get { defaults.bool(forKey: "voiceCloudConsent.v1") }
+        set { defaults.set(newValue, forKey: "voiceCloudConsent.v1") }
+    }
+    static var microphoneAllowed: Bool {
+        (ServiceSession.baseURL == nil || cloudConsent) && defaults.bool(forKey: "voiceMicrophoneAllowed")
+    }
 
     /// Host-only upgrade. Copy existing values without deleting the old keychain items.
     /// A completed migration is never replayed (in particular after removing an Ark key).

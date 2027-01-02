@@ -1009,7 +1009,7 @@ final class KeyboardViewController: UIInputViewController {
         button.quietFeedback.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         button.addSubview(button.quietFeedback)
         touchSurface.controls.append(button)
-        // Use the square glyph, not the tall Figma side-accessory artboard.
+        // The emoji template shares the 42-point key frame on all layouts.
         let icon = UIImageView(image: UIImage(named: "KeyboardSwitcher")?.withRenderingMode(.alwaysTemplate))
         icon.contentMode = .scaleAspectFit
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -2562,7 +2562,20 @@ final class KeyboardViewController: UIInputViewController {
 #if KEYBOARD_TESTING
         if testingVoiceAvailable { testingTranslation = translate; testingVoiceCommands.append(command); return }
 #endif
+        if ServiceSession.baseURL != nil {
+            switch command.phase {
+            case .recording: voiceSession.admission = CloudQuota.begin(command.id)
+            case .cancel: CloudQuota.finish(command.id)
+            case .finish: break
+            }
+        }
         voiceSession.command(command, translate: translate)
+    }
+
+    var weeklyDictation = WeeklyDictation()
+    private var limitMessage: String {
+        language == .chinese ? "本周 500 字已用完，周一重置。打开 vvhisper 升级 Pro" :
+            "500 words used. Resets Monday. Open vvhisper for Pro."
     }
 
     private func beginHold() {
@@ -2577,6 +2590,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard command == nil else { DiagnosticLog.record(.busy); showError("Please wait for your previous dictation."); return }
         guard voiceAccessAllowed else { DiagnosticLog.record(.fullAccessMissing); showError("Enable Allow Full Access for vvhisper in Settings."); return }
+        do {
+            guard try weeklyDictation.status().allowed else { showError(limitMessage); return }
+        } catch { showError("Cannot read usage. Check Full Access."); return }
         // KeyboardVoiceSession checks enrollment once before starting capture.
         guard microphoneAllowed else { requestActivation(); return }
         #if !KEYBOARD_TESTING
@@ -2626,21 +2642,35 @@ final class KeyboardViewController: UIInputViewController {
         guard command != nil, let dictationText else { return false }
         switch dictationText.receive(reply, in: textDocumentProxy) {
         case .finished:
+            CloudQuota.finish(reply.id, units: reply.text.isEmpty ? 0 : reply.sourceUnits ?? 0)
             DiagnosticLog.record(.commitAcknowledged)
             let needsManualSend = dictationText.needsManualSend
             stopQuietKeys(animated: true)
             command = nil; self.dictationText = nil; started = false; releaseTime = nil
             status.text = "Hold a letter key to speak"
-            let notices = [reply.notice, needsManualSend ? "Text ready. Tap Send in the app." : nil].compactMap { $0 }
+            var usageNotice: String?
+            if let units = reply.sourceUnits, units > 0, !reply.text.isEmpty {
+                do {
+                    let usage = try weeklyDictation.commit(id: reply.id, units: units)
+                    let remaining = WeeklyDictation.limit - usage.used
+                    if !usage.pro && remaining <= 100 && remaining + units > 100 {
+                        usageNotice = remaining == 0 ? limitMessage : (language == .chinese ?
+                            "本周还可听写 \(remaining) 字" : "\(remaining) words left this week")
+                    }
+                } catch { usageNotice = "Couldn’t save weekly usage." }
+            }
+            let notices = [reply.notice, usageNotice, needsManualSend ? "Text ready. Tap Send in the app." : nil].compactMap { $0 }
             if !notices.isEmpty { showError(notices.joined(separator: " ")) }
             updateHeader()
             return true
         case .failed:
+            CloudQuota.finish(reply.id)
             stopQuietKeys(animated: false)
             command = nil; self.dictationText = nil; started = false; releaseTime = nil
             if let error = reply.error {
                 activeZone = nil
                 if reply.requiresActivation == true { requestActivation() }
+                else if (try? weeklyDictation.status().allowed) == false { showError(limitMessage) }
                 else { showError(error) }
             }
             else { status.text = "Hold a letter key to speak" }

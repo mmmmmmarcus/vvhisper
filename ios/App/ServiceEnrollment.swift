@@ -10,6 +10,7 @@ actor ServiceEnrollment {
     private func enroll() async throws {
         guard ServiceSession.baseURL != nil else { return }
         if ServiceSession.isEnrolled {
+            await ProSubscription.shared.refresh()
             try await ServiceSession.shared.prepare()
             return
         }
@@ -21,11 +22,12 @@ actor ServiceEnrollment {
             let challenge: Challenge = try await ServiceSession.post("v1/challenge", body: [:])
             let key = P256.Signing.PrivateKey()
             let publicKey = key.publicKey.derRepresentation.base64EncodedString()
-            let binding = "vvhisper-enroll-v2:" + challenge.challenge + ":" + publicKey
+            let binding = "vvhisper-enroll-v3:" + challenge.challenge + ":" + publicKey
             let keyID = try await attest.generateKey()
             let proof = try await attest.attestKey(keyID, clientDataHash: Data(SHA256.hash(data: Data(binding.utf8))))
-            let grant: ServiceSession.Grant = try await ServiceSession.post("v1/enroll", body: ["mode": "signed", "challenge": challenge.challenge, "keyId": keyID, "publicKey": publicKey, "attestation": proof.base64EncodedString()])
+            let grant: ServiceSession.Grant = try await ServiceSession.post("v1/enroll", body: ["mode": "metered", "challenge": challenge.challenge, "keyId": keyID, "publicKey": publicKey, "attestation": proof.base64EncodedString()])
             try ServiceSession.store(grant, key: key)
+            await ProSubscription.shared.refresh()
             try await ServiceSession.shared.prepare()
         }
         pending = task; defer { pending = nil }

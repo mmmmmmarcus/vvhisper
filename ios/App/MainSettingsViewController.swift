@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 final class MainSettingsViewController: UITableViewController {
@@ -17,6 +18,7 @@ final class MainSettingsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "vvhisper"
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshPlan), name: ProSubscription.changed, object: nil)
         if ServiceSession.baseURL != nil {
             VoiceHost.shared.onChange = { [weak self] in
                 self?.tableView.reloadRows(at: [IndexPath(row: 3, section: 0)], with: .none)
@@ -40,7 +42,8 @@ final class MainSettingsViewController: UITableViewController {
         [(PolishSettingsViewController.heading, "slider.horizontal.3", "polishing"),
          ("Sentence Punctuation", "textformat", "sentence-punctuation"),
          ("Dictionary", "character.book.closed", "dictionary"),
-         ("API Keys", "key", "api-keys")],
+         ("API Keys", "key", "api-keys"),
+         ("vvhisper Pro", "waveform.circle.fill", "pro")],
         [("System Keyboard Settings", "keyboard", "keyboard-settings"),
          ("Typing Settings", "textformat.abc", "typing-assistance"),
          ("Snippet", "text.bubble", "snippets"),
@@ -58,10 +61,10 @@ final class MainSettingsViewController: UITableViewController {
             let host = VoiceHost.shared
             let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
             cell.textLabel?.text = "Voice Access"
-            cell.detailTextLabel?.text = host.status
+            cell.detailTextLabel?.text = VoiceConfiguration.cloudConsent ? host.status : "Tap to set up cloud dictation."
             cell.detailTextLabel?.numberOfLines = 0
-            cell.imageView?.image = UIImage(systemName: host.enabled ? "checkmark.circle" : "mic")
-            cell.selectionStyle = host.enabling || host.enabled ? .none : .default
+            cell.imageView?.image = UIImage(systemName: host.enabled && VoiceConfiguration.cloudConsent ? "checkmark.circle" : "mic")
+            cell.selectionStyle = host.enabling ? .none : .default
             cell.accessibilityIdentifier = "settings.voice-access"
             return cell
         }
@@ -73,6 +76,9 @@ final class MainSettingsViewController: UITableViewController {
         content.imageProperties.tintColor = .systemBlue
         cell.accessoryType = .disclosureIndicator
         cell.accessibilityIdentifier = "settings." + identifier
+        if path.section == 0 && path.row == 4, let usage = try? WeeklyDictation().status() {
+            content.secondaryText = usage.pro ? "Active" : "\(usage.used) / 500 words"
+        }
         if path.section == 0 && path.row == 0 { content.secondaryText = DictationPolishSettings.load().mode.title }
         if path.section == 0 && path.row == 1 {
             cell.accessoryType = .none; cell.accessoryView = sentencePunctuationSwitch; cell.selectionStyle = .none
@@ -87,11 +93,34 @@ final class MainSettingsViewController: UITableViewController {
         case (0, 0): destination = PolishSettingsViewController()
         case (0, 2): destination = DictionarySettingsViewController()
         case (0, 3) where ServiceSession.baseURL != nil:
-            guard !VoiceHost.shared.enabled, !VoiceHost.shared.enabling else { return }
-            if !VoiceConfiguration.microphoneAllowed {
-                UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
-            } else { VoiceHost.shared.enable() }
+            guard !VoiceHost.shared.enabling else { return }
+            let consent = UIAlertController(title: "Cloud Dictation", message: "When you dictate, Volcengine Seed processes your audio. AI polishing and translation can send your transcript and dictionary to Volcengine Ark. The vvhisper service verifies Apple transactions and tracks usage across devices. You can type without sharing voice data.", preferredStyle: .alert)
+            if VoiceConfiguration.cloudConsent {
+                consent.addAction(UIAlertAction(title: "Turn Off Cloud Dictation", style: .destructive) { [weak self] _ in
+                    VoiceConfiguration.cloudConsent = false
+                    self?.tableView.reloadData()
+                })
+                consent.addAction(UIAlertAction(title: "Microphone Settings", style: .default) { _ in
+                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                })
+            }
+            if !VoiceConfiguration.cloudConsent || !VoiceHost.shared.enabled {
+                consent.addAction(UIAlertAction(title: "Allow Cloud Dictation", style: .default) { _ in
+                    VoiceConfiguration.cloudConsent = true
+                    VoiceRefresh.shared.schedule()
+                    VoiceHost.shared.enable()
+                })
+            }
+            consent.addAction(UIAlertAction(title: "Privacy Policy", style: .default) { _ in
+                UIApplication.shared.open(URL(string: "https://vvhisper-voice.nothingmirror.workers.dev/privacy")!)
+            })
+            consent.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            present(consent, animated: true)
             return
+        case (0, 4):
+            destination = UIHostingController(rootView: ProView())
+            destination.title = "vvhisper Pro"
+            destination.navigationItem.largeTitleDisplayMode = .never
         case (0, 3): destination = APIKeysViewController()
         case (1, 0): UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!); return
         case (1, 1): destination = TypingSettingsViewController(load: loadPreferences, save: savePreferences)
@@ -103,6 +132,9 @@ final class MainSettingsViewController: UITableViewController {
         default: return
         }
         navigationController?.pushViewController(destination, animated: true)
+    }
+    @objc private func refreshPlan() {
+        tableView.reloadRows(at: [IndexPath(row: 4, section: 0)], with: .none)
     }
     @objc private func setSentencePunctuation() {
         DictationOutputSettings(sentencePunctuation: sentencePunctuationSwitch.isOn).save(outputDefaults)

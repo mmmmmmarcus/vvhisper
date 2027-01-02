@@ -5,6 +5,10 @@ import { chmodSync } from 'node:fs';
 import { verifyAttestation } from 'node-app-attest';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Store } from './store.js';
+import { WeeklyQuota } from './weekly.js';
+import { appleIdentity } from './apple.js';
+import { DirectLeases, volcAPI } from './direct.js';
+import { SpeechBudget } from './budget.js';
 import { Denied, digest } from './security.js';
 import { configuration, handlePost } from './api.js';
 export { configuration };
@@ -22,6 +26,9 @@ function reply(response, status, data) {
 }
 export function createService(config, dependencies = {}) {
   const store = dependencies.store ?? new Store(config.database, config.secret);
+  const quota = new WeeklyQuota(store);
+  const identity = dependencies.appleIdentity ?? appleIdentity;
+  const leases = dependencies.leases;
   const attest = dependencies.verifyAttestation ?? verifyAttestation;
   const fetchProvider = dependencies.fetch ?? fetch;
   const socketFactory = dependencies.socketFactory ?? ((url, options) => new WebSocket(url, options));
@@ -31,11 +38,29 @@ export function createService(config, dependencies = {}) {
     // Do not trust client-supplied X-Forwarded-For. Behind a proxy this is conservatively a shared limit.
     const peer = digest(request.socket.remoteAddress ?? 'unknown', config.secret);
     try {
-      if (request.method === 'GET' && request.url === '/health') { reply(response, 200, { status: 'ok' }); return; }
-      if (request.method !== 'POST' || !['/v1/challenge', '/v1/enroll', '/v1/session/renew', '/v1/ticket', '/v1/android/enroll', '/v1/polish'].includes(request.url)) throw new Denied(404);
+      if (request.method === 'GET' && request.url === '/health') {
+        return reply(response, 200, { status: 'ok', protocol: 2, direct: Boolean(leases) });
+      }
+      if (request.method !== 'POST' || !['/v1/challenge', '/v1/enroll', '/v1/session/renew', '/v1/ticket', '/v1/android/enroll', '/v1/polish', '/v1/quota', '/v1/direct-keys'].includes(request.url)) throw new Denied(404);
       store.limit(`http:${peer}`, 1, 300, 60);
       const input = await body(request);
-      reply(response, 200, await handlePost({store, config, request, peer, input, attest, fetchProvider}));
+      if (request.url === '/v1/quota' || request.url === '/v1/direct-keys') {
+        const device = store.authorizeSigned(request.headers.authorization, request.url, request.bodyHash);
+        if (request.url === '/v1/direct-keys') {
+          if (!leases) throw new Denied(503);
+          if (!quota.account(device)) throw new Denied(403);
+          quota.check(device);
+          return reply(response, 200, await leases.issue(device, input));
+        }
+        if (input.action === 'bind') {
+          store.limit('bind:' + device, 1, 15, 60);
+          return reply(response, 200, quota.bind(device, await identity(input)));
+        }
+        return reply(response, 200, quota.apply(device, input));
+      }
+      if (config.meteredOnly && (request.url === '/v1/android/enroll' ||
+          (request.url === '/v1/enroll' && input.mode !== 'metered'))) throw new Denied(403);
+      reply(response, 200, await handlePost({store, quota, config, request, peer, input, attest, fetchProvider}));
     } catch (error) { if (!response.headersSent) reply(response, error instanceof Denied ? error.status : 503, { error: 'Service unavailable' }); }
   });
   server.requestTimeout = 10000; server.headersTimeout = 10000; server.maxHeadersCount = 30;
@@ -45,6 +70,7 @@ export function createService(config, dependencies = {}) {
     try {
       if (!['/v1/asr/live', '/v1/asr/refined'].includes(request.url)) throw new Denied(404);
       device = store.authorize(request.headers.authorization, request.url);
+      quota.check(device);
       let total = 0; for (const value of connections.values()) total += value;
       if (total >= config.concurrency || (connections.get(device) ?? 0) >= 4) throw new Denied(429);
       protocol = new MeteredAudio(store, config, device);
@@ -86,12 +112,38 @@ export function createService(config, dependencies = {}) {
   });
   const cleanup = setInterval(() => store.cleanup(), 60000); cleanup.unref();
   server.on('close', () => { clearInterval(cleanup); for (const socket of wss.clients) socket.terminate(); wss.close(); });
-  return { server, store };
+  let busy = false;
+  const maintain = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      store.cleanup();
+      quota.cleanup();
+      await leases?.maintain();
+    } catch { console.error('Voice service maintenance failed'); }
+    finally { busy = false; }
+  };
+  const timer = setInterval(maintain, 60000);
+  timer.unref();
+  server.once('close', () => clearInterval(timer));
+  return { server, store, maintain };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.umask(0o077);
   const config = configuration();
-  const { server } = createService(config);
+  const store = new Store(config.database, config.secret);
+  const env = process.env;
+  let leases;
+  if (env.VOLC_DIRECT_PROJECT) {
+    if (!env.VOLC_ACCESS_KEY_ID || !env.VOLC_SECRET_ACCESS_KEY) throw new Error('Missing issuer credentials');
+    const api = volcAPI(env);
+    const budget = new SpeechBudget(store, env.VOLC_DIRECT_PROJECT, api,
+      { day: env.SPEECH_HOURS_PER_DAY, month: env.SPEECH_HOURS_PER_MONTH });
+    leases = new DirectLeases(store, env.VOLC_DIRECT_PROJECT, api, env.POOL_ROTATIONS, budget);
+    config.meteredOnly = true;
+  }
+  const { server, maintain } = createService(config, { store, leases });
+  if (leases) await maintain();
   if (config.database !== ':memory:') chmodSync(config.database, 0o600);
   server.listen(config.port, config.host, () => console.log('vvhisper service listening'));
 }

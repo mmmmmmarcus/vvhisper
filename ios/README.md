@@ -85,8 +85,8 @@ words and names you choose, and covers more vocabulary.
   the keyboard's own storage on this device. They are never uploaded, synced,
   exported or backed up. **Clear Learned Words** erases them the next time the
   keyboard opens and needs Full Access.
-- **Vocabulary.** Rime Ice is updated to its December 2026 tables, with its large
-  character table, variant readings and mixed words such as **A股**, **T恤** and
+- **Vocabulary.** The iOS vocabulary combines PinyinIME, Jieba-derived phrases,
+  original glossaries and mixed words such as **A股**, **T恤** and
   **U盘**. A 150-term glossary adds AI, software and product terms such as
   **氛围编程**, **上下文工程** and **向量数据库**.
 - **Sentence Prediction** (on by default) can be turned off in Typing Settings
@@ -837,12 +837,9 @@ through Seed, independently of the typed keyboard layout.
 ## Chinese and English typing
 
 Chinese mode uses Rime's offline Simplified Chinese Pinyin engine with
-Rime Ice's character, base, extended and Tencent phrase dictionaries (1,872,937
-source entries, before compilation/deduplication), plus 101 authored design
-glossary entries such as **走查**, **视觉还原**, **组件变体** and **触控热区**.
-The expanded source includes names such as **迪丽热巴** and **赵露思**.
-Upstream word frequencies and phrase segmentation determine the Chinese order;
-the local glossary is imported last to preserve existing weights.
+PinyinIME, a Jieba supplement and original glossaries for everyday
+conversation, design and technical terms. The iOS-specific manifest is
+`Typing/Resources/Store/dictionary-provenance.json`.
 `wozhidaole` offers **我知道了** first.
 Type `nihao`, then choose **你好** or press Space to accept it. Space always follows
 the highlighted first choice. Chinese mode also offers recognized English words:
@@ -889,8 +886,7 @@ requirements. No typed text is logged or stored in a learning database.
 
 References: [Hamster](https://github.com/imfuxiao/Hamster) and
 [Cantoboard](https://github.com/Cantoboard/Cantoboard). The bundled engine is
-[Rime](https://github.com/rime/librime), with the GPL-3.0
-[Rime Ice dictionaries](https://github.com/iDvel/rime-ice).
+[Rime](https://github.com/rime/librime).
 See [third-party notices](THIRD_PARTY_NOTICES.md) for pinned versions and licenses.
 
 ## App icon

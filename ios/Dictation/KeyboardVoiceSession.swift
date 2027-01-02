@@ -58,7 +58,13 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
     private enum Source { case live, refined, retry }
     private let capture: KeyboardAudioCapture
     private let configuration: () -> Configuration?
-    private let makeStream: StreamFactory
+    var admission: Task<Void, Error>?
+    private let factory: StreamFactory
+    private func makeStream(_ onEvent: @escaping @Sendable (SeedStreamingSession.Event) -> Void) -> KeyboardSpeechStream {
+        let stream = factory(onEvent)
+        (stream as? DirectSpeechStream)?.admission = admission
+        return stream
+    }
     private let cloudAvailable: () -> Bool
     private let polishLoad: @Sendable (URLRequest) async throws -> (Data, URLResponse)
     private let recents: DictationRecentStore
@@ -140,7 +146,7 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
          polishLoad: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await DictationPolisher.session.data(for: $0) },
          recents: DictationRecentStore = .init(fileURL: nil), timings: DictationTimingStore = .init(fileURL: nil),
          clock: @escaping () -> Date = { Date() }) {
-        self.capture = capture; self.configuration = configuration; self.makeStream = makeStream; self.polishLoad = polishLoad
+        self.capture = capture; self.configuration = configuration; self.factory = makeStream; self.polishLoad = polishLoad
         self.cloudAvailable = cloudAvailable
         self.recents = recents; self.timings = timings; self.clock = clock
         capture.onAudio = { [weak self] id, data, rms in self?.audio(id: id, data: data, rms: rms) }
@@ -481,7 +487,8 @@ extension SeedStreamingSession: KeyboardSpeechStream {}
             deliveredTiming = (id, record, releasedAt)
             timing = nil
         }
-        reset(); pendingReply = VoiceReply(id: id, text: text, isFinal: true, notice: notice)
+        let units = text.isEmpty ? 0 : WeeklyDictation.units(polishSource)
+        reset(); pendingReply = VoiceReply(id: id, text: text, isFinal: true, notice: notice, sourceUnits: units)
     }
     private func fail(id: UUID, message: String, kind: DictationFailureKind? = nil) {
         guard activeID == id else { return }

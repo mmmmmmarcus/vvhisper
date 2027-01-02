@@ -1,0 +1,110 @@
+# Authored for vvhisper, MIT. Short conversational units for composition and typo recovery.
+---
+name: everyday
+version: "1"
+sort: by_weight
+...
+我知道	wo zhi dao	52000
+我知道了	wo zhi dao le	90000
+你知道吗	ni zhi dao ma	18000
+知道了	zhi dao le	55000
+谢谢你	xie xie ni	60000
+谢谢大家	xie xie da jia	11000
+谢谢啦	xie xie la	3800
+不客气	bu ke qi	20000
+等一下	deng yi xia	58000
+等一等	deng yi deng	8000
+等一会儿	deng yi hui er	14000
+没问题	mei wen ti	38000
+没有问题	mei you wen ti	68000
+有问题	you wen ti	22000
+可以吗	ke yi ma	27000
+可以的	ke yi de	11000
+不可以	bu ke yi	17000
+好的	hao de	62000
+收到	shou dao	48000
+试一下	shi yi xia	26000
+看一下	kan yi xia	33000
+问一下	wen yi xia	26000
+帮我	bang wo	19000
+帮忙	bang mang	18000
+打个电话	da ge dian hua	8900
+一会儿	yi hui er	13000
+一会见	yi hui jian	8000
+明天见	ming tian jian	16000
+回头见	hui tou jian	5000
+今天晚上	jin tian wan shang	19000
+明天早上	ming tian zao shang	17000
+明天上午	ming tian shang wu	10000
+明天下午	ming tian xia wu	12000
+今天下午	jin tian xia wu	16000
+什么时候	shen me shi hou	45000
+方便吗	fang bian ma	7400
+没关系	mei guan xi	24000
+辛苦了	xin ku le	17000
+我觉得	wo jue de	50000
+我想	wo xiang	46000
+我已经	wo yi jing	25000
+我还有	wo hai you	11000
+不知道	bu zhi dao	71000
+不要紧	bu yao jin	4800
+没听清楚	mei ting qing chu	8200
+再说吧	zai shuo ba	8000
+好久不见	hao jiu bu jian	6200
+早上好	zao shang hao	10000
+下午好	xia wu hao	8000
+晚上好	wan shang hao	9000
+晚安	wan an	11000
+没事儿	mei shi er	8800
+在路上	zai lu shang	15000
+马上到	ma shang dao	14000
+到了	dao le	29000
+开会	kai hui	14000
+吃饭	chi fan	32000
+发给我	fa gei wo	14000
+稍等一下	shao deng yi xia	10000
+请稍等	qing shao deng	11000
+看到了	kan dao le	16000
+听写	ting xie	7300
+语音输入	yu yin shu ru	9800
+中文输入法	zhong wen shu ru fa	7900
+输入法	shu ru fa	12000
+切换键盘	qie huan jian pan	2600
+人工智能	ren gong zhi neng	18000
+机器学习	ji qi xue xi	13000
+大模型	da mo xing	10000
+云端	yun duan	3600
+二维码	er wei ma	12000
+验证码	yan zheng ma	13000
+朋友圈	peng you quan	9500
+微信群	wei xin qun	9000
+小程序	xiao cheng xu	8300
+短视频	duan shi pin	10000
+打车	da che	12000
+外卖	wai mai	11000
+网约车	wang yue che	5300
+共享单车	gong xiang dan che	3900
+充电宝	chong dian bao	5300
+高铁	gao tie	11000
+地铁站	di tie zhan	9000
+导航	dao hang	10000
+链接	lian jie	14000
+截图	jie tu	13000
+录屏	lu ping	6800
+直播	zhi bo	16000
+网盘	wang pan	5800
+开源	kai yuan	8000
+订阅	ding yue	9300
+月付	yue fu	3400
+年付	nian fu	3500
+具身智能	ju shen zhi neng	5200
+一会聊	yi hui liao	7600
+回头聊	hui tou liao	8400
+晚点聊	wan dian liao	6800
+迪丽热巴	di li re ba	3100
+赵露思	zhao lu si	2600
+易烊千玺	yi yang qian xi	3200
+檀健次	tan jian ci	2300
+王一博	wang yi bo	2900
+周杰伦	zhou jie lun	4800
+刘德华	liu de hua	4200

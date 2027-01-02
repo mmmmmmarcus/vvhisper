@@ -169,3 +169,49 @@ test('signed sessions require possession, fresh nonce, exact route and bytes, an
     assert.throws(() => store.authorize(proof(live, '', 'e'.repeat(32)), live), Denied);
   } finally { store.close(); }
 });
+
+test('Node metered enrollment gates direct leases and editing by verified weekly quota', async t => {
+  const store = new Store(':memory:', key);
+  let paid = false, issued = 0;
+  const { server } = createService({ secret: key, meteredOnly: true }, {
+    store, verifyAttestation: ({ keyId }) => ({ keyId }),
+    appleIdentity: async () => ({ account: 'test-account', proUntil: paid ? store.now() + 1200 : 0 }),
+    leases: { issue: async () => ({ issued: ++issued }) }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    store.close();
+  });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let token, sequence = 0;
+  async function post(path, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) {
+      const now = store.now(), id = (++sequence).toString(16).padStart(32, '0');
+      const msg = ['vvhisper-request-v2', token, now, id, 'POST', path, hash(body)].join('\n');
+      headers.Authorization = 'Bearer ' + ['v2', token, now, id, sign('sha256', Buffer.from(msg), pair.privateKey).toString('base64')].join('.');
+    }
+    return fetch(origin + path, { method: 'POST', body: JSON.stringify(body), headers });
+  }
+  const quota = '/v1/quota', keys = '/v1/direct-keys';
+  assert.equal((await post('/v1/enroll', { mode: 'signed' })).status, 403);
+  assert.equal((await post(keys, {})).status, 401);
+  const { challenge } = await (await post('/v1/challenge', {})).json();
+  const grant = await post('/v1/enroll', { challenge, mode: 'metered', publicKey, keyId: 'test', attestation: 'YQ==' });
+  assert.equal(grant.status, 200);
+  token = (await grant.json()).token;
+  assert.equal((await post(keys, {})).status, 403);
+  assert.equal((await post(quota, { action: 'bind' })).status, 200);
+  assert.equal((await post(keys, {})).status, 200);
+  const id = 'b'.repeat(32);
+  assert.equal((await post(quota, { action: 'begin', id })).status, 200);
+  assert.equal((await post(quota, { action: 'finish', id, units: 500 })).status, 200);
+  assert.equal((await post(keys, {})).status, 429);
+  assert.equal((await post('/v1/polish', {})).status, 429);
+  assert.equal(issued, 1);
+  paid = true;
+  assert.equal((await post(quota, { action: 'bind' })).status, 200);
+  assert.equal((await post(keys, {})).status, 200);
+  assert.equal(issued, 2);
+});

@@ -4,19 +4,19 @@ from pathlib import Path
 import os, subprocess, sys, shutil, hashlib, json
 root=Path(__file__).resolve().parents[2]
 for script in ('prepare-rime.py','prepare-grammar.py','compile-rime.py'):
-    subprocess.run([sys.executable,str(root/'ios/scripts'/script)],check=True)
+    subprocess.run([sys.executable,str(root/'ios/scripts'/script)] + (['--android'] if script == 'compile-rime.py' else []),check=True)
 output=Path(sys.argv[1]); output.mkdir(parents=True,exist_ok=True)
 destination=output/'Rime'
 if destination.exists(): shutil.rmtree(destination)
 # The 384 MB grammar model lives outside this folder: the app copies Rime/ to its
 # storage but maps the model directly inside the APK.
-shutil.copytree(root/'ios/build/resources/Rime',destination,ignore=shutil.ignore_patterns('*.gram'))
+shutil.copytree(root/'ios/build/android-resources/Rime',destination,ignore=shutil.ignore_patterns('*.gram'))
 legacy=output/'grammar'
 if legacy.exists(): shutil.rmtree(legacy)
 grammar=Path(sys.argv[2])/'grammar'
 if grammar.exists(): shutil.rmtree(grammar)
 grammar.mkdir(parents=True)
-for model in (root/'ios/build/resources/Rime').glob('*.gram'):
+for model in (root/'ios/build/android-resources/Rime').glob('*.gram'):
     try: os.link(model,grammar/model.name)
     except OSError: shutil.copyfile(model,grammar/model.name)
 if not any(grammar.iterdir()): raise SystemExit('Missing grammar model')

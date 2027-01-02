@@ -9,12 +9,12 @@ from collections import deque
 import struct
 
 
-def compile_typo_index(resources, destination):
+def compile_typo_index(resources, destination, tables, minimum_weight=1000):
     syllables = set((resources / 'PinyinSyllables.txt').read_text().split())
     entries = {}
     # Match vvhisper_lexicon.dict.yaml, not arbitrary files in the directory.
-    for name in ('8105', '41448', 'base', 'ext', 'tencent', 'others', 'vvhisper_design', 'vvhisper_tech'):
-        for line in (resources / 'cn_dicts' / (name + '.dict.yaml')).open():
+    for table in tables:
+        for line in table.open():
             fields = line.rstrip().split('\t')
             if len(fields) < 3:
                 continue
@@ -24,7 +24,7 @@ def compile_typo_index(resources, destination):
                 continue
             parts = fields[1].split()
             spelling = ''.join(parts)
-            if (weight < 1000 or not 2 <= len(parts) <= 10 or
+            if (weight < minimum_weight or not 2 <= len(parts) <= 10 or
                     not 6 <= len(spelling) <= 32 or
                     not all(part in syllables for part in parts)):
                 continue

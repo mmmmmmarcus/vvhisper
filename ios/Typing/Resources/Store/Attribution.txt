@@ -1,0 +1,23 @@
+vvhisper iOS keyboard data
+
+Simplified Chinese dictionary and syllables from Rime pinyin_simp, derived from
+the Android Open Source Project PinyinIME. Licensed under Apache 2.0.
+https://github.com/rime/rime-pinyin-simp/tree/0c6861ef7420ee780270ca6d993d18d4101049d0
+The source table is unmodified. The syllable list and typo index are derived.
+See Pinyin-LICENSE.txt.
+
+Additional words from Jieba, copyright (c) 2013 Sun Junyi, MIT license.
+https://github.com/fxsjy/jieba/tree/67fa2e36e72f69d9134b8a1037b83fbb070b9775
+vvhisper filtered words, rescaled frequencies and added pronunciations derived
+from PinyinIME. See Jieba-LICENSE.txt and Pinyin-LICENSE.txt.
+
+Original vvhisper conversational, mixed-language, design and technical entries,
+and English suggestions are distributed under VvhisperLexicon-LICENSE.txt.
+
+Unmodified Wanxiang LTS Simplified Chinese language model, amzxyz, CC BY 4.0.
+https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS
+https://creativecommons.org/licenses/by/4.0/
+See Wanxiang-LICENSE.txt. The license grants rights directly from the author.
+The application license does not restrict those rights.
+
+Librime and plugins are covered by the notices in Licenses/.

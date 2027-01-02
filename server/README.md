@@ -55,15 +55,14 @@ Build 29 continues using the v1 ticket endpoint with its own grants.
 ## Direct mobile credentials
 
 New iOS and Android clients sign a POST containing `slot` to `/v1/direct-keys` with the installation
-key. Only the Worker implements this endpoint. Keep the original proxy routes
+key. The Worker and a configured Node issuer implement this endpoint. Keep the original proxy routes
 and their secrets for installed builds and Android. New clients never send
 audio, transcripts or dictionary data to the Worker.
 
 Before enabling issuance, provision a dedicated, otherwise empty Volcengine
 project with Seed streaming (both modes) and the Ark preset
 `doubao-seed-2-0-mini-260428`. Configure provider-side billing limits.
-The old proxy counters cannot measure or limit direct usage. Any enrolled
-signed client can request a lease. Speech keys can use the project's enabled
+The old proxy counters cannot measure or limit direct usage. The Node issuer requires an Apple-bound, metered installation. Speech keys can use the project's enabled
 speech resources. Grant a dedicated IAM identity only CreateAPIKey, ListAPIKeys,
 DeleteAPIKey and UsageMonitoring for speech and GetApiKey for Ark in that project. Add encrypted
 Worker secrets `VOLC_ACCESS_KEY_ID` and `VOLC_SECRET_ACCESS_KEY`. Set
@@ -74,8 +73,17 @@ Signed device sessions and direct leases last up to 12 hours. Clients sign
 `{"slot":<unix seconds>}` for the current UTC midnight or noon. The Worker
 chooses its own time window. Older local-time slots are accepted and empty
 requests keep the 15-minute response ceiling. Previously issued per-device
-speech keys drain on their recorded expiry. The standalone Node proxy cannot
-serve new clients.
+speech keys drain on their recorded expiry. The standalone Node service defaults to proxy-only mode.
+
+For an independent iOS Node deployment use a fresh SQLite database, a single
+replica and HTTPS termination. Supply the existing proxy configuration and
+VOLC_ACCESS_KEY_ID, VOLC_SECRET_ACCESS_KEY, VOLC_DIRECT_PROJECT,
+SPEECH_HOURS_PER_DAY and SPEECH_HOURS_PER_MONTH at runtime. The Node issuer
+maintains keys once a minute and rejects legacy and Android enrollment.
+Do not point two issuers at the same provider key pool. SQLite quotas are local
+to each deployment. Plan account migration and split the existing spending
+limit before activating another issuer. A second instance must not double the
+provider budget or grant an extra weekly allowance.
 
 ### Speech spending cap
 
@@ -130,3 +138,35 @@ With the production origin and pairing secret supplied securely in the
 environment, `node scripts/check-pool.js` creates five synthetic installations,
 checks stable sharing and legacy expiry, and opens both Seed WebSockets.
 It sends no audio and reports only aggregate counts and fixed status messages.
+
+### App Store weekly quota
+
+Both runtimes accept signed POST /v1/quota. App Attest enrollment
+with mode metered binds the v3 challenge. New metered installations cannot
+obtain provider leases before binding. Previously enrolled clients migrate
+when the new host sends bind. Legacy enrollment and paired Android clients
+remain compatible on the Worker.
+
+The host sends Apple-signed app and optional subscription transactions.
+Verification uses Apple Root CA G3 from the system trust store, the app ID
+6838627853, bundle com.vvhisper.ios and matching appTransactionId. Production
+and Sandbox have separate namespaces. A server HMAC of the account ID groups
+installations. The host resyncs on activation and transaction changes.
+Offline certificate verification does not fetch OCSP or current refund
+status. Until a client resyncs, a refunded transaction can remain valid
+through its signed expiry. No App Store Server Notifications are configured.
+
+The keyboard signs begin and finish per hold, including zero for failed or
+cancelled holds. Quota is 500 units per account per Beijing calendar week.
+The Durable Object rejects concurrent free holds for 160 seconds, limits
+start bursts and checks the counter again on lease and proxy requests.
+Only one finish counts. A delayed finish counts against the opening week.
+Completion atomically removes the hold and updates only a capped weekly free total. No completed Pro counts are retained. Unfinished paid holds expire after 160 seconds. Weekly rollover clears old totals and remaining holds on the next cleanup. Device/account links persist.
+A pending finish is retried before another hold. No transcripts enter this API.
+
+This deters ordinary reinstall, clock changes and multi-device abuse.
+Word counts are client-reported and cached provider keys remain usable until
+expiry. Modified clients, leaked keys and legacy clients are not fully
+metered. Retain provider budget controls. Deploy the Worker with --keep-vars
+before distributing the new app, then verify TestFlight App Attest and
+StoreKit binding on hardware.

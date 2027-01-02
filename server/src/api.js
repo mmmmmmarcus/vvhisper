@@ -1,4 +1,4 @@
-import { Denied } from './security.js';
+import { Denied, digest } from './security.js';
 import { instruction, translationInstruction } from './prompts.js';
 
 export function configuration(env = process.env) {
@@ -28,7 +28,7 @@ async function providerJSON(response) {
   for await (const chunk of response.body) { size += chunk.length; if (size > 100000) throw new Denied(503); chunks.push(chunk); }
   return JSON.parse(Buffer.concat(chunks));
 }
-export async function handlePost({ store, config, request, peer, input, attest, fetchProvider }) {
+export async function handlePost({ quota, store, config, request, peer, input, attest, fetchProvider }) {
   if (request.url === '/v1/challenge') { return ({ challenge: store.challenge(peer) }); }
   if (request.url === '/v1/android/enroll') {
     store.limit('pair:' + peer, 1, 10, 60);
@@ -40,11 +40,15 @@ export async function handlePost({ store, config, request, peer, input, attest, 
     const challenge = field(input, 'challenge'), keyId = field(input, 'keyId');
     store.consumeChallenge(challenge, peer);
     const publicKey = field(input, 'publicKey', 256);
-    const verified = attest({ attestation: Buffer.from(field(input, 'attestation', 90000), 'base64'), challenge: (input.mode === 'signed' ? 'vvhisper-enroll-v2:' : 'vvhisper-enroll-v1:') + challenge + ':' + publicKey, keyId,
+    const metered = input.mode === 'metered';
+    if (metered && !quota) throw new Denied(503);
+    const verified = attest({ attestation: Buffer.from(field(input, 'attestation', 90000), 'base64'), challenge: (metered ? 'vvhisper-enroll-v3:' : input.mode === 'signed' ? 'vvhisper-enroll-v2:' : 'vvhisper-enroll-v1:') + challenge + ':' + publicKey, keyId,
       bundleIdentifier: config.bundle, teamIdentifier: config.team, allowDevelopmentEnvironment: false,
       authenticatorExtensions: { allowedValidationCategories: [2, 4], required: true } });
     if (verified.keyId !== keyId) throw new Denied();
-    return (store.enroll(publicKey, input.mode === 'signed'));
+    const grant = store.enroll(publicKey, metered || input.mode === 'signed');
+    if (metered) quota.requireBinding(digest(publicKey, store.key));
+    return grant;
   }
   if (request.url === '/v1/session/renew') {
     const challenge = field(input, 'challenge');
@@ -55,6 +59,7 @@ export async function handlePost({ store, config, request, peer, input, attest, 
     return (store.ticket(request.headers.authorization, field(input, 'path', 64), input.hash));
   }
   const device = store.authorize(request.headers.authorization, request.url, request.bodyHash);
+  quota?.check(device);
   const text = field(input, 'text', 20000), operation = field(input, 'operation', 20);
   if (!['polish', 'translate'].includes(operation)) throw new Denied(400);
   const dictionary = input.dictionary ?? [];

@@ -11,7 +11,7 @@ enum VoiceRefreshSchedule {
     }
 }
 
-/// The Worker sees enrollment and credential requests only. Media stays on provider sockets.
+/// The Worker handles enrollment, usage and credentials. Media stays on provider sockets.
 actor ServiceSession {
     static let shared = ServiceSession()
     static var baseURL: URL? {
@@ -112,6 +112,7 @@ actor ServiceSession {
         guard let response = response as? HTTPURLResponse, response.statusCode == 200, data.count <= 100_000 else {
             if status == 429 { throw ServiceError.quota }
             if status == 400 { throw ServiceError.invalidRequest }
+            if status == 403 && path == "v1/quota" { throw URLError(.userAuthenticationRequired) }
             if status == 401 {
                 if path == "v1/direct-keys" || path == "v1/session/renew" { needsRenewal = true }
                 throw URLError(.userAuthenticationRequired)
@@ -198,6 +199,7 @@ actor ServiceSession {
 }
 
 @MainActor final class DirectSpeechStream: KeyboardSpeechStream {
+    var admission: Task<Void, Error>?
     private let loadKeys: @Sendable () async throws -> ServiceSession.DirectKeys
     private let onEvent: @Sendable (SeedStreamingSession.Event) -> Void
     private var task: Task<Void, Never>?
@@ -222,6 +224,9 @@ actor ServiceSession {
         task = Task { [weak self] in
             guard let self else { return }
             do {
+                guard let admission = self.admission else { throw ServiceSession.ServiceError.invalidRequest }
+                try await admission.value
+                try Task.checkCancellation()
                 let keys = try await self.loadKeys()
                 try Task.checkCancellation()
                 guard self.generation == generation else { return }

@@ -983,7 +983,9 @@ public final class KeyboardService extends InputMethodService {
         shape.setCornerRadius(radius);
         cap.setFaceRadius(radius);
         cap.setFace(shape, color);
-        key.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), shape, null));
+        // The character preview is the press feedback. Only keys without one ripple.
+        key.setBackground(kind.equals("letter") || kind.equals("symbol") ? shape
+                : new RippleDrawable(ColorStateList.valueOf(0x33888888), shape, null));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, w);
         p.setMargins(dp(3), dp(floating() ? 4.5f : 6), dp(3), dp(floating() ? 4.5f : 6));
         row.addView(key, p);

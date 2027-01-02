@@ -96,7 +96,8 @@ of stretching text. Motion respects Android's disabled-animation setting.
 Character keys show a Soft lift preview: a single curved outline connected to the
 pressed key, matching iOS. It appears and disappears immediately without animation.
 The preview is drawn inside the keyboard overlay, clamped at the edges, and never
-intercepts touches or changes key layout. Release, cancellation, holds, layout
+intercepts touches or changes key layout. These keys do not change color when
+pressed; keys without a preview keep their press ripple. Release, cancellation, holds, layout
 changes and dismissal clear it.
 
 - Tap **EN / 中** beside **?123** for direct English or Simplified Chinese Pinyin. Type `nihao` and press Space for **你好**. Swipe the strip for more candidates or expand it. Return accepts the original spelling while composing.

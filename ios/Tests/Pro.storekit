@@ -1,0 +1,65 @@
+{
+  "identifier": "089f5722-196b-4a02-95d3-63ed674a64da",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "CHN",
+    "_failTransactionsEnabled": false
+  },
+  "subscriptionGroups": [
+    {
+      "id": "100001",
+      "localizations": [],
+      "name": "vvhisper Pro",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "6",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "100002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Unlimited dictation",
+              "displayName": "Pro Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.vvhisper.ios.pro.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Pro Monthly",
+          "subscriptionGroupID": "100001",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "60",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "100003",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Unlimited dictation",
+              "displayName": "Pro Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.vvhisper.ios.pro.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Pro Yearly",
+          "subscriptionGroupID": "100001",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

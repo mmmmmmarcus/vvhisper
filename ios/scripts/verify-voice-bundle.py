@@ -26,3 +26,26 @@ for file in app.rglob('*'):
         if any(key in content for key in values):
             raise SystemExit('Provider credential found in release')
 print('Verified voice origin and private resource exclusions')
+
+root = Path(__file__).resolve().parents[1]
+store = root / 'Typing/Resources/Store'
+keyboard = app / 'PlugIns/vvhisperKeyboard.appex'
+rime = keyboard / 'Rime'
+for name, source_name in [('dictionary-provenance.json', 'dictionary-provenance.json'),
+                          ('en_dicts/cn_en.txt', 'mixed.txt'),
+                          ('Attribution.txt', 'Attribution.txt'),
+                          ('Jieba-LICENSE.txt', 'Jieba-LICENSE.txt')]:
+    if (rime / name).read_bytes() != (store / source_name).read_bytes():
+        raise SystemExit('Unexpected store resource: ' + name)
+for name in ('PinyinTypo.bin', 'Pinyin-LICENSE.txt', 'Wanxiang-LICENSE.txt',
+             'VvhisperLexicon-LICENSE.txt', 'Licenses/THIRD_PARTY_NOTICES.md'):
+    if (rime / name).read_bytes() != (root / 'build/resources/Rime' / name).read_bytes():
+        raise SystemExit('Store build resource mismatch: ' + name)
+for bundle in (app, keyboard):
+    for name in ('EnglishFrequencies-LICENSE.txt', 'Unicode-Emoji-LICENSE.txt'):
+        if not (bundle / name).stat().st_size:
+            raise SystemExit('Empty license: ' + name)
+if any('rimeice' in path.name.lower() or path.name.endswith('.dict.yaml') or
+       'tencent' in path.name.lower() for path in rime.rglob('*')):
+    raise SystemExit('Unexpected dictionary material in release')
+print('Verified store dictionary resources and notices')

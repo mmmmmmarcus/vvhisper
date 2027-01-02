@@ -4,10 +4,10 @@ Owner request: make Chinese typing more complete. This supersedes "never learn
 text", "no learning database" and "no contextual language model" for Chinese
 Pinyin below; English suggestions stay ephemeral and unlearned.
 
-- Sources: Rime Ice at the commit in `dictionary-provenance.json` (8105, 41448,
-  base, ext, tencent, others, plus `en_dicts/cn_en.txt`), unchanged, then the MIT
-  `vvhisper_design` and `vvhisper_tech` glossaries. Glossaries hold only terms
-  absent upstream. Update the provenance hashes with any source change.
+- From App Store build 44, iOS stages the PinyinIME, Jieba and original
+  tables checked by `Typing/Resources/Store/dictionary-provenance.json`.
+  Keep the Android legacy tables and build output separate. The iOS asset
+  catalog uses original emoji artwork. See THIRD_PARTY_NOTICES.md.
 - Grammar: the Wanxiang n-gram model (CC BY 4.0, 384 MB) through the bundled
   octagram plugin. `scripts/prepare-grammar.py` fetches it by pinned SHA-256 into
   `build/dependencies/grammar`; it is never committed. Upstream replaces its LTS
@@ -38,7 +38,7 @@ Pinyin below; English suggestions stay ephemeral and unlearned.
   when the keyboard proves the document still ends with it at the start of a
   word. Otherwise, and after any text inserted around Rime, clear the commit
   history with an unhandled Return. Probes clear theirs before every attempt.
-- Mixed words (A股, T恤) come from Rime Ice's text table through a read-only
+- Mixed words (A股, T恤) come from Store/mixed.txt through a read-only
   `stabledb` translator. The engine copies it into Rime's user directory; a
   compiled table would inherit the abbreviation algebra and match one letter.
 - Fuzzy Pinyin is opt-in: derived spellings rank equal to exact ones.
@@ -46,7 +46,7 @@ Pinyin below; English suggestions stay ephemeral and unlearned.
   `_plain` twin, which omits the `grammar` section and contextual suggestions.
   Correction probes follow the same choice, so off leaves the model unopened.
   The model still ships; the switch exists for on-device comparison.
-- Android packages the same compiled data and, since 2026-12-28, the same model and
+- Android keeps its legacy compiled lexicon and, since 2026-12-28, the same model and
   octagram plugin. It maps the model inside the APK; do not copy it to app storage.
 
 ## Cloud-only iOS recognition (2026-12-06)
@@ -394,7 +394,7 @@ held Space into a timer-based cancellation. Debug's explicit `--verify-cursor`
 fixture exercises this transport in the app's own test field; it stores only
 synthetic outcomes, caret offsets and haptic error codes, never user text. Its legacy comparison flag
 and App Group test commands must remain absent from Release.
-Chinese typing uses pinned Rime Ice dictionaries in `Typing/Resources/Rime/cn_dicts`.
+Chinese typing uses the pinned iOS tables listed above.
 Preserve upstream weights, source/license notices and provenance hashes. Compile
 with `scripts/compile-rime.py` into `build/resources/Rime`; never deploy/compile
 inside the keyboard. Validate phrase ranking and Space commits through the real
@@ -439,7 +439,7 @@ Pinyin typo assistance retains the at-most-eight single-slip repairs in a separa
 Rime session on its serial queue, only for non-complete spellings of 4–32 letters.
 Additionally, 6–32-letter incomplete input can search a build-time spelling trie
 of the 80,000 highest-weight eligible dictionary spellings (at least two full
-syllables, upstream weight >=1000). Neighbor slips, transpositions and missing/extra
+syllables, iOS weight >=24). Neighbor slips, transpositions and missing/extra
 letters can combine within two edits (6–8 letters) or three (9–32); insert/delete
 costs 1.25 edits. Rank by weighted edit cost and bounded dictionary-frequency prior.
 Cap the beam at 192, visited nodes at 16,000, index at 500,000 nodes / 8 MB, search
@@ -609,7 +609,7 @@ clear button backgrounds in every state. Fit Paste, Paste Code and 1Password
 artwork into matching 20-point image boxes; keep the 44-point control width.
 Plain Paste reads only on an explicit
 tap and may show the system paste-permission prompt.
-Use the bundled monochrome 1Password mark and retain accessibility labels. The
+The former 1Password shortcut artwork was removed in build 44. The
 code icon appears only for a newly observed copied code (user choice 2026-11-17),
 not an incoming SMS. While the keyboard is visible and idle, observe clipboard
 version metadata and inspect each new version once; this may prompt for paste

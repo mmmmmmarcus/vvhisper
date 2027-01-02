@@ -162,6 +162,7 @@ private actor DeferredPolish {
             streams[0].event(.final(.init(text: source, definiteUtterances: 1)))
             for _ in 0..<100 where session.reply?.isFinal != true { try await Task.sleep(for: .milliseconds(5)) }
             XCTAssertEqual(session.reply?.text, target)
+            XCTAssertEqual(session.reply?.sourceUnits, source == "你好" ? 2 : 1)
             XCTAssertEqual(session.reply?.isFinal, true)
         }
     }
