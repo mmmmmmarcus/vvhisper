@@ -150,8 +150,10 @@ public class KeyboardSmokeTest {
                     var preview=KeyboardBoard.class.getDeclaredField("preview"); preview.setAccessible(true);
                     assertNotNull("Pressed key should have an in-window preview",preview.get(board));
                     var owner=KeyboardBoard.class.getDeclaredField("previewOwner"); owner.setAccessible(true);
-                    assertFalse("A key with a preview must not change color",
-                            ((android.view.View)owner.get(board)).getBackground().isStateful());
+                    Keycap cap=(Keycap)owner.get(board);
+                    int fill=((android.graphics.drawable.GradientDrawable)cap.getBackground()).getColor().getDefaultColor();
+                    var resting=Keycap.class.getDeclaredField("restingFill"); resting.setAccessible(true);
+                    assertEquals("A key with a preview must not change color",resting.getInt(cap),fill);
                 } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
             });
         } finally { touch(down, MotionEvent.ACTION_UP, key); }

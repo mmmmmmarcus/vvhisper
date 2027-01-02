@@ -983,9 +983,10 @@ public final class KeyboardService extends InputMethodService {
         shape.setCornerRadius(radius);
         cap.setFaceRadius(radius);
         cap.setFace(shape, color);
-        // The character preview is the press feedback. Only keys without one ripple.
-        key.setBackground(kind.equals("letter") || kind.equals("symbol") ? shape
-                : new RippleDrawable(ColorStateList.valueOf(0x33888888), shape, null));
+        // Number pads have large, well separated keys: they change color like function keys.
+        cap.showsPreview = (kind.equals("letter") || kind.equals("symbol"))
+                && !numericPage && !numeric && !phone;
+        key.setBackground(shape);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, w);
         p.setMargins(dp(3), dp(floating() ? 4.5f : 6), dp(3), dp(floating() ? 4.5f : 6));
         row.addView(key, p);
@@ -2195,7 +2196,7 @@ public final class KeyboardService extends InputMethodService {
         }
 
         void preview() {
-            if (!kind.equals("letter") && !kind.equals("symbol")) return;
+            if (!((Keycap) key).showsPreview) return;
             board.showPreview(key, keyColor, ink);
         }
         void showSymbols() {

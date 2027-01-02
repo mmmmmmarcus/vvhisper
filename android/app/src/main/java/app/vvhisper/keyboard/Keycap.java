@@ -22,10 +22,29 @@ final class Keycap extends TextView {
     int recordingFill;
     private boolean listening;
     private android.graphics.drawable.GradientDrawable face;
-    private int restingFill;
+    private int restingFill, pressedFill;
+    /** Character keys on the letter and symbol pages pop up instead of changing color. */
+    boolean showsPreview;
     void setFace(android.graphics.drawable.GradientDrawable face, int color) {
         this.face = face;
         restingFill = color;
+        pressedFill = pressedColor(color);
+    }
+    /** Moves the fill toward its contrasting extreme, so black and white keys both show a press. */
+    static int pressedColor(int color) {
+        int r = android.graphics.Color.red(color), g = android.graphics.Color.green(color), b = android.graphics.Color.blue(color);
+        int target = r * 299 + g * 587 + b * 114 > 127_500 ? 0 : 255;
+        return android.graphics.Color.argb(android.graphics.Color.alpha(color),
+                r + (target - r) * 16 / 100, g + (target - g) * 16 / 100, b + (target - b) * 16 / 100);
+    }
+    private void paintFace() {
+        if (face != null) face.setColor(listening ? recordingFill
+                : isPressed() && !showsPreview ? pressedFill : restingFill);
+    }
+    // Swap the fill in the touch-down frame. A ripple or state fade would make keys feel slower.
+    @Override protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        paintFace();
     }
     private float faceRadius;
     void setFaceRadius(float radius) { faceRadius=radius; invalidate(); }
@@ -43,7 +62,6 @@ final class Keycap extends TextView {
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
     void setVoice(boolean active, float level) {
         if (listening != active) {
-            if (face != null) face.setColor(active ? recordingFill : restingFill);
             if (legendAnimation != null) legendAnimation.cancel();
             float end = active ? 0 : 1;
             if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -54,6 +72,7 @@ final class Keycap extends TextView {
             } else legendAlpha = end;
         }
         listening = active;
+        paintFace();
         float target = active && Float.isFinite(level) ? Math.max(0,Math.min(1,level)) : 0;
         if (levelTarget != target || !active) {
             levelTarget=target;
