@@ -149,6 +149,26 @@ final class KeyboardLanguageTests: XCTestCase {
         }
     }
 
+    func testWideTabletNumberRowAndSymbolPage() async throws {
+        try await withKeyboard(.english) { keyboard, proxy in
+            keyboard.testingTablet = true
+            keyboard.testingLandscape = true
+            keyboard.view.frame = CGRect(x: 0, y: 0, width: 1376, height: 390)
+            keyboard.viewDidLayoutSubviews()
+            keyboard.view.layoutIfNeeded()
+            let one = try XCTUnwrap(control("keyboard.key.1", in: keyboard) as? KeyControl)
+            let q = try XCTUnwrap(control("keyboard.key.q", in: keyboard) as? KeyControl)
+            XCTAssertTrue(one.accessibilityCustomActions?.contains { $0.name == "!" } == true)
+            XCTAssertFalse(q.accessibilityCustomActions?.contains { $0.name == "1" } == true)
+            try tap("1", in: keyboard)
+            try tap("123", in: keyboard)
+            try tap("€", in: keyboard)
+            try tap("ABC", in: keyboard)
+            XCTAssertEqual(proxy.editor.text, "1€")
+            XCTAssertNotNil(control("keyboard.key.q", in: keyboard))
+        }
+    }
+
     func testTabletFlickAndPalettes() async throws {
         try await withKeyboard(.english) { keyboard, proxy in
             keyboard.testingTablet = true

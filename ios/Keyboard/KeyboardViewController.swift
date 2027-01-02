@@ -560,9 +560,9 @@ final class KeyboardViewController: UIInputViewController {
             availableHeight: preparingModeTransition || isModeAnimating ? metrics.contentHeight : view.bounds.height,
             displayScale: view.traitCollection.displayScale)
         rows.spacing = vertical.rowGap
-        for row in rows.arrangedSubviews {
+        for (index, row) in rows.arrangedSubviews.enumerated() {
             for constraint in row.constraints where constraint.firstAttribute == .height && constraint.secondItem == nil {
-                constraint.constant = vertical.keyHeight
+                constraint.constant = index == 0 ? vertical.firstRowHeight : vertical.keyHeight
             }
         }
         let previewTransforms = modeContentViews.map(\.transform)
@@ -573,15 +573,15 @@ final class KeyboardViewController: UIInputViewController {
         let headerHeight = min(44, max(0, metrics.candidateHeight - 1))
         candidatePanel.headerHeight = headerHeight
         let expanded = candidatePanel.isExpanded && !candidatePanel.isHidden
-        let panelHeight = expanded ? vertical.candidateHeight + 3 * (vertical.keyHeight + vertical.rowGap) - vertical.rowGap / 2 - 1 : headerHeight
+        let panelHeight = expanded ? vertical.candidateHeight + vertical.rowsHeight - vertical.keyHeight - vertical.rowGap / 2 - 1 : headerHeight
         candidatePanel.frame = CGRect(x: 0, y: 1, width: width, height: panelHeight)
         voiceZones.frame = CGRect(x: 0, y: 0, width: width, height: vertical.candidateHeight)
         snippetStrip.frame = CGRect(x: 0, y: 1, width: width, height: headerHeight)
         emptyStripe.frame = snippetStrip.frame
         helperScroll.frame = CGRect(x: 0, y: 1, width: width, height: min(ClipPillStrip.stripHeight, headerHeight))
         for (index, row) in rows.arrangedSubviews.enumerated() {
-            row.alpha = expanded && index < 3 ? 0 : 1
-            row.accessibilityElementsHidden = expanded && index < 3
+            row.alpha = expanded && index < rows.arrangedSubviews.count - 1 ? 0 : 1
+            row.accessibilityElementsHidden = expanded && index < rows.arrangedSubviews.count - 1
         }
         let miniSide = metrics.inset + metrics.miniFunctionWidth + metrics.keyGap
         status.frame = isMiniMode ? CGRect(x: miniSide, y: vertical.topInset, width: width - 2 * metrics.inset - 3 * metrics.miniFunctionWidth - 3 * metrics.keyGap, height: vertical.keyHeight) : CGRect(x: 12, y: 1, width: width - 24, height: 42)
@@ -871,8 +871,7 @@ final class KeyboardViewController: UIInputViewController {
         updateHeader()
     }
 
-    // iPad typing rows share a 12.5-unit grid. Measure in pitches
-    // (cap plus gap) so the stagger survives rotation and window resizing.
+    // Measure the stagger in pitches (cap plus gap), including the wider Tab.
     private func buildTabletKeys(_ existing: KeyControl?) {
         let ascii = [.emailAddress, .URL, .asciiCapable].contains(textDocumentProxy.keyboardType ?? .default)
         let locale: KeyboardLanguage = ascii ? .english : language
@@ -883,11 +882,19 @@ final class KeyboardViewController: UIInputViewController {
         let modifier = page == 0 ? "shift" : page == 1 ? "#+=" : "123"
         let chineseFlicks = ["1234567890", "@#¥/()「」’", "%-～…`；："]
         let letterFlicks = locale == .chinese ? chineseFlicks : numbers
-        let pitch = (layoutWidth - 2 * metrics.inset + metrics.keyGap) / 12.5
+        let wide = metrics.hasNumberRow
+        let span = layoutWidth - 2 * metrics.inset + metrics.keyGap
+        let pitch = span / (wide ? 14.54 : 12.5)
+        // Switching palettes can rebuild only the stack, without another
+        // controller layout pass. Keep the granted heights on every rebuild.
+        let vertical = KeyboardMetrics.VerticalLayout(metrics: metrics,
+            availableHeight: preparingModeTransition ? metrics.contentHeight : view.bounds.height)
+        rows.spacing = vertical.rowGap
         func row() -> UIStackView {
             let line = UIStackView()
             line.spacing = metrics.keyGap
-            line.heightAnchor.constraint(equalToConstant: metrics.keyHeight).isActive = true
+            let height = rows.arrangedSubviews.isEmpty ? vertical.firstRowHeight : vertical.keyHeight
+            line.heightAnchor.constraint(equalToConstant: height).isActive = true
             rows.addArrangedSubview(line)
             return line
         }
@@ -900,35 +907,75 @@ final class KeyboardViewController: UIInputViewController {
             if let units {
                 line.addConstraint(key.widthAnchor.constraint(equalToConstant: units * pitch - metrics.keyGap))
             }
-            key.isCircularPalette = ["123", "ABC", "#+="].contains(value)
+            if ["123", "ABC", "#+="].contains(value) {
+                key.label.text = value == "123" && page == 0 ? ".?123" : value
+                key.tabletLabelOnRight = units == nil || line.arrangedSubviews.count > 3
+            }
             return key
         }
-        for index in primary.indices {
-            let line = row()
-            let leading = ["tab", "language", modifier][index]
-            _ = add(leading, to: line, units: [1, 1.5, 1.8][index])
-            let alternate = page == 0 ? letterFlicks[index] : (page == 1 && index != 0 ? symbols[index] : "")
-            let flicks = Array(alternate)
-            for (column, character) in primary[index].enumerated() {
-                let value = KeyboardSymbols.key(String(character), language: locale)
-                let key = add(value, to: line, units: 1)
-                let hint: String
-                if index == 2 && column >= 7 { hint = column == 7 ? "!" : "?" }
-                else if column < flicks.count { hint = String(flicks[column]) }
-                else { continue }
-                let symbol = KeyboardSymbols.key(hint, language: locale)
+        func characters(_ text: String, hints: String = "", in line: UIStackView) {
+            let flicks = Array(hints)
+            for (column, character) in text.enumerated() {
+                let key = add(KeyboardSymbols.key(String(character), language: locale), to: line, units: 1)
+                guard column < flicks.count, flicks[column] != " " else { continue }
+                let symbol = KeyboardSymbols.key(String(flicks[column]), language: locale)
                 key.configureFlick(symbol) { [weak self] in self?.tap(symbol) }
             }
-            _ = add(["delete", "return", modifier][index], to: line)
+        }
+        if wide {
+            let alphabet = page == 0
+            let digits = row()
+            characters(alphabet ? "`1234567890-=" : "`1234567890<>",
+                       hints: alphabet ? "~!@#$%^&*()_+" : "", in: digits)
+            _ = add("delete", to: digits)
+            let top = row()
+            _ = add("tab", to: top, units: 1.54)
+            characters(alphabet ? "qwertyuiop[]\\" : "[]{}#%^*+=\\|~",
+                       hints: alphabet ? "          {}|" : "", in: top)
+            let home = row()
+            _ = add("language", to: home, units: 1.77)
+            characters(alphabet ? "asdfghjkl;'" : "-/:;()$&@£¥",
+                       hints: alphabet ? "         :\"" : "", in: home)
+            _ = add("return", to: home)
+            let lower = row()
+            _ = add("shift", to: lower, units: 2.27)
+            if !alphabet {
+                let spacer = UIView()
+                lower.addArrangedSubview(spacer)
+                spacer.widthAnchor.constraint(equalToConstant: pitch - metrics.keyGap).isActive = true
+            }
+            characters(alphabet ? "zxcvbnm,./" : "….,?!'\"_€",
+                       hints: alphabet ? "       <>?" : "", in: lower)
+            _ = add("shift", to: lower)
+        } else {
+            let leadingUnits: [CGFloat] = metrics.tabletGrid == .largeFourRow ? [1, 1.5, 1.8] : [1.25, 1.55, 2]
+            for index in primary.indices {
+                let line = row()
+                let leading = ["tab", "language", modifier][index]
+                _ = add(leading, to: line, units: leadingUnits[index])
+                var hints = page == 0 ? letterFlicks[index] : (page == 1 && index != 0 ? symbols[index] : "")
+                if index == 2 { hints = (page == 2 ? "       " : String(hints.prefix(7))) + "!?" }
+                characters(primary[index], hints: hints, in: line)
+                _ = add(["delete", "return", modifier][index], to: line)
+            }
         }
         let bottom = row()
         let palette = page == 0 ? "123" : "ABC"
-        _ = add("emoji", to: bottom, units: 1)
-        _ = add(palette, to: bottom, units: 1)
-        _ = add("dictate", to: bottom, units: 1)
+        let leftUnits: CGFloat = wide ? 1.415 : metrics.tabletLandscape ? 1 : 1.055
+        // The trailing palette and dismiss keys occupy a larger fraction in portrait.
+        let rightUnits: CGFloat
+        if wide {
+            let fraction: CGFloat = metrics.tabletLandscape ? 201.5 / 1376 : 152 / 1032
+            rightUnits = span * fraction / pitch
+        } else {
+            rightUnits = metrics.tabletLandscape ? 1.42 : 1.5
+        }
+        _ = add("emoji", to: bottom, units: leftUnits)
+        _ = add(palette, to: bottom, units: leftUnits)
+        _ = add("dictate", to: bottom, units: leftUnits)
         _ = add("space", to: bottom)
-        _ = add(palette, to: bottom, units: 1.42)
-        _ = add("dismiss", to: bottom, units: 1.42)
+        _ = add(palette, to: bottom, units: rightUnits)
+        _ = add("dismiss", to: bottom, units: rightUnits)
     }
 
     /// Duo's native inner-landscape layout duplicates G/V near the thumb boundary.
@@ -1246,6 +1293,7 @@ final class KeyboardViewController: UIInputViewController {
         key.accessibilityLabel = value == "space" ? "space" : title; key.accessibilityTraits = .keyboardKey
         if value == "language" {
             let legend = LanguageKeyLegend(frame: key.bounds)
+            legend.tablet = metrics.tablet
             key.addSubview(legend); key.languageLegend = legend
             updateLanguageKey(key)
         }
@@ -2894,16 +2942,23 @@ final class KeyControl: UIControl {
             iconX.constant = right ? offset : -offset
             iconY.constant = max(0, bounds.midY - 18)
         }
+        if let right = tabletLabelOnRight {
+            let offset = max(0, bounds.midX - label.intrinsicContentSize.width / 2 - 10)
+            labelCenterX.constant = right ? offset : -offset
+            labelOffset = max(0, bounds.midY - 18)
+        }
         if flickLabel != nil {
             flickCenterY?.constant = -bounds.height * 0.22
             labelOffset = bounds.height * 0.20
         }
-        layer.cornerRadius = isCircularPalette || value == "return" ? min(bounds.width, bounds.height) / 2 : nativeRadius
+        layer.cornerRadius = isCircularPalette || (value == "return" && tabletIconOnRight == nil) ? min(bounds.width, bounds.height) / 2 : nativeRadius
         layer.cornerCurve = isCircularPalette ? .circular : .continuous
         updateColors()
         quietFeedback.setNeedsLayout()
     }
     var tabletIconOnRight: Bool?
+    var tabletLabelOnRight: Bool?
+    private lazy var labelCenterX = label.centerXAnchor.constraint(equalTo: centerXAnchor)
     private var iconX: NSLayoutConstraint!
     private var iconY: NSLayoutConstraint!
     private var flickLabel: UILabel?
@@ -3025,7 +3080,7 @@ final class KeyControl: UIControl {
         labelCenterY = label.centerYAnchor.constraint(equalTo: centerYAnchor)
         iconX = icon.centerXAnchor.constraint(equalTo: centerXAnchor)
         iconY = icon.centerYAnchor.constraint(equalTo: centerYAnchor)
-        NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: centerXAnchor), labelCenterY!, iconX, iconY, icon.widthAnchor.constraint(equalToConstant: 25), icon.heightAnchor.constraint(equalToConstant: 24)])
+        NSLayoutConstraint.activate([labelCenterX, labelCenterY!, iconX, iconY, icon.widthAnchor.constraint(equalToConstant: 25), icon.heightAnchor.constraint(equalToConstant: 24)])
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func setLegendHidden(_ hidden: Bool, animated: Bool = true) {

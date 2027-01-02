@@ -9,7 +9,12 @@ struct KeyboardMetrics {
     enum Arrangement { case phone, outerPortrait, innerPortrait, outerLandscape, innerLandscape, tablet }
     let arrangement: Arrangement
     let mini: Bool
-    var rowCount: CGFloat { mini ? 1 : 4 }
+    enum TabletGrid { case standard, extended, largeFourRow }
+    let tabletGrid: TabletGrid
+    var hasNumberRow: Bool { tabletGrid == .extended }
+    let tabletLandscape: Bool
+    var rowCount: CGFloat { mini ? 1 : hasNumberRow ? 5 : 4 }
+    var numberRowReduction: CGFloat { hasNumberRow ? (tabletLandscape ? 20 : 15.5) : 0 }
     var tablet: Bool { arrangement == .tablet }
     /// Language and emoji sit inside the bottom key row. Regular iPhones use
     /// the same single bottom row as Duo (2026-11-26); no extra accessory row.
@@ -28,8 +33,8 @@ struct KeyboardMetrics {
     // iPadOS supplies its own toolbar and bottom inset around the extension.
     var candidateHeight: CGFloat { mini ? 0 : tablet ? 45 : split ? 43.333 : arrangement == .outerLandscape ? 43 : 47 }
     var topInset: CGFloat { mini ? inset : 0 }
-    var bottomInset: CGFloat { mini ? inset : tablet ? 8 : arrangement == .outerLandscape ? 4 : split ? 3.667 : arrangement == .innerPortrait ? 3.333 : arrangement == .outerPortrait ? 6.667 : 0 }
-    var contentHeight: CGFloat { topInset + candidateHeight + rowCount * keyHeight + (rowCount - 1) * rowGap + bottomInset }
+    var bottomInset: CGFloat { mini ? inset : hasNumberRow ? 4 : tablet ? 8 : arrangement == .outerLandscape ? 4 : split ? 3.667 : arrangement == .innerPortrait ? 3.333 : arrangement == .outerPortrait ? 6.667 : 0 }
+    var contentHeight: CGFloat { topInset + candidateHeight + rowCount * keyHeight - numberRowReduction + (rowCount - 1) * rowGap + bottomInset }
     var miniFunctionWidth: CGFloat { max(44, min(60, shiftWidth)) }
     /// One letter key in the phone's ten-key top row.
     let letterWidth: CGFloat
@@ -42,18 +47,30 @@ struct KeyboardMetrics {
 
     init(width: CGFloat, landscape: Bool = false, mini: Bool = false, tablet: Bool = false) {
         self.mini = mini
-        // Measured from the 1210pt simulator and the 1408pt iPadOS 27.3 capture.
-        let tabletLandscapeGrowth: CGFloat = tablet && landscape ? min(1, max(0, (width - 1210) / (1408 - 1210))) : 0
+        // Full-width 13-inch iPads have a shorter, dedicated number row.
+        // Use the hosted width so a narrow window can return to the compact grid.
+        // The 1408pt iPadOS 27.3 capture uses the large four-row variant.
+        let largeFourRow = tablet && landscape && !mini && abs(width - 1408) < 0.5
+        let extended = tablet && !mini && width >= (landscape ? 1300 : 1000)
+        tabletGrid = largeFourRow ? .largeFourRow : extended ? .extended : .standard
+        tabletLandscape = tablet && landscape
         var phoneLetter: CGFloat = 0
         if tablet && width >= 600 {
             arrangement = .tablet
-            inset = mini ? 8 : landscape ? 15 : 9
-            keyHeight = mini ? (landscape ? 54 : 50) : landscape ? 74 + 14 * tabletLandscapeGrowth : 55
-            rowGap = landscape ? 12 : 9
-            keyGap = mini ? 7 : width < 744 ? 6 : landscape ? 14 : 10
+            if extended && !largeFourRow {
+                inset = landscape ? 5 : 3.5
+                keyGap = inset * 2
+                keyHeight = landscape ? 79 : 61
+                rowGap = landscape ? 9 : 7
+            } else {
+                inset = mini ? 8 : landscape ? 15 : 9
+                keyHeight = mini ? (landscape ? 54 : 50) : largeFourRow ? 88 : landscape ? 74 : 55.5
+                rowGap = landscape ? 12 : 9
+                keyGap = mini ? 7 : width < 744 ? 6 : landscape ? 14 : 10
+            }
             middleInset = 20; sideGap = 12; shiftWidth = 76; returnWidth = 100
             cornerRadius = mini ? 8 : 11
-            fontSize = mini ? 24 : 24 + 6 * tabletLandscapeGrowth
+            fontSize = mini ? 24 : landscape ? 30 : 24
         } else if width >= 750 && landscape || width >= 800 {
             arrangement = .innerLandscape
             inset = 10.333; keyHeight = 42.333; rowGap = 13; keyGap = 10.333
@@ -100,7 +117,8 @@ struct KeyboardMetrics {
         let bottomInset: CGFloat
         let keyHeight: CGFloat
         let rowGap: CGFloat
-        var rowsHeight: CGFloat { rowCount * keyHeight + max(0, rowCount - 1) * rowGap }
+        let firstRowHeight: CGFloat
+        var rowsHeight: CGFloat { firstRowHeight + (rowCount - 1) * keyHeight + max(0, rowCount - 1) * rowGap }
         private let rowCount: CGFloat
         /// Below this boundary the approved 9pt gap + original-font policy is
         /// impossible. Retain the pre-existing fitter, NOT a new smaller-gap fix.
@@ -125,6 +143,7 @@ struct KeyboardMetrics {
                 // Quantizing the gap down preserves enough space for every row.
                 rowGap = min(metrics.rowGap, floor((rowsBudget - 4 * minimumKeyHeight) / 3 * scale) / scale)
                 keyHeight = (rowsBudget - 3 * rowGap) / 4
+                firstRowHeight = keyHeight
                 return
             }
             var deficit = max(0, metrics.contentHeight - height)
@@ -144,7 +163,9 @@ struct KeyboardMetrics {
             }
             let gapReduction = gaps > 0 ? min(max(0, metrics.rowGap - minimumGap), deficit / gaps) : 0
             rowGap = metrics.rowGap - gapReduction; deficit -= gapReduction * gaps
-            keyHeight = max(0, metrics.keyHeight - deficit / rowCount)
+            let normalRows = rowCount - metrics.numberRowReduction / metrics.keyHeight
+            keyHeight = max(0, metrics.keyHeight - deficit / normalRows)
+            firstRowHeight = keyHeight * (1 - metrics.numberRowReduction / metrics.keyHeight)
         }
     }
 

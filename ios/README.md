@@ -345,14 +345,16 @@ trackpad, held Delete, pinch and dictation slides retain their separate behavior
 Double-Space inserts `. ` in English or `。` in Chinese. Chinese full letters now
 include a dedicated `。` key.
 
-### iPad keyboard reference — 2026-12-27
+### iPad keyboard reference — 2027-01-02
 
-The layout reference includes the user's iPadOS 27.3 (24C69) landscape capture
-at 1408 points, plus 834- and 1210-point captures from the 11-inch iPad Pro
-(M4) simulator on 27.2. The deployment target stays at 27.0.
+The iPadOS 27.2 simulator uses four rows on the 11-inch iPad Pro (834 and
+1210 points) and five on the 13-inch Pro (1032 and 1376 points). The latter
+adds a shorter number row with Delete and dedicated punctuation beside the
+letters. The extension chooses the larger grid from 1000 points in portrait
+or 1300 in landscape, except for the measured 1408-point iPadOS 27.3 landscape
+layout, which has four rows with a different stagger.
 
-The full keyboard uses four continuous rows in every iPad window of at least
-600 points. Flick down for a letter's upper legend, hold Dictate to speak, or
+Flick down for a key’s upper legend, hold Dictate to speak, or
 hold Space to move the cursor. The home row includes the vvhisper language
 switch. The bottom row includes local Emoji, palette keys, Dictate, Space and
 Hide Keyboard. iPadOS draws the editing toolbar above the extension, which

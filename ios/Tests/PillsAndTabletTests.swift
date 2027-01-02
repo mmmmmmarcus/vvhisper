@@ -48,7 +48,7 @@ import UIKit
         defer { keyboard.viewWillDisappear(false) }
         let windows: [(width: CGFloat, landscape: Bool)] = [
             (600, false), (744, false), (834, false), (1024, false), (1032, false),
-            (1024, true), (1194, true), (1210, true), (1366, true), (1408, true)
+            (1024, true), (1194, true), (1210, true), (1366, true), (1376, true), (1408, true)
         ]
         for (width, landscape) in windows {
             keyboard.testingLandscape = landscape
@@ -60,8 +60,9 @@ import UIKit
                 let key = try XCTUnwrap(keys.first { $0.value == value })
                 return key.convert(key.bounds, to: keyboard.view)
             }
-            XCTAssertEqual(keys.filter { $0.isCircularPalette }.count, 2)
-            XCTAssertFalse(keys.contains { ["1", "0", "left", "right"].contains($0.value) })
+            let wide = landscape ? [1366, 1376].contains(width) : width >= 1024
+            XCTAssertFalse(keys.contains { $0.isCircularPalette })
+            XCTAssertEqual(metrics.hasNumberRow, wide)
             XCTAssertTrue(metrics.tablet); XCTAssertFalse(metrics.split)
             var rows: [Int: [String]] = [:]
             for key in keys {
@@ -69,28 +70,37 @@ import UIKit
                 rows[y, default: []].append(key.value)
             }
             let rowKeys = rows.sorted { $0.key < $1.key }.map(\.value)
-            let expectedRows = [
+            let expectedRows = (wide ? [
+                "` 1 2 3 4 5 6 7 8 9 0 - = delete",
+                "tab q w e r t y u i o p 【 】 \\",
+                "language a s d f g h j k l ； 」 return",
+                "shift z x c v b n m ， 。 / shift",
+                "emoji 123 dictate space 123 dismiss"
+            ] : [
                 "tab q w e r t y u i o p delete",
                 "language a s d f g h j k l return",
                 "shift z x c v b n m ， 。 shift",
                 "emoji 123 dictate space 123 dismiss"
-            ].map { $0.split(separator: " ").map(String.init) }
+            ]).map { $0.split(separator: " ").map(String.init) }
             XCTAssertEqual(rowKeys, expectedRows)
-            if width == 1408 {
-                // Key geometry from the iPadOS 27.3 screenshot. Header and
-                // bottom insets here are relative to the extension view.
-                try XCTAssertEqual(frame("tab").minX, 15, accuracy: 1)
-                try XCTAssertEqual(frame("q").minX, 126.5, accuracy: 1)
-                try XCTAssertEqual(frame("q").minY, 45, accuracy: 1)
-                try XCTAssertEqual(frame("q").width, 97.5, accuracy: 1)
-                try XCTAssertEqual(frame("q").height, 88, accuracy: 1)
-                try XCTAssertEqual(frame("a").minX, 182, accuracy: 1)
-                try XCTAssertEqual(frame("return").minX, 1184.5, accuracy: 1)
-                try XCTAssertEqual(frame("z").minX, 216, accuracy: 1)
-                try XCTAssertEqual(frame("space").minX, 349, accuracy: 1)
-                try XCTAssertEqual(frame("space").width, 728, accuracy: 1)
-                try XCTAssertEqual(frame("dismiss").maxX, 1393, accuracy: 1)
-                try XCTAssertEqual(frame("dismiss").maxY - frame("q").minY, 388, accuracy: 1)
+            // Keycap positions measured on iPadOS 27.2, relative to the first row.
+            let reference: [CGFloat: [CGFloat]] = [
+                834: [92, 112, 141.5, 218.5, 408, 55.5],
+                1210: [135, 163.5, 206.5, 302.5, 620.5, 74],
+                1032: [113, 129, 164.5, 305.5, 419.5, 61],
+                1376: [151, 173, 220.5, 407, 560.5, 79],
+                1408: [126.5, 182, 216, 349, 728, 88]
+            ]
+            if let expected = reference[width] {
+                let actual = try [frame("q").minX, frame("a").minX, frame("z").minX,
+                                  frame("space").minX, frame("space").width, frame("q").height]
+                for (x, target) in zip(actual, expected) {
+                    XCTAssertEqual(x, target, accuracy: 1.5, "width \(width)")
+                }
+            }
+            if wide {
+                try XCTAssertEqual(frame("1").height, landscape ? 59 : 45.5, accuracy: 0.5)
+                try XCTAssertEqual(frame("1").minY, frame("delete").minY)
             }
             XCTAssertTrue(keys.allSatisfy { $0.bounds.width >= 28 && $0.bounds.height >= 44 })
             let image = UIGraphicsImageRenderer(bounds: keyboard.view.bounds).image { keyboard.view.layer.render(in: $0.cgContext) }

@@ -131,7 +131,8 @@ final class DictationGestureTests: XCTestCase {
         ]
         for (width, landscape, tablet) in layouts {
             try withKeyboard(width: width, landscape: landscape, tablet: tablet) { keyboard, _ in
-                for page in 0..<3 {
+                let pages = KeyboardMetrics(width: width, landscape: landscape, tablet: tablet).hasNumberRow ? 2 : 3
+                for page in 0..<pages {
                     let controls = descendants(keyboard.view).compactMap { $0 as? KeyControl }
                     XCTAssertEqual(controls.filter { $0.value == "dictate" }.count, tablet ? 1 : 0)
                     for control in controls {
@@ -141,7 +142,7 @@ final class DictationGestureTests: XCTestCase {
                         XCTAssertNotNil(control.onGapHold, control.value)
                         XCTAssertNotNil(control.onHoldMove, control.value)
                     }
-                    if page < 2 { _ = try key(page == 0 ? "123" : "#+=", in: keyboard).accessibilityActivate() }
+                    if page + 1 < pages { _ = try key(page == 0 ? "123" : "#+=", in: keyboard).accessibilityActivate() }
                 }
                 XCTAssertTrue(keyboard.testingVoiceCommands.isEmpty)
             }

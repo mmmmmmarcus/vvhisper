@@ -10,6 +10,7 @@ final class LanguageKeyLegend: UIView {
     static let labelDistance = fontSize * 1.65
     private let chinese = UILabel()
     private let english = UILabel()
+    var tablet = false
     private var layoutSize: CGSize = .zero
     private(set) var language: KeyboardLanguage?
 
@@ -36,7 +37,9 @@ final class LanguageKeyLegend: UIView {
         for label in [chinese, english] {
             label.layer.removeAllAnimations()
             label.bounds.size = label.intrinsicContentSize
-            label.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            label.center = tablet
+                ? CGPoint(x: min(36, bounds.midX), y: max(bounds.midY, bounds.height - 18))
+                : CGPoint(x: bounds.midX, y: bounds.midY)
         }
         UIView.performWithoutAnimation { self.applyLanguage() }
     }

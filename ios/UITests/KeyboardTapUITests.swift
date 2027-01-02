@@ -90,21 +90,28 @@ final class KeyboardTapUITests: XCTestCase {
             let a = keys["keyboard.key.a"]
             let z = keys["keyboard.key.z"]
             let space = keys["keyboard.key.space"]
-            XCTAssertEqual(keys["keyboard.key.delete"].frame.minY, q.frame.minY, accuracy: 1)
+            let wide = orientation == .portrait ? app.frame.width >= 1000 : app.frame.width >= 1300 && app.frame.width != 1408
+            let first = wide ? keys["keyboard.key.1"] : q
+            XCTAssertEqual(keys["keyboard.key.delete"].frame.minY, first.frame.minY, accuracy: 1)
+            if wide { XCTAssertLessThan(first.frame.maxY, q.frame.minY) }
             XCTAssertEqual(keys["keyboard.key.return"].frame.minY, a.frame.minY, accuracy: 1)
             XCTAssertEqual(keys["keyboard.key.dismiss"].frame.minY, space.frame.minY, accuracy: 1)
             XCTAssertEqual(keys.matching(identifier: "keyboard.key.shift").count, 2)
             XCTAssertLessThan(q.frame.minY, a.frame.minY)
             XCTAssertLessThan(a.frame.minY, z.frame.minY)
             XCTAssertLessThan(z.frame.minY, space.frame.minY)
-            XCTAssertFalse(keys["keyboard.key.1"].exists)
+            XCTAssertEqual(keys["keyboard.key.1"].exists, wide)
             XCTAssertTrue(keys["keyboard.key.dictate"].isHittable)
             if orientation == .portrait {
-                XCTAssertEqual(q.frame.height, 55, accuracy: 1)
-                XCTAssertEqual(a.frame.minY - q.frame.maxY, 9, accuracy: 1)
-                XCTAssertEqual(z.frame.minY - a.frame.maxY, 9, accuracy: 1)
-                XCTAssertEqual(space.frame.minY - z.frame.maxY, 9, accuracy: 1)
+                XCTAssertEqual(q.frame.height, wide ? 61 : 55.5, accuracy: 1)
+                XCTAssertEqual(a.frame.minY - q.frame.maxY, wide ? 7 : 9, accuracy: 1)
+                XCTAssertEqual(z.frame.minY - a.frame.maxY, wide ? 7 : 9, accuracy: 1)
+                XCTAssertEqual(space.frame.minY - z.frame.maxY, wide ? 7 : 9, accuracy: 1)
                 verifyIPadPortraitTyping(in: app, field: field)
+                if wide {
+                    XCTAssertEqual(first.frame.height, 45.5, accuracy: 1)
+                    XCTAssertEqual(space.frame.height, q.frame.height, accuracy: 1)
+                }
             } else {
                 XCTAssertGreaterThan(q.frame.height, 65)
             }
